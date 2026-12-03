@@ -536,6 +536,8 @@ var link_burst_dual: bool = false
 var select_demo_mode: int = 0
 var hero_cape_pts: Array[Vector2] = []
 var death_bursts: Array[Dictionary] = []
+var ember_ignite_kills: int = 0
+var ember_smite_cd: float = 0.0
 
 func _ready() -> void:
 	_init_typography()
@@ -2976,19 +2978,43 @@ func _process(delta: float) -> void:
 	if brutal_flash_timer > 0.0:
 		brutal_flash_timer = maxf(0.0, brutal_flash_timer - delta)
 	if phantom_timer > 0.0:
+		var was_ignited: bool = phantom_timer > 0.0
 		phantom_timer = maxf(0.0, phantom_timer - delta)
+		var hid_ph: String = _get_hero_id()
+		# 대마법사 리아 각성 고유 효과: Q 비기 쿨타임 2배 가속!
+		if hid_ph == "mage" and q_timer > 0.0:
+			q_timer = maxf(0.0, q_timer - delta)
+		# 전투 성직자 세라 각성 고유 효과: 1.4초마다 천벌 성광 낙뢰 + 지속 치유!
+		if hid_ph == "cleric" and mode == Mode.DUNGEON:
+			ember_smite_cd -= delta
+			if ember_smite_cd <= 0.0:
+				ember_smite_cd = 1.40
+				GameState.heal_hp(5.0)
+				if not enemies.is_empty():
+					var sm_i: int = 0
+					var sm_d: float = 9999.0
+					for si_c: int in range(enemies.size()):
+						var d_sc: float = (enemies[si_c]["pos"] as Vector2).distance_to(player_pos)
+						if d_sc < sm_d:
+							sm_d = d_sc
+							sm_i = si_c
+					var sm_p: Vector2 = enemies[sm_i]["pos"] as Vector2
+					_spawn_light_pillar(sm_p, 64.0, Color(1.0, 0.94, 0.52), 0.36)
+					_spawn_slash_ring(sm_p, 88.0, 0.0, true, Color(1.0, 0.92, 0.44), 0.24)
+					_hit_enemy(sm_i, GameState.atk * 1.45, true, false)
 		phantom_ghost_cd -= delta
 		if phantom_ghost_cd <= 0.0 and player_vel.length() > 30.0:
-			phantom_ghost_cd = 0.09
-			var hid_ph: String = _get_hero_id()
+			phantom_ghost_cd = 0.085
 			var vis_ph: Dictionary = HERO_VISUALS.get(hid_ph, HERO_VISUALS["paladin"]) as Dictionary
 			var sc_ph: Vector2 = vis_ph["scale"] as Vector2
 			dash_ghosts.append({
 				"pos": player_pos, "tex": _get_player_draw_texture(hid_ph),
 				"size": Vector2(64.0 * sc_ph.x, 64.0 * sc_ph.y), "facing": visual_facing,
-				"rot": run_lean, "scale": hero_squash, "col": Color(1.0, 0.22, 0.24),
+				"rot": run_lean, "scale": hero_squash, "col": Color(1.0, 0.52, 0.18),
 				"life": 0.24, "max_life": 0.24
 			})
+		if was_ignited and phantom_timer <= 0.0:
+			_trigger_ember_supernova()
 	if shrine_buff_timer > 0.0:
 		shrine_buff_timer = maxf(0.0, shrine_buff_timer - delta)
 		if shrine_buff_type == "shield":
@@ -3207,7 +3233,8 @@ func _update_player(dt: float) -> void:
 
 	var stance_spd_m: float = 1.22 if combat_stance == 1 else 0.96
 	var blood_spd_m: float = 1.20 if (blood_timer > 0.0 and (blood_type == "rogue" or blood_type == "lord")) else 1.0
-	var spd: float = maxf(185.0, GameState.spd) * stance_spd_m * blood_spd_m * (1.15 if active_rituals.has("wind_step") else 1.0) * (1.32 if shrine_buff_type == "haste" else 1.0) * (1.25 if phantom_timer > 0.0 else 1.0)
+	var ignite_spd_m: float = (1.35 if _get_hero_id() == "druid" else 1.25) if phantom_timer > 0.0 else 1.0
+	var spd: float = maxf(185.0, GameState.spd) * stance_spd_m * blood_spd_m * (1.15 if active_rituals.has("wind_step") else 1.0) * (1.32 if shrine_buff_type == "haste" else 1.0) * ignite_spd_m
 	# 인왕 3 질풍 태세: 고속 이동 시 날렵한 시안-보라 잔상 트레일!
 	if combat_stance == 1 and player_vel.length() > 195.0 and roll_timer <= 0.0:
 		swift_ghost_cd -= dt
@@ -4736,7 +4763,8 @@ func _try_attack() -> void:
 	var frenzy_cd_m: float = (0.72 if shrine_buff_type == "frenzy" else 1.0) * (0.72 if phantom_timer > 0.0 else 1.0) * stance_cd_m
 	atk_timer = float(h.get("atk_cd", 0.32)) * frenzy_cd_m
 
-	var base_atk: float = float(h.get("atk", 25.0)) * stance_atk_m * blood_atk_m * mom_mult * (1.30 if shrine_buff_type == "frenzy" else 1.0) * (1.35 if phantom_timer > 0.0 else 1.0)
+	var berserk_ign_m: float = (1.0 + clampf(1.0 - (GameState.hp / maxf(1.0, GameState.max_hp)), 0.0, 1.0) * 0.65) if (phantom_timer > 0.0 and hid == "berserker") else 1.0
+	var base_atk: float = float(h.get("atk", 25.0)) * stance_atk_m * blood_atk_m * mom_mult * berserk_ign_m * (1.30 if shrine_buff_type == "frenzy" else 1.0) * (1.35 if phantom_timer > 0.0 else 1.0)
 	var has_swift_c: bool = GameState.has_khazan_skill("swift_combo")
 	var did_pursuit: bool = (pursuit_strike_timer > 0.0 and GameState.has_khazan_skill("swift_pursuit"))
 	if did_pursuit:
@@ -4908,12 +4936,18 @@ func _try_attack() -> void:
 				# 광전사 1~2타: 양손 쌍도끼 이중 궤적!
 				_spawn_slash_ring(player_pos + aim_dir * 10.0, reach * 0.70, aim_dir.angle() - swipe_sign * 0.22, false, Color(1.0, 0.62, 0.22), 0.16)
 
-		if phantom_timer > 0.0 and (combo_step == 3 or GameState.has_khazan_skill("spirit_phantom")):
+		if phantom_timer > 0.0 and (combo_step == 3 or hid == "paladin" or GameState.has_khazan_skill("spirit_phantom")):
 			projectiles.append({
 				"pos": player_pos + aim_dir * 24.0, "vel": aim_dir * 690.0,
 				"dmg": dmg * 0.85, "crit": true, "col": wcol,
 				"r": 12.0, "life": 0.95, "elem": "holy" if (hid == "paladin" or hid == "cleric") else "fire", "pierce": 3
 			})
+		if phantom_timer > 0.0 and hid == "druid" and combo_step == 3:
+			_spawn_slash_ring(player_pos, 148.0, 0.0, true, Color(0.45, 0.96, 0.56), 0.30)
+			_spawn_fx(player_pos, Color(0.50, 0.98, 0.62), 145.0)
+			for di_e: int in range(enemies.size() - 1, -1, -1):
+				if (enemies[di_e]["pos"] as Vector2).distance_to(player_pos) <= 152.0 + float(enemies[di_e]["r"]):
+					_hit_enemy(di_e, dmg * 0.65, true, false)
 		_spawn_fx(player_pos + aim_dir * (reach * 0.50), Color(0.36, 0.96, 1.0) if combat_stance == 1 else wcol, reach * (0.58 if combat_stance == 0 else 0.44))
 		_damage_room_props_in_radius(player_pos + aim_dir * (reach * 0.55), reach * 0.55)
 		var melee_hits: int = 0
@@ -5200,7 +5234,7 @@ func _try_roll(move_dir: Vector2) -> void:
 		return
 	stamina -= roll_cost
 	roll_timer = DASH_DURATION
-	roll_cd = DASH_COOLDOWN * (0.65 if combat_stance == 1 else 1.0)
+	roll_cd = 0.18 if (phantom_timer > 0.0 and _get_hero_id() == "elf") else (DASH_COOLDOWN * (0.65 if combat_stance == 1 else 1.0))
 	pursuit_strike_timer = 1.60
 	if move_dir.length() > 0.01:
 		roll_dir = move_dir
@@ -5464,6 +5498,19 @@ func _hit_enemy(idx: int, dmg: float, is_crit: bool, heavy_break: bool = false) 
 			is_kill = true
 
 	if is_kill:
+		if phantom_timer > 0.0:
+			# 《일곱 번째 불씨》 각성 연소 루프: 처치할 때마다 지속시간 +1.4초 연장 + 불씨 폭발!
+			ember_ignite_kills += 1
+			phantom_timer = minf(16.0, phantom_timer + 1.4)
+			_spawn_slash_ring(epos, 96.0, 0.0, true, Color(1.0, 0.56, 0.20), 0.24)
+			dmg_texts.append({"pos": player_pos + Vector2(-42.0, -54.0), "vel": Vector2(0.0, -50.0), "txt": "🔥 불씨 연소 +1.4s!", "col": Color(1.0, 0.78, 0.28), "size": 14, "life": 0.78, "max_life": 0.78})
+			if _get_hero_id() == "necromancer":
+				GameState.heal_hp(8.0)
+				for nw_k: int in [-1, 1]:
+					var nd_k: Vector2 = aim_dir.rotated(float(nw_k) * 0.35)
+					projectiles.append({"pos": epos, "vel": nd_k * 560.0, "dmg": GameState.atk * 1.10, "crit": true, "col": Color(0.76, 0.36, 1.0), "r": 10.0, "life": 1.2, "elem": "dark", "pierce": 2})
+		if phantom_timer > 0.0 and _get_hero_id() == "berserker":
+			GameState.heal_hp(roundf(GameState.max_hp * 0.03))
 		if active_rituals.has("blood_harvest"):
 			GameState.heal_hp(12.0)
 		if GameState.has_arcana("blood_blessing"):
@@ -6044,11 +6091,14 @@ func _cast_spirit_slash() -> void:
 		_hit_training_dummy(sp_dmg, true, true)
 
 func _activate_phantom_mode() -> void:
-	# 7인 영웅별 고유 [V] 각성 해방: 투지 3구슬 소모 -> 9초(극의 시 13초)간 고유 각성 폼!
+	# 《일곱 번째 불씨》 전용 [V] 불씨 점화(EMBER IGNITION):
+	# · 불씨 핵 3개 소모 -> 9초(극의 13초)간 영웅 고유 각성 + 처치 시 +1.4초 연장!
+	# · 각성 중 [V]를 한 번 더 누르거나 시간 종료 시 '잿빛 초신성' 광역 마무리 폭발!
 	if phantom_timer > 0.0:
+		_trigger_ember_supernova()
 		return
 	if spirit_gauge < 3.0:
-		_show_toast("각성 해방에는 투지 3구슬이 필요합니다! (현재 %d/5)" % int(floor(spirit_gauge)), 1.8)
+		_show_toast("불씨 점화에는 불씨 핵 3개가 필요합니다! (현재 %d/5)" % int(floor(spirit_gauge)), 1.8)
 		return
 	var hid: String = _get_hero_id()
 	var vis: Dictionary = HERO_VISUALS.get(hid, HERO_VISUALS["paladin"]) as Dictionary
@@ -6056,26 +6106,68 @@ func _activate_phantom_mode() -> void:
 	var ph_ext: bool = GameState.has_khazan_skill("spirit_phantom")
 	spirit_gauge = maxf(0.0, spirit_gauge - 3.0)
 	phantom_timer = 13.0 if ph_ext else 9.0
+	ember_ignite_kills = 0
+	ember_smite_cd = 0.45
 	stamina = max_stamina
 	_play_sfx("boss_roar")
-	hitstop_timer = 0.07
-	shake_power = 8.5
-	cam_zoom_punch = 0.08
-	_spawn_light_pillar(player_pos, 82.0, wcol, 0.52)
-	_spawn_slash_ring(player_pos, 185.0, 0.0, true, wcol, 0.38)
-	_spawn_star_flare(player_pos, Color(1.0, 0.94, 0.62), 64.0, 0.34)
-	_trigger_impact_juice(0.90, wcol, 0.26)
+	_play_sfx("brutal")
+	hitstop_timer = 0.075
+	shake_power = 9.0
+	cam_zoom_punch = 0.09
+	_spawn_light_pillar(player_pos, 92.0, wcol, 0.56)
+	_spawn_slash_ring(player_pos, 195.0, 0.0, true, Color(1.0, 0.62, 0.20), 0.40)
+	_spawn_slash_ring(player_pos, 145.0, PI * 0.5, true, wcol, 0.34)
+	_spawn_star_flare(player_pos, Color(1.0, 0.94, 0.58), 72.0, 0.36)
+	_trigger_impact_juice(0.95, Color(1.0, 0.56, 0.20), 0.28)
 	var ph_titles: Dictionary = {
-		"paladin": "⚔ 여명의 화신 강림!",
-		"berserker": "🔥 혈염 광폭화 해방!",
-		"cleric": "✦ 대천사 성광 강림!",
-		"elf": "🍃 바람 정령 해방!",
-		"mage": "✨ 5원소 마력 각성!",
-		"druid": "🐺 원시 야수 폭주!",
-		"necromancer": "💀 사신 강림 해방!"
+		"paladin": "⚔ 여명의 불씨 점화!",
+		"berserker": "🔥 용암 심장 불씨 폭주!",
+		"cleric": "✦ 대천사 성화 강림!",
+		"elf": "🍃 폭풍의 불씨 각성!",
+		"mage": "✨ 오원소 성운 점화!",
+		"druid": "🐺 원시 군주 불씨 해방!",
+		"necromancer": "💀 사신 불씨 수확!"
 	}
-	var ph_sec_i: int = 13 if ph_ext else 9
-	_show_area_banner(str(ph_titles.get(hid, "🔥 각성 해방!")), "AWAKENED FORM (%d초) · 공격+35%% · 공속+30%% · 영웅 고유 강화 탄막/검기!" % ph_sec_i, wcol, 2.3)
+	var ph_perks: Dictionary = {
+		"paladin": "매 공격 황금 성광 파동 · 처치 시 +1.4초 연장 · [V] 초신성 폭발",
+		"berserker": "저체력 공격 최대 +65%% · 타격 흡혈 · 처치 시 +1.4초 연장",
+		"cleric": "1.4초마다 천벌 낙뢰 + 지속 치유 · 처치 시 +1.4초 연장",
+		"elf": "초고속 잔상 회피(0.18s) · 추가 관통 화살 · 처치 시 연장",
+		"mage": "Q 비기 쿨 2배 가속 · 랜덤 원소 연쇄탄 · 처치 시 연장",
+		"druid": "이속 +35%% · 3타 대지 가시 충격파 · 처치 시 +1.4초 연장",
+		"necromancer": "처치 시 추적 영혼불 2발 사출 + 흡혈 · 처치 시 +1.4초 연장"
+	}
+	_show_area_banner(str(ph_titles.get(hid, "🔥 일곱 번째 불씨 점화!")), str(ph_perks.get(hid, "처치 시 연소 연장 · [V] 즉시 초신성 폭발!")), wcol, 2.8)
+
+func _trigger_ember_supernova() -> void:
+	# 각성 종료 또는 [V] 재입력 시 발동하는 마무리 광역 대폭발 (처치 수에 비례해 위력 폭증!)
+	phantom_timer = 0.0
+	var hid: String = _get_hero_id()
+	var vis: Dictionary = HERO_VISUALS.get(hid, HERO_VISUALS["paladin"]) as Dictionary
+	var wcol: Color = _get_mage_element_color() if hid == "mage" else (vis["w_col"] as Color)
+	var nova_r: float = 255.0 + float(mini(6, ember_ignite_kills)) * 18.0
+	var nova_dmg: float = GameState.atk * (3.2 + float(mini(8, ember_ignite_kills)) * 0.35)
+	ember_ignite_kills = 0
+	hurt_invuln = maxf(hurt_invuln, 0.55)
+	hitstop_timer = maxf(hitstop_timer, 0.09)
+	slowmo_timer = maxf(slowmo_timer, 0.22)
+	shake_power = maxf(shake_power, 11.0)
+	cam_zoom_punch = maxf(cam_zoom_punch, 0.11)
+	_play_sfx("brutal")
+	_play_sfx("forge_done")
+	_spawn_light_pillar(player_pos, 128.0, Color(1.0, 0.68, 0.22), 0.58)
+	_spawn_slash_ring(player_pos, nova_r, 0.0, true, Color(1.0, 0.34, 0.18), 0.44)
+	_spawn_slash_ring(player_pos, nova_r * 0.72, PI * 0.5, true, wcol, 0.38)
+	_spawn_star_flare(player_pos, Color(1.0, 0.94, 0.58), 86.0, 0.40)
+	_spawn_hit_sparks(player_pos, aim_dir, 26, Color(1.6, 1.15, 0.38))
+	_trigger_impact_juice(1.20, Color(1.0, 0.44, 0.18), 0.34)
+	dmg_texts.append({"pos": player_pos + Vector2(-74.0, -56.0), "vel": Vector2(0.0, -58.0), "txt": "✦ 잿빛 초신성!! SUPERNOVA!", "col": Color(1.0, 0.88, 0.34), "size": 22, "life": 1.20, "max_life": 1.20})
+	for ni: int in range(enemies.size() - 1, -1, -1):
+		if (enemies[ni]["pos"] as Vector2).distance_to(player_pos) <= nova_r + float(enemies[ni]["r"]):
+			_damage_enemy_posture(enemies[ni], nova_dmg * 1.10)
+			_hit_enemy(ni, nova_dmg, true, true)
+	if mode == Mode.TAVERN and dummy_pos.distance_to(player_pos) <= nova_r + 42.0:
+		_hit_training_dummy(nova_dmg, true, true)
 
 func _toggle_combat_stance() -> void:
 	# 인왕 3: [Z] / 휠클릭 강공 태세(사무라이) ↔ 질풍 태세(닌자) 실시간 전환!
@@ -8315,8 +8407,8 @@ func _update_hud(dt: float) -> void:
 			ctx_prompt = "✦ LINK 100%%!  [G] %s 링크 버스트 오의 해방!" % ("도란 합동" if _is_doran_active_in_room() else "연쇄")
 			ctx_col = Color(1.0, 0.90, 0.34)
 		if ctx_prompt == "" and phantom_timer <= 0.0 and spirit_gauge >= 3.0 and not enemies.is_empty():
-			ctx_prompt = "🔥 투지 3구슬 충전!  [V] 팬텀 광폭화 해방 가능!"
-			ctx_col = Color(1.0, 0.42, 0.22)
+			ctx_prompt = "🔥 불씨 핵 3개 충전!  [V] 일곱 번째 불씨 점화 가능!"
+			ctx_col = Color(1.0, 0.54, 0.20)
 
 	var radar_d: Dictionary = {}
 	var can_ft: bool = false
@@ -10831,12 +10923,19 @@ func _draw_player_hero() -> void:
 	elif just_dodge_buff > 0.0:
 		draw_arc(player_pos, 28.0, 0.0, TAU, 24, Color(1.0, 0.92, 0.35, 0.65), 2.2)
 
-	# 카잔식 팬텀 광폭화(Phantom Form) 붉은 화염 오라
+	# 《일곱 번째 불씨》 전용 [V] 불씨 점화 오라: 영웅 주위를 공전하는 7개의 불씨 불꽃 고리!
 	if phantom_timer > 0.0:
-		var pf_p: float = 0.85 + sin(anim_clock * 14.0) * 0.15
-		draw_circle(player_pos, 38.0 * pf_p, Color(1.0, 0.18, 0.20, 0.20))
-		draw_arc(player_pos, 34.0 * pf_p, anim_clock * 6.0, anim_clock * 6.0 + PI * 1.5, 24, Color(1.0, 0.30, 0.24, 0.92), 3.0)
-		draw_arc(player_pos, 26.0 * pf_p, -anim_clock * 8.0, -anim_clock * 8.0 + PI * 1.2, 20, Color(1.0, 0.84, 0.35, 0.82), 2.0)
+		var pf_p: float = 0.88 + sin(anim_clock * 12.0) * 0.12
+		draw_circle(player_pos, 42.0 * pf_p, Color(1.0, 0.36, 0.14, 0.18))
+		draw_set_transform(player_pos + Vector2(0.0, 14.0), 0.0, Vector2(1.0, 0.56))
+		draw_arc(Vector2.ZERO, 36.0 * pf_p, anim_clock * 5.2, anim_clock * 5.2 + PI * 1.6, 28, Color(1.0, 0.48, 0.16, 0.90), 2.8)
+		draw_arc(Vector2.ZERO, 28.0 * pf_p, -anim_clock * 7.0, -anim_clock * 7.0 + PI * 1.3, 22, Color(1.0, 0.88, 0.36, 0.85), 2.0)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		for em7: int in range(7):
+			var ea7: float = anim_clock * 4.2 + float(em7) * (TAU / 7.0)
+			var ep7: Vector2 = draw_pos + Vector2(cos(ea7) * 32.0, sin(ea7) * 16.0 - 4.0)
+			draw_circle(ep7, 5.2, Color(1.0, 0.42, 0.16, 0.42))
+			draw_circle(ep7, 2.8, Color(1.0, 0.94, 0.56, 0.96))
 	elif mode == Mode.DUNGEON and hit_combo_count >= 10:
 		# 10연타 이상 연격 시 은은한 황금·진홍 불씨 잔광(Ember Awakening) 시각 보상!
 		var em_a: float = clampf(float(hit_combo_count - 8) / 14.0, 0.25, 0.78)

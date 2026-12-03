@@ -983,11 +983,11 @@ func _draw_khazan_spirit_orbs(font: Font) -> void:
 	var partial: float = spirit_gauge - float(full_orbs)
 
 	if phantom_ratio > 0.0:
-		var pr: Rect2 = Rect2(base_x - 10.0, base_y - 34.0, 178.0, 14.0)
-		draw_rect(pr, Color(0.10, 0.03, 0.04, 0.90))
-		draw_rect(Rect2(pr.position.x + 2.0, pr.position.y + 2.0, (pr.size.x - 4.0) * phantom_ratio, 10.0), Color(1.0, 0.24, 0.22, 0.96))
-		draw_rect(pr, Color(1.0, 0.84, 0.36, 0.95), false, 1.3)
-		draw_string(font, pr.position + Vector2(0.0, 11.0), "🔥 PHANTOM FORM", HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 10, Color(1.0, 0.98, 0.88))
+		var pr: Rect2 = Rect2(base_x - 10.0, base_y - 36.0, 212.0, 16.0)
+		draw_rect(pr, Color(0.10, 0.03, 0.03, 0.92))
+		draw_rect(Rect2(pr.position.x + 2.0, pr.position.y + 2.0, (pr.size.x - 4.0) * phantom_ratio, 12.0), Color(1.0, 0.44, 0.16, 0.96))
+		draw_rect(pr, Color(1.0, 0.88, 0.38, 0.98), false, 1.4)
+		draw_string(font, pr.position + Vector2(0.0, 12.0), "🔥 불씨 점화 · 처치연장 · [V]초신성", HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 10, Color(1.0, 0.98, 0.88))
 
 	for oi: int in range(5):
 		var oc: Vector2 = Vector2(base_x + float(oi) * 32.0, base_y)
@@ -1002,7 +1002,7 @@ func _draw_khazan_spirit_orbs(font: Font) -> void:
 		elif is_cur:
 			draw_circle(oc, 8.5 * partial, Color(0.88, 0.28, 0.24, 0.65))
 		draw_arc(oc, 12.0, 0.0, TAU, 20, Color(1.0, 0.78, 0.34, 0.95) if filled else Color(0.45, 0.38, 0.34, 0.78), 1.6)
-	var hint_s: String = "[C]일섬(1) · [V]팬텀(3) · [F/E]간파·브루탈"
+	var hint_s: String = "[C]일섬(1) · [V]불씨점화(3) · [F]간파/브루탈"
 	draw_string(font, Vector2(base_x - 10.0, base_y + 24.0), hint_s, HORIZONTAL_ALIGNMENT_LEFT, 230.0, 10, Color(1.0, 0.84, 0.42) if full_orbs >= 3 else Color(0.76, 0.74, 0.78))
 
 	# 그랑블루 판타지: 리링크 스타일 LINK % 오의 게이지 ([G] 링크 버스트!)
