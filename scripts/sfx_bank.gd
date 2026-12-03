@@ -5,11 +5,12 @@ const SFX_DIR: String = "res://assets/audio/sfx/"
 
 static func build_streams() -> Dictionary:
 	var streams: Dictionary = {
-		"slash": _make_wave(0.09, 440.0, 115.0, 0.30, true),
-		"hit": _make_heavy_boom(0.09, 210.0, 58.0, 0.44),
-		"crit": _make_heavy_boom(0.16, 480.0, 95.0, 0.50),
-		"brutal": _make_heavy_boom(0.32, 340.0, 42.0, 0.58),
-		"roll": _make_wave(0.10, 220.0, 88.0, 0.24, true),
+		"slash": _make_wave(0.10, 520.0, 105.0, 0.36, true),
+		"hit": _make_heavy_boom(0.11, 240.0, 52.0, 0.54),
+		"crit": _make_heavy_boom(0.19, 540.0, 85.0, 0.62),
+		"brutal": _make_heavy_boom(0.36, 380.0, 38.0, 0.68),
+		"warn": _make_metal_clash(0.14, 1680.0, 0.36),
+		"roll": _make_wave(0.11, 240.0, 84.0, 0.28, true),
 		"just_dodge": _make_two_tone_chime(0.24, 587.33, 1174.66, 0.38),
 		"magic": _make_wave(0.15, 290.0, 740.0, 0.32, false),
 		"fairy": _make_two_tone_chime(0.30, 783.99, 1318.51, 0.34),

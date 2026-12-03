@@ -273,11 +273,13 @@ var hitstop_timer: float = 0.0
 var slowmo_timer: float = 0.0
 var shake_power: float = 0.0
 
-# 딤레이스 × 자인언트 슬레이어: 넓은 줌아웃 카이팅 시야 · 동적 줌 · Q 조준 · 다층 광원 VFX · 날씨
-var cam_user_zoom: float = 0.94
-var cam_cur_zoom: float = 1.0
+# 딤레이스 × 자인언트 슬레이어: 박진감 밀착 줌 · 방향성 카메라 킥 · Q 조준 · 다층 광원 VFX · 전장 혈흔
+var cam_user_zoom: float = 1.16
+var cam_cur_zoom: float = 1.16
 var cam_zoom_punch: float = 0.0
+var cam_kick: Vector2 = Vector2.ZERO
 var cam_target_pos: Vector2 = Vector2(640.0, 360.0)
+var battle_scars: Array[Dictionary] = []
 var q_aiming: bool = false
 var q_hold_time: float = 0.0
 var slash_rings: Array[Dictionary] = []
@@ -802,7 +804,7 @@ func _apply_chroma_key(img: Image) -> void:
 
 func _init_sfx() -> void:
 	sfx_streams = SfxBankMod.build_streams()
-	for i: int in range(8):
+	for i: int in range(12):
 		var p: AudioStreamPlayer = AudioStreamPlayer.new()
 		p.volume_db = -9.5
 		add_child(p)
@@ -816,13 +818,20 @@ func _play_sfx(key: String) -> void:
 		return
 	var db_map: Array[float] = [-80.0, -14.0, -6.0, 0.0]
 	var vol_db: float = db_map[clampi(sfx_vol_level, 0, 3)]
+	var pitch_v: float = 1.0
+	if key == "hit" or key == "slash" or key == "crit" or key == "magic" or key == "roll" or key == "guard_block":
+		pitch_v = randf_range(0.89, 1.13)
+	elif key == "parry" or key == "brutal" or key == "warn":
+		pitch_v = randf_range(0.95, 1.07)
 	for p: AudioStreamPlayer in sfx_players:
 		if not p.playing:
 			p.volume_db = vol_db
+			p.pitch_scale = pitch_v
 			p.stream = stream
 			p.play()
 			return
 	sfx_players[0].volume_db = vol_db
+	sfx_players[0].pitch_scale = pitch_v
 	sfx_players[0].stream = stream
 	sfx_players[0].play()
 
@@ -1447,6 +1456,7 @@ func _enter_tavern() -> void:
 	dash_ghosts.clear()
 	dust_particles.clear()
 	hit_sparks.clear()
+	battle_scars.clear()
 	room_props.clear()
 	room_pillars.clear()
 	shrine_buff_type = ""
@@ -1711,6 +1721,7 @@ func _enter_room(idx: int, from_dir: String = "") -> void:
 	dash_ghosts.clear()
 	dust_particles.clear()
 	hit_sparks.clear()
+	battle_scars.clear()
 	slash_rings.clear()
 	star_flares.clear()
 	light_pillars.clear()
@@ -1777,8 +1788,9 @@ func _enter_room(idx: int, from_dir: String = "") -> void:
 
 	var rtype: String = str(room["type"])
 	var is_boss_room: bool = (rtype == "boss" and not bool(room["cleared"]))
-	cam_cur_zoom = 0.86 if is_boss_room else cam_user_zoom
+	cam_cur_zoom = 1.04 if is_boss_room else cam_user_zoom
 	cam_zoom_punch = 0.0
+	cam_kick = Vector2.ZERO
 	cam.zoom = Vector2(cam_cur_zoom, cam_cur_zoom)
 	cam_target_pos = _compute_dungeon_cam_target(player_pos, cam_cur_zoom)
 	cam.position = cam_target_pos
@@ -2175,6 +2187,7 @@ func _setup_special_arena_room(label_txt: String, stage_visual_idx: int) -> void
 	dash_ghosts.clear()
 	dust_particles.clear()
 	hit_sparks.clear()
+	battle_scars.clear()
 	slash_rings.clear()
 	star_flares.clear()
 	light_pillars.clear()
@@ -3235,17 +3248,18 @@ func _apply_camera_position(dt: float = 0.016) -> void:
 		cam.zoom = Vector2(cam_cur_zoom, cam_cur_zoom)
 		cam.position = Vector2(640.0, 360.0) + shake * 0.5
 	elif mode == Mode.DUNGEON:
-		var target_base_zoom: float = 0.86 if _has_active_boss() else cam_user_zoom
-		cam_zoom_punch *= exp(-11.0 * dt)
-		cam_cur_zoom = lerpf(cam_cur_zoom, clampf(target_base_zoom + cam_zoom_punch, 0.74, 1.40), 1.0 - exp(-6.5 * dt))
+		var target_base_zoom: float = 1.04 if _has_active_boss() else cam_user_zoom
+		cam_zoom_punch *= exp(-12.5 * dt)
+		cam_kick = cam_kick.lerp(Vector2.ZERO, 1.0 - exp(-15.0 * dt))
+		cam_cur_zoom = lerpf(cam_cur_zoom, clampf(target_base_zoom + cam_zoom_punch, 0.84, 1.48), 1.0 - exp(-8.5 * dt))
 		cam.zoom = Vector2(cam_cur_zoom, cam_cur_zoom)
 
-		# 플레이어 중심 추적 + 마우스 방향 룩어헤드 (딤레이스식 하이앵글 ARPG 카메라)
+		# 플레이어 밀착 추적 + 마우스 방향 룩어헤드 + 방향성 타격 리코일 킥!
 		var mpos: Vector2 = get_global_mouse_position()
-		var look_off: Vector2 = (mpos - player_pos).limit_length(150.0) * 0.24
+		var look_off: Vector2 = (mpos - player_pos).limit_length(140.0) * 0.22
 		var desired: Vector2 = _compute_dungeon_cam_target(player_pos + look_off, cam_cur_zoom)
-		cam_target_pos = cam_target_pos.lerp(desired, 1.0 - exp(-8.0 * dt))
-		cam.position = cam_target_pos + shake
+		cam_target_pos = cam_target_pos.lerp(desired, 1.0 - exp(-9.5 * dt))
+		cam.position = cam_target_pos + shake + cam_kick
 
 func _is_point_on_portal(pt: Vector2) -> bool:
 	if pt.distance_to(portal_pos) <= 78.0:
@@ -3492,11 +3506,12 @@ func _update_dungeon(dt: float) -> void:
 				var wtype: String = str(e.get("windup_type", ""))
 				e["windup_type"] = ""
 				if wtype == "melee":
-					evel = wdir * 270.0
-					e["squash"] = Vector2(1.30, 0.76)
-					_spawn_slash_ring(epos + wdir * 18.0, float(e["r"]) + 28.0, wdir.angle(), false, Color(1.0, 0.42, 0.24), 0.20)
+					evel = wdir * 385.0
+					e["squash"] = Vector2(1.36, 0.72)
+					_spawn_dust_burst(epos + Vector2(0.0, 14.0), 4, -wdir, 0.65, Color(0.75, 0.68, 0.62, 0.68))
+					_spawn_slash_ring(epos + wdir * 22.0, float(e["r"]) + 36.0, wdir.angle(), false, Color(1.0, 0.28, 0.18), 0.22)
 					_play_sfx("slash")
-					if dist < float(e["r"]) + PLAYER_R + 36.0:
+					if dist < float(e["r"]) + PLAYER_R + 40.0:
 						if target_pos != player_pos:
 							_pop_decoy_near(target_pos)
 						else:
@@ -3505,14 +3520,14 @@ func _update_dungeon(dt: float) -> void:
 								var v_heal: float = roundf(float(e["max_hp"]) * 0.14)
 								e["hp"] = minf(float(e["max_hp"]), float(e["hp"]) + v_heal)
 								dmg_texts.append({"pos": epos + Vector2(0.0, -34.0), "txt": "🩸+%d" % int(v_heal), "col": Color(0.88, 0.36, 1.0), "life": 0.70})
-					e["cd"] = 0.72 if str(e.get("affix", "")) == "frenzy" else 0.94
+					e["cd"] = 0.66 if str(e.get("affix", "")) == "frenzy" else 0.86
 				elif wtype == "charge":
-					evel = wdir * 470.0
-					e["squash"] = Vector2(1.34, 0.72)
-					_spawn_dust_burst(epos + Vector2(0.0, 18.0), 7, -wdir, 0.75, Color(0.86, 0.78, 0.68, 0.78))
-					_spawn_fx(epos, Color(1.0, 0.52, 0.22), 56.0)
+					evel = wdir * 575.0
+					e["squash"] = Vector2(1.40, 0.68)
+					_spawn_dust_burst(epos + Vector2(0.0, 18.0), 9, -wdir, 0.85, Color(0.86, 0.78, 0.68, 0.82))
+					_spawn_fx(epos, Color(1.0, 0.42, 0.18), 64.0)
 					_play_sfx("roll")
-					if target_pos.distance_to(epos + wdir * 75.0) < float(e["r"]) + PLAYER_R + 40.0 or dist < float(e["r"]) + PLAYER_R + 36.0:
+					if target_pos.distance_to(epos + wdir * 75.0) < float(e["r"]) + PLAYER_R + 42.0 or dist < float(e["r"]) + PLAYER_R + 38.0:
 						if target_pos != player_pos:
 							_pop_decoy_near(target_pos)
 						else:
@@ -3571,15 +3586,19 @@ func _update_dungeon(dt: float) -> void:
 					e["windup_dir"] = dir_to_p
 					e["windup_type"] = "mage_cast"
 				elif is_boss_e:
-					e["windup"] = 0.34
-					e["windup_max"] = 0.34
+					e["windup"] = 0.36
+					e["windup_max"] = 0.36
 					e["windup_dir"] = dir_to_p
 					e["windup_type"] = "boss_atk"
-				elif dist < float(e["r"]) + PLAYER_R + 36.0:
-					e["windup"] = 0.25
-					e["windup_max"] = 0.25
+					_play_sfx("warn")
+					_spawn_star_flare(epos + Vector2(0.0, -30.0), Color(1.0, 0.28, 0.20), 34.0, 0.24)
+				elif dist < float(e["r"]) + PLAYER_R + 46.0:
+					e["windup"] = 0.30
+					e["windup_max"] = 0.30
 					e["windup_dir"] = dir_to_p
 					e["windup_type"] = "melee"
+					_play_sfx("warn")
+					_spawn_star_flare(epos + Vector2(0.0, -22.0), Color(1.0, 0.32, 0.20), 26.0, 0.22)
 
 			if is_boss_e:
 				# 보스 2페이즈 광폭화 (HP 50% 이하)
@@ -5156,20 +5175,28 @@ func _hit_enemy(idx: int, dmg: float, is_crit: bool, heavy_break: bool = false) 
 	hit_combo_pop = 1.0
 	_play_sfx("crit" if is_crit else "hit")
 
-	# HLD 스타일 0.05초 히트스톱 + 카메라 셰이크 + 방향성 강철 스파크 + 색수차 임팩트!
+	# HLD·카잔 스타일 히트스톱 + 방향성 카메라 리코일 킥 + 강철 스파크 + 전장 혈흔/검흔!
 	var is_kill: bool = float(en["hp"]) <= 0.0
-	var spark_col: Color = Color(1.45, 1.15, 0.45) if (is_crit or heavy_break) else Color(1.35, 1.28, 1.05)
-	_spawn_hit_sparks(epos, kb_dir, 14 if (heavy_break or is_kill) else (10 if is_crit else 6), spark_col)
+	var spark_col: Color = Color(1.50, 1.18, 0.45) if (is_crit or heavy_break) else Color(1.38, 1.30, 1.08)
+	_spawn_hit_sparks(epos, kb_dir, 18 if (heavy_break or is_kill) else (12 if is_crit else 7), spark_col)
+	cam_kick += kb_dir * (16.0 if (heavy_break or is_kill) else (10.0 if is_crit else 5.5))
 	if is_crit or is_kill or heavy_break:
-		hitstop_timer = maxf(hitstop_timer, HITSTOP_CRIT)
-		shake_power = maxf(shake_power, 7.2 if heavy_break else 5.8)
-		cam_zoom_punch = maxf(cam_zoom_punch, 0.055 if heavy_break else 0.035)
-		_spawn_star_flare(epos, Color(1.0, 0.82, 0.28), 40.0 if (is_kill or heavy_break) else 28.0, 0.24)
-		_trigger_impact_juice(0.45 if heavy_break else (0.26 if is_kill else 0.16), Color(1.0, 0.84, 0.36), 0.14 if heavy_break else 0.08)
+		if battle_scars.size() < 48:
+			battle_scars.append({
+				"pos": epos + Vector2(randf_range(-10.0, 10.0), randf_range(4.0, 16.0)),
+				"dir": kb_dir,
+				"r": randf_range(16.0, 28.0) if is_kill else randf_range(10.0, 18.0),
+				"kind": "blood" if (is_kill or randf() < 0.65) else "slash"
+			})
+		hitstop_timer = maxf(hitstop_timer, HITSTOP_CRIT + (0.025 if (heavy_break or is_kill) else 0.0))
+		shake_power = maxf(shake_power, 8.6 if heavy_break else (7.0 if is_kill else 6.0))
+		cam_zoom_punch = maxf(cam_zoom_punch, 0.075 if heavy_break else (0.055 if is_kill else 0.04))
+		_spawn_star_flare(epos, Color(1.0, 0.84, 0.30), 46.0 if (is_kill or heavy_break) else 30.0, 0.24)
+		_trigger_impact_juice(0.50 if heavy_break else (0.30 if is_kill else 0.18), Color(1.0, 0.84, 0.36), 0.15 if heavy_break else 0.09)
 	else:
 		hitstop_timer = maxf(hitstop_timer, HITSTOP_NORMAL)
-		shake_power = maxf(shake_power, 3.6)
-		_spawn_star_flare(epos, Color(1.0, 0.94, 0.76), 16.0, 0.14)
+		shake_power = maxf(shake_power, 4.2)
+		_spawn_star_flare(epos, Color(1.0, 0.94, 0.76), 18.0, 0.14)
 
 	var d_sz: int = 28 if heavy_break else (24 if is_crit else 17)
 	var d_col: Color = Color(1.0, 0.46, 0.24) if heavy_break else (Color(1.0, 0.88, 0.24) if is_crit else Color(0.98, 0.97, 0.95))
@@ -5237,6 +5264,16 @@ func _hit_enemy(idx: int, dmg: float, is_crit: bool, heavy_break: bool = false) 
 			dmg_texts.append({"pos": player_pos + Vector2(-42.0, -52.0), "txt": "✦ LV.%d · SP +2" % GameState.level, "col": Color(1.0, 0.88, 0.38), "size": 20, "life": 1.25, "max_life": 1.25})
 			_show_toast("✦ 전투 숙련도 상승! Lv.%d (SP +2 · 휴식처 또는 [U]에서 카잔 스킬 습득)" % GameState.level, 3.0)
 		enemies.remove_at(idx)
+		# 하데스·카타나 제로식 구역 최후의 1기 처치 시네마틱 'FINAL BLOW' 슬로우모션!
+		if enemies.is_empty() and wave_spawn_left <= 0 and mode == Mode.DUNGEON:
+			slowmo_timer = maxf(slowmo_timer, 0.28)
+			hitstop_timer = maxf(hitstop_timer, 0.085)
+			shake_power = maxf(shake_power, 10.5)
+			cam_zoom_punch = maxf(cam_zoom_punch, 0.11)
+			cam_kick += kb_dir * 22.0
+			_spawn_slash_ring(epos, 148.0, kb_dir.angle(), true, Color(1.0, 0.24, 0.22), 0.36)
+			_spawn_star_flare(epos, Color(1.0, 0.96, 0.82), 68.0, 0.34)
+			_trigger_impact_juice(0.68, Color(1.0, 0.28, 0.20), 0.20)
 		# 전설 주술 [불씨 연쇄 폭발]: 처치 지점에 화염 폭발 연쇄 피해
 		if active_rituals.has("ember_nova"):
 			_spawn_fx(epos, Color(1.0, 0.52, 0.16), 112.0)
@@ -8978,6 +9015,37 @@ func _draw_dungeon_floor_and_props(font: Font) -> void:
 
 	# 스테이지 1~5 고유 바닥 환경 소품 (숲 포자 / 묘비·안개 / 용암 균열 / 빙하 결정 / 고대 용뼈)
 	_draw_stage_biome_details()
+
+	# 치열한 전투의 흔적 (영구 혈흔 & 먹빛 검흔 — 방을 떠날 때까지 유지!)
+	for sc_b: Dictionary in battle_scars:
+		var scp: Vector2 = sc_b["pos"] as Vector2
+		var scd: Vector2 = sc_b["dir"] as Vector2
+		var scr: float = float(sc_b["r"])
+		if str(sc_b["kind"]) == "blood":
+			draw_set_transform(scp, scd.angle(), Vector2(1.35, 0.62))
+			draw_circle(Vector2.ZERO, scr, Color(0.36, 0.04, 0.06, 0.56))
+			draw_circle(Vector2(scr * 0.55, 2.0), scr * 0.42, Color(0.24, 0.02, 0.04, 0.62))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		else:
+			draw_line(scp - scd * scr, scp + scd * scr, Color(0.03, 0.02, 0.04, 0.72), 4.6)
+			draw_line(scp - scd * (scr * 0.7), scp + scd * (scr * 0.7), Color(0.75, 0.20, 0.14, 0.42), 1.6)
+
+	# 적 선딜(Windup) 바닥 진홍 돌진 예고선 (저스트 패링/직전 회피 타이밍 박진감 극대화!)
+	for e_w: Dictionary in enemies:
+		var wt_e: float = float(e_w.get("windup", 0.0))
+		if wt_e > 0.0:
+			var wmax_e: float = maxf(0.1, float(e_w.get("windup_max", 0.30)))
+			var wp_e: float = clampf(1.0 - wt_e / wmax_e, 0.0, 1.0)
+			var ep_w: Vector2 = e_w["pos"] as Vector2
+			var wd_e: Vector2 = (e_w.get("windup_dir", Vector2.RIGHT) as Vector2).normalized()
+			var wlen: float = 128.0 if str(e_w.get("windup_type", "")) == "charge" else 88.0
+			var wperp: Vector2 = Vector2(-wd_e.y, wd_e.x)
+			var t_poly: PackedVector2Array = PackedVector2Array([
+				ep_w - wperp * 12.0, ep_w + wd_e * (wlen * (0.4 + 0.6 * wp_e)) - wperp * 4.0,
+				ep_w + wd_e * (wlen * (0.4 + 0.6 * wp_e)) + wperp * 4.0, ep_w + wperp * 12.0
+			])
+			draw_colored_polygon(t_poly, Color(1.0, 0.22, 0.16, 0.22 + 0.36 * wp_e))
+			draw_line(ep_w, ep_w + wd_e * wlen, Color(1.0, 0.76, 0.36, 0.45 + 0.50 * wp_e), 2.2)
 
 	# 자인언트 슬레이어식 발광 '룬 포획기' 오브젝티브 결계 링 (월드 공간 0/N 진행 바 포함!)
 	if not capture_ring.is_empty():
