@@ -1,0 +1,62 @@
+《일곱 번째 불씨 (The Seventh Ember)》 오케스트라 BGM 크레딧 (0원 무료 CC0 / CC-BY 음원)
+====================================================================================
+
+1. title.mp3 (타이틀 화면 — 웅장한 다크 판타지 오케스트라 서곡)
+   - 원곡: Heroic Demise (Updated Version)
+   - 작곡: Matthew Pablo
+   - 라이선스: CC-BY 3.0
+   - 출처: https://opengameart.org/content/heroic-demise-updated-version
+
+2. prologue.mp3 (프롤로그 서사 — 비장한 현악 오케스트라 애가)
+   - 원곡: Fantasy: Lament for a Warrior's Soul
+   - 작곡: RandomMind
+   - 라이선스: CC0 1.0 (Public Domain)
+   - 출처: https://opengameart.org/content/fantasy-lament-for-a-warriors-soul
+
+3. tavern.mp3 (여명의 선술집 — 따뜻한 중세 판타지 선술집 실내악)
+   - 원곡: Medieval: The Old Tower Inn
+   - 작곡: RandomMind
+   - 라이선스: CC0 1.0 (Public Domain)
+   - 출처: https://opengameart.org/content/medieval-the-old-tower-inn
+
+4. stage1_forest.mp3 (ST1 황혼의 고블린 숲 — 신비롭고 웅장한 숲 오케스트라)
+   - 원곡: Woodland Fantasy
+   - 작곡: Matthew Pablo
+   - 라이선스: CC-BY 3.0
+   - 출처: https://opengameart.org/content/woodland-fantasy
+
+5. stage2_graveyard.mp3 (ST2 안개 낀 저주받은 묘지 — 음산한 고딕 오케스트라)
+   - 원곡: Dark Descent
+   - 작곡: Matthew Pablo
+   - 라이선스: CC-BY 3.0
+   - 출처: https://opengameart.org/content/dark-descent
+
+6. stage3_fortress.mp3 (ST3 불타는 흑요석 성채 — 장엄한 판타지 합창 오케스트라)
+   - 원곡: Fantasy Choir 3 (Orchestral Pieces)
+   - 작곡: César da Rocha (cesisco)
+   - 라이선스: CC0 1.0 (Public Domain)
+   - 출처: https://opengameart.org/content/fantasy-choir-3-orchestral-pieces
+
+7. stage4_snow_temple.mp3 (ST4 설산의 얼어붙은 신전 — 차갑고 몽환적인 신전 오케스트라)
+   - 원곡: Cold Sanctuary (RPG Orchestral Essentials)
+   - 작곡: Tallbeard Studios / OpenGameArt Contributor
+   - 라이선스: CC-BY 3.0
+   - 출처: https://opengameart.org/content/cold-sanctuary-rpg-orchestral-essentials-dungeon-music
+
+8. stage5_volcano.mp3 (ST5 화산 심장부 적룡의 둥지 — 격렬한 결전 오케스트라)
+   - 원곡: Epic Boss Battle (Colossal 3)
+   - 작곡: OpenGameArt Contributor
+   - 라이선스: CC-BY 4.0
+   - 출처: https://opengameart.org/content/epic-boss-battle
+
+9. boss_battle.mp3 (군주 보스전 & 고대 적룡왕 이그니스 — 초대형 교향곡 보스 테마)
+   - 원곡: Blackmoor Colossus (Colossal Boss Battle Theme)
+   - 작곡: Matthew Pablo
+   - 라이선스: CC-BY 3.0
+   - 출처: https://opengameart.org/content/colossal-boss-battle-theme
+
+10. shop.mp3 (길드 보급상 — 고풍스러운 중세 판타지 상점 실내악 오케스트라)
+    - 원곡: Medieval: The Bard's Tale
+    - 작곡: RandomMind
+    - 라이선스: CC0 1.0 (Public Domain)
+    - 출처: https://opengameart.org/content/medieval-the-bards-tale

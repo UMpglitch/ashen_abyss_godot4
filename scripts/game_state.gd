@@ -1,0 +1,990 @@
+extends Node
+
+const SAVE_PATH: String = "user://save.json"
+
+# heroes_sprites.png (4x2) 셀 0~6 순서와 정확히 일치하는 플레이어블 영웅 7인
+# (셀 7은 선술집 NPC '정보상 섀도우'로 분리)
+const HERO_ORDER: Array[String] = [
+	"paladin", "berserker", "cleric", "elf",
+	"mage", "druid", "necromancer"
+]
+
+const HEROES: Dictionary = {
+	"paladin": {
+		"name": "성기사 레온", "job": "성기사", "weapon": "성검과 방패",
+		"color": "#58a6ff", "accent": "#ffd166", "style": "melee_sword",
+		"hp": 180.0, "atk": 24.0, "spd": 225.0, "crit": 0.10, "def": 13.0,
+		"atk_cd": 0.34, "atk_range": 98.0,
+		"grow": {"hp": 22.0, "atk": 3.5, "def": 2.2, "spd": 3.0, "crit": 0.008},
+		"q_name": "심판의 일격", "q_cd": 5.5,
+		"desc": "스태미나 100 / 방패 돌진 · 가드·패링 · 심판의 일격"
+	},
+	"berserker": {
+		"name": "드워프 광전사 토린", "job": "드워프 광전사", "weapon": "화염 전투도끼",
+		"color": "#ef4444", "accent": "#fb923c", "style": "melee_axe",
+		"hp": 170.0, "atk": 28.0, "spd": 220.0, "crit": 0.15, "def": 8.0,
+		"atk_cd": 0.40, "atk_range": 108.0,
+		"grow": {"hp": 24.0, "atk": 4.8, "def": 1.6, "spd": 2.5, "crit": 0.013},
+		"q_name": "피의 회오리", "q_cd": 5.2,
+		"desc": "분노 100+HP / 야수 도약 · 도끼 투척 · 피의 회오리(+20% 흡혈)"
+	},
+	"cleric": {
+		"name": "전투 성직자 세라", "job": "전투 성직자", "weapon": "축복의 메이스",
+		"color": "#fde047", "accent": "#ffffff", "style": "melee_mace",
+		"hp": 160.0, "atk": 21.0, "spd": 225.0, "crit": 0.10, "def": 11.0,
+		"atk_cd": 0.36, "atk_range": 88.0,
+		"grow": {"hp": 18.0, "atk": 3.2, "def": 1.8, "spd": 4.0, "crit": 0.010},
+		"q_name": "천벌의 빛기둥", "q_cd": 6.0,
+		"desc": "마나 110 / 여명의 걸음 · 신성 파동 · 천벌의 빛기둥"
+	},
+	"elf": {
+		"name": "엘프 궁수 카일", "job": "엘프 궁수", "weapon": "바람의 장궁",
+		"color": "#4ade80", "accent": "#a7f3d0", "style": "ranged_bow",
+		"hp": 125.0, "atk": 24.0, "spd": 245.0, "crit": 0.18, "def": 6.0,
+		"atk_cd": 0.27, "atk_range": 420.0,
+		"grow": {"hp": 12.0, "atk": 4.0, "def": 0.8, "spd": 5.5, "crit": 0.018},
+		"q_name": "광휘 공명", "q_cd": 4.6,
+		"desc": "스태미나 100 / 회피 사격 · 빛의 속박 · 광휘 공명"
+	},
+	"mage": {
+		"name": "대마법사 리아", "job": "대마법사", "weapon": "심연의 지팡이",
+		"color": "#38bdf8", "accent": "#f97316", "style": "ranged_magic",
+		"hp": 115.0, "atk": 25.0, "spd": 225.0, "crit": 0.14, "def": 5.0,
+		"atk_cd": 0.34, "atk_range": 390.0,
+		"grow": {"hp": 10.0, "atk": 5.0, "def": 0.6, "spd": 3.5, "crit": 0.016},
+		"q_name": "5원소 융합 토네이도", "q_cd": 5.8,
+		"desc": "마나 140 / 비전 순간이동 · 토벽 방벽 · 5원소 마법 융합"
+	},
+	"druid": {
+		"name": "대드루이드 노아", "job": "대드루이드", "weapon": "자연의 룬지팡이",
+		"color": "#22c55e", "accent": "#fbbf24", "style": "druid_shift",
+		"hp": 150.0, "atk": 22.0, "spd": 230.0, "crit": 0.12, "def": 9.0,
+		"atk_cd": 0.32, "atk_range": 102.0,
+		"grow": {"hp": 15.0, "atk": 3.6, "def": 1.4, "spd": 4.5, "crit": 0.014},
+		"q_name": "야수의 포효", "q_cd": 5.0,
+		"desc": "정령력 100 / 대지 곰+늑대 2마리 협동 ↔ ST4 서리 비룡 변신"
+	},
+	"necromancer": {
+		"name": "네크로맨서 릴리스", "job": "네크로맨서", "weapon": "망자의 낫",
+		"color": "#c084fc", "accent": "#34d399", "style": "ranged_necro",
+		"hp": 120.0, "atk": 23.0, "spd": 225.0, "crit": 0.12, "def": 6.0,
+		"atk_cd": 0.32, "atk_range": 340.0,
+		"grow": {"hp": 12.0, "atk": 4.4, "def": 1.0, "spd": 4.0, "crit": 0.015},
+		"q_name": "해골 군단 & 시체 폭발", "q_cd": 5.6,
+		"desc": "마나 130 / 영혼 안개 · 언데드 지시 · 해골 군단 & 시체 폭발"
+	}
+}
+
+const STAGES: Array[Dictionary] = [
+	{
+		"id": 1, "name": "황혼의 고블린 숲", "bgm": "stage1",
+		"floor": "#1a261c", "wall": "#0e1710", "accent": "#4ade80",
+		"boss_name": "고블린 대군주 그롬", "boss_title": "숲의 약탈왕",
+		"boss_hp": 650.0, "boss_color": "#65a30d",
+		"normal_mat": "그롬의 부러진 대도끼 조각", "rare_mat": "고블린 왕의 피빛 인장"
+	},
+	{
+		"id": 2, "name": "안개 낀 저주받은 묘지", "bgm": "stage2",
+		"floor": "#1d1b2b", "wall": "#100e1a", "accent": "#a78bfa",
+		"boss_name": "마안군주 리치 로드", "boss_title": "망자의 지배자",
+		"boss_hp": 820.0, "boss_color": "#9333ea",
+		"normal_mat": "저주받은 영혼석", "rare_mat": "비홀더의 진안"
+	},
+	{
+		"id": 3, "name": "불타는 흑요석 성채", "bgm": "stage3",
+		"floor": "#291818", "wall": "#170c0c", "accent": "#f97316",
+		"boss_name": "저주받은 흑기사 다크로드", "boss_title": "잿빛 기사단장",
+		"boss_hp": 1150.0, "boss_color": "#dc2626",
+		"normal_mat": "흑요석 갑주 파편", "rare_mat": "다크로드의 타락한 심장"
+	},
+	{
+		"id": 4, "name": "설산의 얼어붙은 신전", "bgm": "stage4",
+		"floor": "#182430", "wall": "#0c141d", "accent": "#38bdf8",
+		"boss_name": "빙결룡 프로스트 와이번", "boss_title": "만년설의 폭군",
+		"boss_hp": 1650.0, "boss_color": "#0284c7",
+		"normal_mat": "만년빙 비늘", "rare_mat": "프로스트 와이번의 얼음 심장"
+	},
+	{
+		"id": 5, "name": "화산 심장부 적룡의 둥지", "bgm": "stage5",
+		"floor": "#2b1310", "wall": "#160806", "accent": "#ef4444",
+		"boss_name": "고대 적룡왕 이그니스", "boss_title": "잿빛 심연의 봉인",
+		"boss_hp": 2400.0, "boss_color": "#b91c1c",
+		"normal_mat": "고대 적룡의 비늘", "rare_mat": "이그니스의 역린"
+	}
+]
+
+const ARCANA_MAX_COST: int = 10
+
+const ARCANA_CARDS: Array[Dictionary] = [
+	{"id": "ember_oath", "name": "불씨의 맹세", "cost": 3, "col": Color(1.0, 0.56, 0.20), "desc": "오메가(LMB 홀드) 차징 속도 +35%\n오메가 일격 위력 +25%"},
+	{"id": "master_counter", "name": "검성의 반격", "cost": 3, "col": Color(1.0, 0.88, 0.36), "desc": "패링 판정 +0.08초\n달인의 일격 반격 피해 +40%"},
+	{"id": "part_hunter", "name": "부위 사냥꾼", "cost": 2, "col": Color(0.96, 0.36, 0.42), "desc": "보스 부위 파괴 누적 +50%\n치명타 확률 +6%"},
+	{"id": "leap_wind", "name": "도약의 바람", "cost": 2, "col": Color(0.45, 0.96, 0.68), "desc": "구르기 착지 시 지면 충격파 폭발\n주변 적 넉백 및 선딜 차단"},
+	{"id": "blood_blessing", "name": "피의 축복", "cost": 3, "col": Color(0.88, 0.24, 0.34), "desc": "최대 체력 +25\n적 처치 시 생명력 +8 회복"},
+	{"id": "twin_covenant", "name": "쌍둥이 성약", "cost": 4, "col": Color(0.68, 0.48, 1.0), "desc": "Q 비기 쿨타임 -20%\n원정 시작 시 랜덤 주술 1개 무료 보유"}
+]
+
+var current_hero_id: String = "paladin"
+var current_stage: int = 1
+var gold: int = 120
+var total_kills: int = 0
+var cleared_stages: int = 0
+
+var level: int = 1
+var xp: int = 0
+var xp_to_next: int = 100
+var sp: int = 2
+
+var hp: float = 165.0
+var max_hp: float = 165.0
+var atk: float = 25.0
+var spd: float = 225.0
+var crit: float = 0.14
+var def: float = 11.0
+var atk_cd: float = 0.34
+var atk_range: float = 98.0
+
+var potions: int = 3
+var max_potions: int = 3
+var druid_form: int = 0
+
+var hero_progress: Dictionary = {}
+var materials: Dictionary = {}
+var shop_counts: Dictionary = {}
+var forged_items: Array[String] = []
+var collected_relics: Array[String] = []
+var resistances: Dictionary = {"heat": 0, "cold": 0, "curse": 0}
+var fallen_corpses: Array[Dictionary] = []
+var lost_fairies_found: int = 0
+var has_checkpoint: bool = false
+var checkpoint_room: int = 0
+var unlocked_shortcuts: Dictionary = {}
+var equipped_arcana: Array[String] = ["ember_oath", "master_counter"]
+var learned_skills: Array[String] = []
+var ng_plus_level: int = 0
+
+const KHAZAN_SKILLS: Array[Dictionary] = [
+	{"id": "swift_combo", "branch": "⚔ 맹공", "name": "연격의 흐름", "cost": 1, "col": Color(1.0, 0.42, 0.28), "desc": "3타 피니시 피해 +28% · 진홍 검기 범위 확대"},
+	{"id": "swift_pursuit", "branch": "⚔ 맹공", "name": "질풍 추격", "cost": 1, "col": Color(1.0, 0.42, 0.28), "desc": "회피 직후 1.6초 내 첫 공격이 고속 돌진 베기(+38% 피해)로 강화"},
+	{"id": "swift_blood", "branch": "⚔ 맹공", "name": "피의 갈증", "cost": 1, "col": Color(1.0, 0.42, 0.28), "desc": "브루탈 어택·처형 성공 시 HP 18% 즉시 회복 · 투지 +1"},
+	{"id": "guard_brink", "branch": "🛡 간파", "name": "직전 가드 숙련", "cost": 1, "col": Color(1.0, 0.86, 0.36), "desc": "저스트 패링 판정 +0.08초 확대 · 패링 시 적 기력 파괴 1.5배"},
+	{"id": "guard_reflect", "branch": "🛡 간파", "name": "달인의 반격", "cost": 1, "col": Color(1.0, 0.86, 0.36), "desc": "직전 가드 반격(달인의 일격) 피해 +45% · 슬로우 충격파 강화"},
+	{"id": "guard_poise", "branch": "🛡 간파", "name": "불굴의 기개", "cost": 1, "col": Color(1.0, 0.86, 0.36), "desc": "가드 스태미나 소모 -35% · 가드 브레이크 회복 속도 2배"},
+	{"id": "spirit_double", "branch": "🔥 투지", "name": "투지 일섬: 이연참", "cost": 1, "col": Color(0.96, 0.24, 0.32), "desc": "[C] 투지 일섬이 진홍 2연속 관통 베기(기력 대폭 파괴)로 진화"},
+	{"id": "spirit_brutal", "branch": "🔥 투지", "name": "브루탈 처형 숙련", "cost": 1, "col": Color(0.96, 0.24, 0.32), "desc": "탈진 적 [F/E] 브루탈 어택 피해 +50% · 주변 적 공포 경직"},
+	{"id": "spirit_phantom", "branch": "🔥 투지", "name": "팬텀 광폭화 극의", "cost": 1, "col": Color(0.96, 0.24, 0.32), "desc": "[V] 팬텀 광폭화 지속 +4초 · 공격마다 진홍 검기 파동 방출"}
+]
+var best_clear_sec: float = 0.0
+var best_combo: int = 0
+var finisher_kills: int = 0
+var ss_rank_count: int = 0
+var veil_boss_kills: int = 0
+var lord_defenses: int = 0
+
+func _ready() -> void:
+	randomize()
+	_reset_state_in_memory()
+
+func _reset_state_in_memory() -> void:
+	current_hero_id = "paladin"
+	current_stage = 1
+	gold = 120
+	total_kills = 0
+	cleared_stages = 0
+	max_potions = 3
+	potions = max_potions
+	druid_form = 0
+	hero_progress.clear()
+	materials.clear()
+	shop_counts.clear()
+	forged_items.clear()
+	collected_relics.clear()
+	resistances = {"heat": 0, "cold": 0, "curse": 0}
+	fallen_corpses.clear()
+	lost_fairies_found = 0
+	has_checkpoint = false
+	checkpoint_room = 0
+	unlocked_shortcuts.clear()
+	equipped_arcana = ["ember_oath", "master_counter"]
+	learned_skills.clear()
+	ng_plus_level = 0
+	best_clear_sec = 0.0
+	best_combo = 0
+	finisher_kills = 0
+	ss_rank_count = 0
+	veil_boss_kills = 0
+	lord_defenses = 0
+	_ensure_all_hero_progress()
+	recalc_stats(true)
+
+func has_save_file() -> bool:
+	return FileAccess.file_exists(SAVE_PATH)
+
+func get_save_summary() -> String:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return ""
+	var f: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if f == null:
+		return ""
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	if not (parsed is Dictionary):
+		return ""
+	var data: Dictionary = parsed as Dictionary
+	var hid: String = str(data.get("current_hero_id", "paladin"))
+	if not HEROES.has(hid):
+		hid = "paladin"
+	var hero_name: String = str((HEROES[hid] as Dictionary).get("name", "팔라딘 레온"))
+	var st: int = clampi(int(data.get("current_stage", 1)), 1, STAGES.size())
+	var g: int = int(data.get("gold", 0))
+	var lv: int = 1
+	var hp_dict_v: Variant = data.get("hero_progress", {})
+	if hp_dict_v is Dictionary:
+		var hp_dict: Dictionary = hp_dict_v as Dictionary
+		if hp_dict.has(hid) and hp_dict[hid] is Dictionary:
+			lv = int((hp_dict[hid] as Dictionary).get("level", 1))
+	var ng_lv: int = clampi(int(data.get("ng_plus_level", 0)), 0, 5)
+	var ng_tag: String = " · NG+%d" % ng_lv if ng_lv > 0 else ""
+	return "%s Lv.%d · ST%d%s · %dG" % [hero_name, lv, st, ng_tag, g]
+
+func reset_for_new_game() -> void:
+	_reset_state_in_memory()
+	save_game()
+
+func _make_default_progress() -> Dictionary:
+	return {
+		"level": 1, "xp": 0, "xp_to_next": 100, "sp": 2,
+		"bonus_hp": 0.0, "bonus_atk": 0.0, "bonus_spd": 0.0,
+		"bonus_crit": 0.0, "bonus_def": 0.0
+	}
+
+func _ensure_all_hero_progress() -> void:
+	for id: String in HERO_ORDER:
+		if not hero_progress.has(id) or not (hero_progress[id] is Dictionary):
+			hero_progress[id] = _make_default_progress()
+
+func get_prog(id: String = "") -> Dictionary:
+	var key: String = current_hero_id if id == "" else id
+	if not HEROES.has(key):
+		key = "paladin"
+	if not hero_progress.has(key) or not (hero_progress[key] is Dictionary):
+		hero_progress[key] = _make_default_progress()
+	return hero_progress[key] as Dictionary
+
+func get_hero(id: String = "") -> Dictionary:
+	var key: String = current_hero_id if id == "" else id
+	if not HEROES.has(key):
+		key = "paladin"
+	return HEROES[key] as Dictionary
+
+func get_current_hero() -> Dictionary:
+	var h: Dictionary = get_hero()
+	return {
+		"id": current_hero_id,
+		"name": str(h["name"]),
+		"job": str(h["job"]),
+		"weapon": str(h["weapon"]),
+		"style": str(h["style"]),
+		"q_name": str(h["q_name"]),
+		"q_cd": float(h["q_cd"]) * get_q_cd_multiplier(),
+		"desc": str(h["desc"]),
+		"level": level,
+		"xp": xp,
+		"xp_to_next": xp_to_next,
+		"sp": sp,
+		"hp": hp,
+		"max_hp": max_hp,
+		"atk": atk,
+		"def": def,
+		"spd": spd,
+		"crit": crit,
+		"atk_cd": atk_cd,
+		"atk_range": atk_range
+	}
+
+func get_stage_data(stage_num: int = -1) -> Dictionary:
+	var idx: int = clampi((current_stage if stage_num < 0 else stage_num) - 1, 0, STAGES.size() - 1)
+	return STAGES[idx]
+
+func is_hero_unlocked(id: String) -> bool:
+	return HEROES.has(id)
+
+func select_hero(id: String) -> bool:
+	if not HEROES.has(id):
+		return false
+	current_hero_id = id
+	druid_form = 0
+	recalc_stats(true)
+	save_game()
+	return true
+
+func set_druid_form(form_idx: int) -> void:
+	if current_hero_id != "druid":
+		return
+	druid_form = clampi(form_idx, 0, 3)
+	recalc_stats(false)
+
+func full_restore_in_tavern() -> void:
+	potions = max_potions
+	recalc_stats(true)
+	save_game()
+
+func apply_damage(amount: float) -> bool:
+	hp = maxf(0.0, hp - maxf(1.0, amount))
+	return hp <= 0.0
+
+func heal_hp(amount: float) -> void:
+	hp = minf(max_hp, hp + maxf(0.0, amount))
+
+func add_gold(amount: int) -> void:
+	gold = maxi(0, gold + amount)
+	save_game()
+
+func add_kill(is_boss: bool, stage_num: int = 0) -> bool:
+	total_kills += 1
+	if is_boss and stage_num > cleared_stages:
+		cleared_stages = stage_num
+	var xp_gain: int = 120 + stage_num * 45 if is_boss else 28 + stage_num * 10
+	var leveled: bool = gain_xp(xp_gain)
+	save_game()
+	return leveled
+
+func use_potion() -> bool:
+	if potions <= 0 or hp >= max_hp:
+		return false
+	potions -= 1
+	var heal_amt: float = maxf(65.0, roundf(max_hp * 0.45))
+	heal_hp(heal_amt)
+	return true
+
+func add_permanent_bonus(atk_add: float, hp_add: float, def_add: float, crit_add: float) -> void:
+	var p: Dictionary = get_prog()
+	p["bonus_atk"] = float(p.get("bonus_atk", 0.0)) + atk_add
+	p["bonus_hp"] = float(p.get("bonus_hp", 0.0)) + hp_add
+	p["bonus_def"] = float(p.get("bonus_def", 0.0)) + def_add
+	p["bonus_crit"] = float(p.get("bonus_crit", 0.0)) + crit_add
+	recalc_stats(false)
+	if hp_add > 0.0:
+		heal_hp(hp_add)
+	save_game()
+
+func get_resistance(rtype: String) -> int:
+	return clampi(int(resistances.get(rtype, 0)), 0, 100)
+
+func add_resistance(rtype: String, amount: int) -> void:
+	if rtype == "all":
+		for k: String in ["heat", "cold", "curse"]:
+			resistances[k] = clampi(int(resistances.get(k, 0)) + amount, 0, 100)
+	elif rtype != "":
+		resistances[rtype] = clampi(int(resistances.get(rtype, 0)) + amount, 0, 100)
+
+func get_q_cd_multiplier() -> float:
+	var count: int = int(shop_counts.get("book_cd", 0))
+	return maxf(0.55, 1.0 - float(count) * 0.18)
+
+func get_q_dmg_multiplier() -> float:
+	var count: int = int(shop_counts.get("book_dmg", 0))
+	return 1.0 + float(count) * 0.35
+
+func buy_shop_item(item: Dictionary) -> String:
+	var item_id: String = str(item.get("id", ""))
+	var item_name: String = str(item.get("name", "보급품"))
+	var cost: int = int(item.get("gold", 0))
+	var max_cnt: int = int(item.get("max", 1))
+	var cur_cnt: int = int(shop_counts.get(item_id, 0))
+	if cur_cnt >= max_cnt:
+		return "[%s] 이미 최대치(%d/%d)까지 구매했습니다." % [item_name, cur_cnt, max_cnt]
+	if gold < cost:
+		return "골드가 부족합니다! (필요: %dG / 보유: %dG)" % [cost, gold]
+
+	gold -= cost
+	shop_counts[item_id] = cur_cnt + 1
+
+	match item_id:
+		"potion_bag":
+			max_potions += 1
+			potions = max_potions
+		"res_heat":
+			add_resistance("heat", 50)
+		"res_cold":
+			add_resistance("cold", 50)
+		"res_curse":
+			add_resistance("curse", 50)
+		"charm_def":
+			add_permanent_bonus(0.0, 30.0, 3.0, 0.0)
+		"manual_crit":
+			add_permanent_bonus(5.0, 0.0, 0.0, 0.05)
+		_:
+			pass
+
+	recalc_stats(false)
+	save_game()
+	return "구매 완료: [%s] (%d/%d)" % [item_name, cur_cnt + 1, max_cnt]
+
+func can_craft_recipe(recipe: Dictionary) -> Dictionary:
+	var r_name: String = str(recipe.get("name", "전설 장비"))
+	var mat_name: String = str(recipe.get("mat", ""))
+	var mat_cost: int = int(recipe.get("cost", 1))
+	var gold_cost: int = int(recipe.get("gold", 0))
+	var have_mat: int = int(materials.get(mat_name, 0))
+	if gold < gold_cost:
+		return {"ok": false, "msg": "골드가 부족합니다! (%dG 필요 / 보유 %dG)" % [gold_cost, gold]}
+	if mat_name != "" and have_mat < mat_cost:
+		return {"ok": false, "msg": "소재 [%s]가 부족합니다! (%d/%d)" % [mat_name, have_mat, mat_cost]}
+	return {"ok": true, "msg": "[%s] 단조 준비 완료!" % r_name}
+
+func craft_recipe(recipe: Dictionary) -> String:
+	var chk: Dictionary = can_craft_recipe(recipe)
+	if not bool(chk.get("ok", false)):
+		return str(chk.get("msg", "단조할 수 없습니다."))
+	var r_name: String = str(recipe.get("name", "전설 장비"))
+	var mat_name: String = str(recipe.get("mat", ""))
+	var mat_cost: int = int(recipe.get("cost", 1))
+	var gold_cost: int = int(recipe.get("gold", 0))
+	gold -= gold_cost
+	if mat_name != "":
+		materials[mat_name] = maxi(0, int(materials.get(mat_name, 0)) - mat_cost)
+	add_permanent_bonus(
+		float(recipe.get("atk", 0.0)),
+		float(recipe.get("hp", 0.0)),
+		float(recipe.get("def", 0.0)),
+		float(recipe.get("crit", 0.0))
+	)
+	var res_type: String = str(recipe.get("res_type", ""))
+	var res_val: int = int(recipe.get("res_val", 0))
+	if res_type != "" and res_val > 0:
+		add_resistance(res_type, res_val)
+	if not forged_items.has(r_name):
+		forged_items.append(r_name)
+	recalc_stats(true)
+	save_game()
+	return "신화가 벼려졌습니다! [%s] 단조 완료!" % r_name
+
+func recalc_stats(heal_full: bool = false) -> void:
+	var h: Dictionary = get_hero()
+	var p: Dictionary = get_prog()
+	var g: Dictionary = h["grow"] as Dictionary
+	level = int(p.get("level", 1))
+	xp = int(p.get("xp", 0))
+	xp_to_next = int(p.get("xp_to_next", 100))
+	sp = int(p.get("sp", 2))
+	var lv: float = float(level - 1)
+	var fairy_hp: float = float(lost_fairies_found) * 10.0
+	var fairy_atk: float = float(lost_fairies_found) * 2.0
+
+	max_hp = roundf(float(h["hp"]) + lv * float(g["hp"]) + float(p.get("bonus_hp", 0.0)) + fairy_hp)
+	atk = roundf(float(h["atk"]) + lv * float(g["atk"]) + float(p.get("bonus_atk", 0.0)) + fairy_atk)
+	spd = float(h["spd"]) + lv * float(g["spd"]) + float(p.get("bonus_spd", 0.0))
+	crit = clampf(float(h["crit"]) + lv * float(g["crit"]) + float(p.get("bonus_crit", 0.0)), 0.05, 0.85)
+	def = roundf(float(h["def"]) + lv * float(g["def"]) + float(p.get("bonus_def", 0.0)))
+	atk_cd = float(h["atk_cd"])
+	atk_range = float(h["atk_range"])
+
+	if current_hero_id == "druid":
+		if druid_form == 1:
+			spd += 75.0
+			crit = minf(0.85, crit + 0.16)
+			atk_cd = 0.23
+			atk_range = 78.0
+		elif druid_form == 2:
+			max_hp += 75.0
+			def += 10.0
+			atk += 12.0
+			spd -= 18.0
+			atk_cd = 0.42
+			atk_range = 104.0
+		elif druid_form == 3:
+			spd += 45.0
+			atk += 16.0
+			atk_cd = 0.30
+			atk_range = 340.0
+
+	if has_arcana("blood_blessing"):
+		max_hp += 25.0
+	if has_arcana("part_hunter"):
+		crit = minf(0.85, crit + 0.06)
+	if collected_relics.has("황금 면사포의 왕관"):
+		max_hp += 28.0
+		atk += 10.0
+		crit = minf(0.85, crit + 0.06)
+	if collected_relics.has("군주의 황금 두건"):
+		max_hp += 36.0
+		def += 6.0
+
+	if heal_full or hp > max_hp:
+		hp = max_hp
+
+func has_arcana(aid: String) -> bool:
+	return equipped_arcana.has(aid)
+
+func has_khazan_skill(sid: String) -> bool:
+	return learned_skills.has(sid)
+
+func get_hero_skill_defs(hid: String = "") -> Array[Dictionary]:
+	# 7인 영웅 각자의 무기·전투 스타일에 맞춘 고유 스킬 명칭·색감·설명 반환!
+	var key: String = current_hero_id if hid == "" else hid
+	var h_map: Dictionary = {
+		"paladin": [
+			{"id": "swift_combo", "branch": "⚔ 성검", "name": "성검 3연참", "col": Color(1.0, 0.88, 0.42), "desc": "3타 성검 심판 관통 피해 +28% · 성광 범위 확대"},
+			{"id": "swift_pursuit", "branch": "⚔ 성검", "name": "방패 돌진 추격", "col": Color(1.0, 0.88, 0.42), "desc": "회피 직후 1.6초 내 첫 공격이 성검 돌진 베기(+38%)로 강화"},
+			{"id": "swift_blood", "branch": "⚔ 성검", "name": "성광의 치유", "col": Color(1.0, 0.88, 0.42), "desc": "브루탈 처형 성공 시 성광으로 HP 18% 추가 회복 · 투지 +1"},
+			{"id": "guard_brink", "branch": "🛡 방패", "name": "직전 방패 패링", "col": Color(0.55, 0.88, 1.0), "desc": "우클릭 저스트 패링 판정 +0.08초 · 적 기력 파괴 1.5배"},
+			{"id": "guard_reflect", "branch": "🛡 방패", "name": "심판의 반격", "col": Color(0.55, 0.88, 1.0), "desc": "패링 직후 달인의 일격 피해 +45% · 황금 슬로우 충격파"},
+			{"id": "guard_poise", "branch": "🛡 방패", "name": "철벽의 서약", "col": Color(0.55, 0.88, 1.0), "desc": "방패 가드 기력 소모 -35% · 가드 브레이크 회복 2배"},
+			{"id": "spirit_double", "branch": "🔥 투지", "name": "성광 이연참", "col": Color(1.0, 0.72, 0.28), "desc": "[C] 성광 일섬이 2연속 황금 성검 관통 베기+빛기둥으로 진화"},
+			{"id": "spirit_brutal", "branch": "🔥 투지", "name": "성검 처형 숙련", "col": Color(1.0, 0.72, 0.28), "desc": "탈진 적 [F/E] 브루탈 어택 피해 +50% · 주변 적 신성 경직"},
+			{"id": "spirit_phantom", "branch": "🔥 투지", "name": "여명의 화신 극의", "col": Color(1.0, 0.72, 0.28), "desc": "[V] 여명의 화신 지속 +4초 · 매 검격마다 성광 검기 발사"}
+		],
+		"berserker": [
+			{"id": "swift_combo", "branch": "🪓 광폭", "name": "용암 쌍도끼 쇄도", "col": Color(1.0, 0.36, 0.20), "desc": "3타 쌍도끼 지면 분쇄 피해 +28% · 화염 충격파 범위 확대"},
+			{"id": "swift_pursuit", "branch": "🪓 광폭", "name": "야수 도약 추격", "col": Color(1.0, 0.36, 0.20), "desc": "회피 직후 1.6초 내 첫 공격이 도약 쌍도끼 강타(+38%)로 강화"},
+			{"id": "swift_blood", "branch": "🪓 광폭", "name": "피의 갈증", "col": Color(1.0, 0.36, 0.20), "desc": "브루탈 처형 성공 시 HP 18% 추가 흡혈 · 투지 +1"},
+			{"id": "guard_brink", "branch": "🛡 투쟁", "name": "쌍도끼 직전 받아치기", "col": Color(1.0, 0.76, 0.30), "desc": "쌍도끼 패링 판정 +0.08초 · 패링 시 적 기력 파괴 1.5배"},
+			{"id": "guard_reflect", "branch": "🛡 투쟁", "name": "분노의 역습", "col": Color(1.0, 0.76, 0.30), "desc": "패링 반격 피해 +45% · 붉은 화염 슬로우 충격파"},
+			{"id": "guard_poise", "branch": "🛡 투쟁", "name": "강철 광전사", "col": Color(1.0, 0.76, 0.30), "desc": "막기 기력 소모 -35% · 가드 브레이크 회복 2배"},
+			{"id": "spirit_double", "branch": "🔥 분노", "name": "용암 도끼 연쇄 분쇄", "col": Color(1.0, 0.22, 0.24), "desc": "[C] 용암 분쇄가 2연속 쌍도끼 화염 대폭발+흡혈로 진화"},
+			{"id": "spirit_brutal", "branch": "🔥 분노", "name": "광전사 분쇄 처형", "col": Color(1.0, 0.22, 0.24), "desc": "탈진 적 [F/E] 브루탈 어택 피해 +50% · 주변 적 공포 경직"},
+			{"id": "spirit_phantom", "branch": "🔥 분노", "name": "혈염 광폭화 극의", "col": Color(1.0, 0.22, 0.24), "desc": "[V] 혈염 광폭화 지속 +4초 · 매 도끼질마다 화염 파동 방출"}
+		],
+		"cleric": [
+			{"id": "swift_combo", "branch": "✦ 성광", "name": "축복의 철퇴 강타", "col": Color(1.0, 0.90, 0.42), "desc": "3타 성광 링 파동 피해 +28% · 성광 범위·자힐 강화"},
+			{"id": "swift_pursuit", "branch": "✦ 성광", "name": "여명의 성광 돌진", "col": Color(1.0, 0.90, 0.42), "desc": "회피 직후 1.6초 내 첫 공격이 성광 도약 강타(+38%)로 강화"},
+			{"id": "swift_blood", "branch": "✦ 성광", "name": "신성 치유 처형", "col": Color(1.0, 0.90, 0.42), "desc": "브루탈 처형 성공 시 HP 18% 추가 회복 · 투지 +1"},
+			{"id": "guard_brink", "branch": "🛡 축복", "name": "성광 방벽 패링", "col": Color(1.0, 0.96, 0.68), "desc": "우클릭 패링 판정 +0.08초 · 패링 시 적 기력 파괴 1.5배"},
+			{"id": "guard_reflect", "branch": "🛡 축복", "name": "천벌의 반격", "col": Color(1.0, 0.96, 0.68), "desc": "패링 반격 피해 +45% · 황금 성광 충격파 강화"},
+			{"id": "guard_poise", "branch": "🛡 축복", "name": "흔들리지 않는 믿음", "col": Color(1.0, 0.96, 0.68), "desc": "가드 기력 소모 -35% · 가드 브레이크 회복 2배"},
+			{"id": "spirit_double", "branch": "🔥 심판", "name": "이중 천벌 파동", "col": Color(1.0, 0.80, 0.30), "desc": "[C] 천벌 파동이 2연속 성광 빛기둥 낙하+회복으로 진화"},
+			{"id": "spirit_brutal", "branch": "🔥 심판", "name": "심판의 낙인 처형", "col": Color(1.0, 0.80, 0.30), "desc": "탈진 적 [F/E] 브루탈 어택 피해 +50% · 주변 적 신성 경직"},
+			{"id": "spirit_phantom", "branch": "🔥 심판", "name": "대천사 강림 극의", "col": Color(1.0, 0.80, 0.30), "desc": "[V] 대천사 강림 지속 +4초 · 매 철퇴 타격마다 성광탄 방출"}
+		],
+		"elf": [
+			{"id": "swift_combo", "branch": "🏹 궁술", "name": "바람 3연사 강화", "col": Color(0.42, 0.96, 0.62), "desc": "3타 부채꼴 3발 관통 연사 피해 +28% · 화살 관통력 강화"},
+			{"id": "swift_pursuit", "branch": "🏹 궁술", "name": "회피 속사 추격", "col": Color(0.42, 0.96, 0.62), "desc": "회피 직후 1.6초 내 첫 사격이 초고속 급소 관통 화살(+38%)"},
+			{"id": "swift_blood", "branch": "🏹 궁술", "name": "사냥꾼의 수확", "col": Color(0.42, 0.96, 0.62), "desc": "브루탈 처형 성공 시 HP 18% 추가 회복 · 투지 +1"},
+			{"id": "guard_brink", "branch": "🛡 질풍", "name": "바람 막기 패링", "col": Color(0.60, 0.98, 0.82), "desc": "패링 판정 +0.08초 · 패링 시 적 기력 파괴 1.5배"},
+			{"id": "guard_reflect", "branch": "🛡 질풍", "name": "질풍 카운터 샷", "col": Color(0.60, 0.98, 0.82), "desc": "패링 직후 반격 피해 +45% · 슬로우 충격파 강화"},
+			{"id": "guard_poise", "branch": "🛡 질풍", "name": "숲의 민첩함", "col": Color(0.60, 0.98, 0.82), "desc": "가드 기력 소모 -35% · 가드 브레이크 회복 2배"},
+			{"id": "spirit_double", "branch": "🔥 폭풍", "name": "폭풍 관통 일제사격", "col": Color(0.32, 0.96, 0.72), "desc": "[C] 백스텝 폭풍 사격이 7발 고속 관통 화살 폭풍으로 진화"},
+			{"id": "spirit_brutal", "branch": "🔥 폭풍", "name": "급소 사격 처형", "col": Color(0.32, 0.96, 0.72), "desc": "탈진 적 [F/E] 브루탈 어택 피해 +50% · 주변 적 경직"},
+			{"id": "spirit_phantom", "branch": "🔥 폭풍", "name": "바람 정령 해방 극의", "col": Color(0.32, 0.96, 0.72), "desc": "[V] 바람 정령 해방 지속 +4초 · 매 사격마다 추가 관통 화살"}
+		],
+		"mage": [
+			{"id": "swift_combo", "branch": "✨ 원소", "name": "원소 3단 공명", "col": Color(0.38, 0.86, 1.0), "desc": "3타 대형 원소 공명구 피해 +28% · 3갈래 확산탄 추가"},
+			{"id": "swift_pursuit", "branch": "✨ 원소", "name": "비전 점멸 폭격", "col": Color(0.38, 0.86, 1.0), "desc": "회피 직후 1.6초 내 첫 마법이 고위력 관통 원소탄(+38%)"},
+			{"id": "swift_blood", "branch": "✨ 원소", "name": "마력 흡수 처형", "col": Color(0.38, 0.86, 1.0), "desc": "브루탈 처형 성공 시 HP 18% 추가 회복 · 투지 +1"},
+			{"id": "guard_brink", "branch": "🛡 결계", "name": "비전 방벽 패링", "col": Color(0.76, 0.62, 1.0), "desc": "결계 패링 판정 +0.08초 · 패링 시 적 기력 파괴 1.5배"},
+			{"id": "guard_reflect", "branch": "🛡 결계", "name": "원소 역류 반격", "col": Color(0.76, 0.62, 1.0), "desc": "패링 반격 피해 +45% · 비전 충격파 강화"},
+			{"id": "guard_poise", "branch": "🛡 결계", "name": "대마법사의 결계", "col": Color(0.76, 0.62, 1.0), "desc": "방벽 기력 소모 -35% · 가드 브레이크 회복 2배"},
+			{"id": "spirit_double", "branch": "🔥 비전", "name": "이중 원소 붕괴포", "col": Color(1.0, 0.54, 0.24), "desc": "[C] 원소 붕괴포가 2줄기 관통 광선 + 종착 대폭발로 진화"},
+			{"id": "spirit_brutal", "branch": "🔥 비전", "name": "비전 붕괴 처형", "col": Color(1.0, 0.54, 0.24), "desc": "탈진 적 [F/E] 브루탈 어택 피해 +50% · 주변 적 원소 경직"},
+			{"id": "spirit_phantom", "branch": "🔥 비전", "name": "5원소 각성 극의", "col": Color(1.0, 0.54, 0.24), "desc": "[V] 5원소 각성 지속 +4초 · 매 영창마다 추가 원소탄 방출"}
+		],
+		"druid": [
+			{"id": "swift_combo", "branch": "🐺 야성", "name": "야수 3단 할퀴기", "col": Color(0.36, 0.94, 0.52), "desc": "3타 야수 발톱/서리 브레스 피해 +28% · 공격 범위 확대"},
+			{"id": "swift_pursuit", "branch": "🐺 야성", "name": "포식자 도약 추격", "col": Color(0.36, 0.94, 0.52), "desc": "회피 직후 1.6초 내 첫 공격이 포식자 도약 강타(+38%)"},
+			{"id": "swift_blood", "branch": "🐺 야성", "name": "자연의 포식", "col": Color(0.36, 0.94, 0.52), "desc": "브루탈 처형 성공 시 HP 18% 추가 회복 · 투지 +1"},
+			{"id": "guard_brink", "branch": "🛡 대지", "name": "대지 껍질 패링", "col": Color(0.86, 0.78, 0.42), "desc": "패링 판정 +0.08초 · 패링 시 적 기력 파괴 1.5배"},
+			{"id": "guard_reflect", "branch": "🛡 대지", "name": "야성의 반격", "col": Color(0.86, 0.78, 0.42), "desc": "패링 반격 피해 +45% · 자연 충격파 강화"},
+			{"id": "guard_poise", "branch": "🛡 대지", "name": "고대수의 강인함", "col": Color(0.86, 0.78, 0.42), "desc": "가드 기력 소모 -35% · 가드 브레이크 회복 2배"},
+			{"id": "spirit_double", "branch": "🔥 원시", "name": "폭풍 발톱 이연격", "col": Color(0.45, 0.94, 0.88), "desc": "[C] 야수 폭풍 발톱이 2연속 회오리/서리 강타로 진화"},
+			{"id": "spirit_brutal", "branch": "🔥 원시", "name": "야수 숨통 처형", "col": Color(0.45, 0.94, 0.88), "desc": "탈진 적 [F/E] 브루탈 어택 피해 +50% · 주변 적 포효 경직"},
+			{"id": "spirit_phantom", "branch": "🔥 원시", "name": "원시 야수 폭주 극의", "col": Color(0.45, 0.94, 0.88), "desc": "[V] 원시 폭주 지속 +4초 · 매 공격마다 자연/서리 파동 방출"}
+		],
+		"necromancer": [
+			{"id": "swift_combo", "branch": "💀 사령", "name": "망자의 낫 수확", "col": Color(0.76, 0.44, 1.0), "desc": "3타 사령 낫 회전 수확 피해 +28% · 영혼 칼날 확대"},
+			{"id": "swift_pursuit", "branch": "💀 사령", "name": "영혼 안개 추격", "col": Color(0.76, 0.44, 1.0), "desc": "회피 직후 1.6초 내 첫 공격이 영혼 관통 참격(+38%)"},
+			{"id": "swift_blood", "branch": "💀 사령", "name": "영혼 수확 흡혈", "col": Color(0.76, 0.44, 1.0), "desc": "브루탈 처형 성공 시 HP 18% 추가 흡혈 · 투지 +1"},
+			{"id": "guard_brink", "branch": "🛡 사령", "name": "사령 방벽 패링", "col": Color(0.40, 0.94, 0.78), "desc": "패링 판정 +0.08초 · 패링 시 적 기력 파괴 1.5배"},
+			{"id": "guard_reflect", "branch": "🛡 사령", "name": "저주 역류 반격", "col": Color(0.40, 0.94, 0.78), "desc": "패링 반격 피해 +45% · 영혼 충격파 강화"},
+			{"id": "guard_poise", "branch": "🛡 사령", "name": "불사의 외투", "col": Color(0.40, 0.94, 0.78), "desc": "가드 기력 소모 -35% · 가드 브레이크 회복 2배"},
+			{"id": "spirit_double", "branch": "🔥 사신", "name": "이중 사령 낫 참격", "col": Color(0.86, 0.34, 1.0), "desc": "[C] 사령 낫 수확이 2연속 거대 낫 회전+해골 파동으로 진화"},
+			{"id": "spirit_brutal", "branch": "🔥 사신", "name": "영혼 절단 처형", "col": Color(0.86, 0.34, 1.0), "desc": "탈진 적 [F/E] 브루탈 어택 피해 +50% · 주변 적 저주 경직"},
+			{"id": "spirit_phantom", "branch": "🔥 사신", "name": "사신 강림 극의", "col": Color(0.86, 0.34, 1.0), "desc": "[V] 사신 강림 지속 +4초 · 매 공격마다 관통 영혼 낫 방출"}
+		]
+	}
+	var raw_list: Array = h_map.get(key, KHAZAN_SKILLS) as Array
+	var out: Array[Dictionary] = []
+	for item_v: Variant in raw_list:
+		if item_v is Dictionary:
+			var d: Dictionary = (item_v as Dictionary).duplicate()
+			d["cost"] = 1
+			out.append(d)
+	return out
+
+func learn_khazan_skill(sid: String) -> Dictionary:
+	if learned_skills.has(sid):
+		return {"ok": false, "msg": "이미 습득한 전투 스킬입니다."}
+	var found_s: Dictionary = {}
+	for sk: Dictionary in get_hero_skill_defs():
+		if str(sk["id"]) == sid:
+			found_s = sk
+			break
+	if found_s.is_empty():
+		return {"ok": false, "msg": "알 수 없는 스킬입니다."}
+	var cost: int = int(found_s.get("cost", 1))
+	var p: Dictionary = get_prog()
+	var cur_sp: int = int(p.get("sp", 0))
+	if cur_sp < cost:
+		return {"ok": false, "msg": "스킬 포인트(SP)가 부족합니다! (보유 %d / 필요 %d)" % [cur_sp, cost]}
+	p["sp"] = cur_sp - cost
+	sp = cur_sp - cost
+	learned_skills.append(sid)
+	recalc_stats(false)
+	save_game()
+	return {"ok": true, "msg": "⚔ 무술 습득 완료! [%s — %s]" % [str(found_s["branch"]), str(found_s["name"])]}
+
+func get_arcana_used_cost() -> int:
+	var total: int = 0
+	for card: Dictionary in ARCANA_CARDS:
+		if equipped_arcana.has(str(card["id"])):
+			total += int(card["cost"])
+	return total
+
+func toggle_arcana(aid: String) -> Dictionary:
+	var found_card: Dictionary = {}
+	for card: Dictionary in ARCANA_CARDS:
+		if str(card["id"]) == aid:
+			found_card = card
+			break
+	if found_card.is_empty():
+		return {"ok": false, "msg": "알 수 없는 아르카나 카드입니다."}
+	if equipped_arcana.has(aid):
+		equipped_arcana.erase(aid)
+		recalc_stats(false)
+		save_game()
+		return {"ok": true, "msg": "아르카나 해제: [%s] (코스트 %d/%d)" % [str(found_card["name"]), get_arcana_used_cost(), ARCANA_MAX_COST]}
+	var need: int = int(found_card["cost"])
+	if get_arcana_used_cost() + need > ARCANA_MAX_COST:
+		return {"ok": false, "msg": "아르카나 코스트 부족! (%d/%d, 필요 %d)" % [get_arcana_used_cost(), ARCANA_MAX_COST, need]}
+	equipped_arcana.append(aid)
+	recalc_stats(false)
+	save_game()
+	return {"ok": true, "msg": "✦ 아르카나 장착: [%s] (코스트 %d/%d)" % [str(found_card["name"]), get_arcana_used_cost(), ARCANA_MAX_COST]}
+
+func gain_xp(amount: int) -> bool:
+	var p: Dictionary = get_prog()
+	p["xp"] = int(p.get("xp", 0)) + amount
+	var leveled: bool = false
+	while int(p["xp"]) >= int(p["xp_to_next"]):
+		p["xp"] = int(p["xp"]) - int(p["xp_to_next"])
+		p["level"] = int(p["level"]) + 1
+		p["sp"] = int(p["sp"]) + 2
+		p["xp_to_next"] = int(roundf(float(p["xp_to_next"]) * 1.32))
+		leveled = true
+	recalc_stats(leveled)
+	if leveled:
+		save_game()
+	return leveled
+
+func rest_at_fairy_well(room_idx: int) -> void:
+	has_checkpoint = true
+	checkpoint_room = room_idx
+	unlocked_shortcuts[str(current_stage)] = true
+	potions = max_potions
+	recalc_stats(true)
+	save_game()
+
+func has_stage_shortcut(stage_num: int) -> bool:
+	return bool(unlocked_shortcuts.get(str(stage_num), false))
+
+func roll_fairy_stat_upgrade() -> Dictionary:
+	var p: Dictionary = get_prog()
+	if int(p.get("sp", 0)) <= 0:
+		return {"ok": false, "msg": "SP가 부족합니다! (레벨업으로 SP 획득)"}
+	p["sp"] = int(p["sp"]) - 1
+	var jackpot: bool = randf() < 0.18
+	var mult: float = 2.0 if jackpot else 1.0
+	var pool: Array[String] = ["hp", "atk", "spd", "crit", "def"]
+	pool.shuffle()
+	var chosen: Array[String] = pool.slice(0, 3)
+	var parts: Array[String] = []
+	for stat_key: String in chosen:
+		match stat_key:
+			"hp":
+				var v: float = roundf(18.0 * mult)
+				p["bonus_hp"] = float(p.get("bonus_hp", 0.0)) + v
+				parts.append("체력 +%d" % int(v))
+			"atk":
+				var v: float = roundf(4.0 * mult)
+				p["bonus_atk"] = float(p.get("bonus_atk", 0.0)) + v
+				parts.append("공격 +%d" % int(v))
+			"spd":
+				var v: float = roundf(9.0 * mult)
+				p["bonus_spd"] = float(p.get("bonus_spd", 0.0)) + v
+				parts.append("이속 +%d" % int(v))
+			"crit":
+				var v: float = 0.025 * mult
+				p["bonus_crit"] = float(p.get("bonus_crit", 0.0)) + v
+				parts.append("치명 +%.1f%%" % (v * 100.0))
+			"def":
+				var v: float = roundf(2.0 * mult)
+				p["bonus_def"] = float(p.get("bonus_def", 0.0)) + v
+				parts.append("방어 +%d" % int(v))
+	recalc_stats(true)
+	save_game()
+	var prefix: String = "★ 요정의 대성공(2배)! " if jackpot else "요정의 축복: "
+	return {"ok": true, "jackpot": jackpot, "msg": prefix + ", ".join(parts)}
+
+func collect_lost_fairy() -> String:
+	lost_fairies_found += 1
+	recalc_stats(false)
+	heal_hp(35.0)
+	save_game()
+	return "길 잃은 요정 구출! (전 영웅 체력+10, 공격+2 / 총 %d마리)" % lost_fairies_found
+
+func add_material(mat_name: String, count: int = 1) -> void:
+	materials[mat_name] = int(materials.get(mat_name, 0)) + count
+	save_game()
+
+func collect_relic(r_name: String, atk_b: float, hp_b: float, def_b: float, crit_b: float, spd_b: float = 0.0, res_type: String = "", res_val: int = 0) -> void:
+	collected_relics.append(r_name)
+	var p: Dictionary = get_prog()
+	p["bonus_atk"] = float(p.get("bonus_atk", 0.0)) + atk_b
+	p["bonus_hp"] = float(p.get("bonus_hp", 0.0)) + hp_b
+	p["bonus_def"] = float(p.get("bonus_def", 0.0)) + def_b
+	p["bonus_crit"] = float(p.get("bonus_crit", 0.0)) + crit_b
+	p["bonus_spd"] = float(p.get("bonus_spd", 0.0)) + spd_b
+	if res_type != "" and res_val > 0:
+		add_resistance(res_type, res_val)
+	recalc_stats(false)
+	if hp_b > 0.0:
+		heal_hp(hp_b)
+	save_game()
+
+func carve_boss_material(stage_num: int) -> Dictionary:
+	var st: Dictionary = get_stage_data(stage_num)
+	var is_rare: bool = randf() < 0.28
+	var mat_name: String = str(st["rare_mat"]) if is_rare else str(st["normal_mat"])
+	add_material(mat_name, 1)
+	return {"name": mat_name, "rare": is_rare}
+
+func record_fallen_hero(stage_num: int, pos: Vector2) -> String:
+	var h: Dictionary = get_hero()
+	var p: Dictionary = get_prog()
+	var drop_gold: int = int(floor(float(gold) * 0.45))
+	gold -= drop_gold
+	var drop_mat: String = ""
+	for k_v: Variant in materials.keys():
+		var k: String = str(k_v)
+		if int(materials[k]) > 0:
+			drop_mat = k
+			materials[k] = int(materials[k]) - 1
+			break
+	var legacy_atk: float = roundf(float(p.get("bonus_atk", 0.0)) * 0.5 + float(level) * 1.5)
+	var legacy_hp: float = roundf(float(p.get("bonus_hp", 0.0)) * 0.5 + float(level) * 5.0)
+	fallen_corpses.append({
+		"stage": stage_num,
+		"hero_name": str(h["name"]),
+		"level": level,
+		"x": pos.x, "y": pos.y,
+		"gold": drop_gold,
+		"mat": drop_mat,
+		"legacy_atk": legacy_atk,
+		"legacy_hp": legacy_hp
+	})
+	hero_progress[current_hero_id] = _make_default_progress()
+	recalc_stats(true)
+	save_game()
+	return "☠ %s Lv.%d 전사! 죽은 자리에 백골 유해가 남았습니다." % [str(h["name"]), level]
+
+func scavenge_corpse(idx: int) -> String:
+	if idx < 0 or idx >= fallen_corpses.size():
+		return ""
+	var c: Dictionary = fallen_corpses[idx]
+	fallen_corpses.remove_at(idx)
+	var found: Array[String] = []
+	var g_amt: int = int(c.get("gold", 0))
+	if g_amt > 0 and randf() < 0.85:
+		gold += g_amt
+		found.append("%dG" % g_amt)
+	var mat_name: String = str(c.get("mat", ""))
+	if mat_name != "" and randf() < 0.65:
+		add_material(mat_name, 1)
+		found.append("[%s]" % mat_name)
+	if randf() < 0.70:
+		var p: Dictionary = get_prog()
+		var la: float = float(c.get("legacy_atk", 0.0))
+		var lh: float = float(c.get("legacy_hp", 0.0))
+		p["bonus_atk"] = float(p.get("bonus_atk", 0.0)) + la
+		p["bonus_hp"] = float(p.get("bonus_hp", 0.0)) + lh
+		found.append("유산(공+%d, 체+%d)" % [int(la), int(lh)])
+	recalc_stats(false)
+	save_game()
+	if found.is_empty():
+		return "☠ %s의 유해에서 부서진 파편만 발견했습니다..." % str(c.get("hero_name", "영웅"))
+	return "✨ %s의 유품 회수! %s" % [str(c.get("hero_name", "영웅")), ", ".join(found)]
+
+func get_ng_enemy_hp_mult() -> float:
+	return 1.0 + float(ng_plus_level) * 0.35
+
+func get_ng_enemy_atk_mult() -> float:
+	return 1.0 + float(ng_plus_level) * 0.22
+
+func get_ng_reward_mult() -> float:
+	return 1.0 + float(ng_plus_level) * 0.40
+
+func record_combo(c: int) -> void:
+	if c > best_combo:
+		best_combo = c
+
+func record_finisher(is_ss: bool) -> void:
+	finisher_kills += 1
+	if is_ss:
+		ss_rank_count += 1
+	save_game()
+
+func record_clear_time(sec: float) -> void:
+	if sec <= 1.0:
+		return
+	if best_clear_sec <= 0.0 or sec < best_clear_sec:
+		best_clear_sec = sec
+	save_game()
+
+func record_veil_boss_kill() -> bool:
+	veil_boss_kills += 1
+	var first_unlock: bool = false
+	if not collected_relics.has("황금 면사포의 왕관"):
+		collected_relics.append("황금 면사포의 왕관")
+		recalc_stats(false)
+		first_unlock = true
+	save_game()
+	return first_unlock
+
+func record_lord_defense() -> bool:
+	lord_defenses += 1
+	var first_unlock: bool = false
+	if not collected_relics.has("군주의 황금 두건"):
+		collected_relics.append("군주의 황금 두건")
+		recalc_stats(false)
+		first_unlock = true
+	save_game()
+	return first_unlock
+
+func set_ng_plus_level(lv: int) -> bool:
+	var target: int = clampi(lv, 0, 5)
+	if target > 0 and cleared_stages < 5:
+		return false
+	if target == ng_plus_level:
+		return false
+	ng_plus_level = target
+	save_game()
+	return true
+
+func save_game() -> void:
+	var data: Dictionary = {
+		"version": 2,
+		"current_hero_id": current_hero_id,
+		"current_stage": current_stage,
+		"gold": gold,
+		"total_kills": total_kills,
+		"cleared_stages": cleared_stages,
+		"potions": potions,
+		"max_potions": max_potions,
+		"hero_progress": hero_progress,
+		"materials": materials,
+		"shop_counts": shop_counts,
+		"forged_items": forged_items,
+		"collected_relics": collected_relics,
+		"resistances": resistances,
+		"fallen_corpses": fallen_corpses,
+		"lost_fairies_found": lost_fairies_found,
+		"unlocked_shortcuts": unlocked_shortcuts,
+		"equipped_arcana": equipped_arcana,
+		"learned_skills": learned_skills,
+		"ng_plus_level": ng_plus_level,
+		"best_clear_sec": best_clear_sec,
+		"best_combo": best_combo,
+		"finisher_kills": finisher_kills,
+		"ss_rank_count": ss_rank_count,
+		"veil_boss_kills": veil_boss_kills,
+		"lord_defenses": lord_defenses
+	}
+	var f: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(data, "\t"))
+
+func load_game() -> bool:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return false
+	var f: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if f == null:
+		return false
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	if not (parsed is Dictionary):
+		return false
+	var data: Dictionary = parsed as Dictionary
+	_reset_state_in_memory()
+
+	var loaded_hero: String = str(data.get("current_hero_id", "paladin"))
+	current_hero_id = loaded_hero if HEROES.has(loaded_hero) else "paladin"
+	current_stage = clampi(int(data.get("current_stage", 1)), 1, STAGES.size())
+	gold = maxi(0, int(data.get("gold", 120)))
+	total_kills = maxi(0, int(data.get("total_kills", 0)))
+	cleared_stages = clampi(int(data.get("cleared_stages", 0)), 0, STAGES.size())
+	max_potions = maxi(3, int(data.get("max_potions", 3)))
+	potions = clampi(int(data.get("potions", max_potions)), 0, max_potions)
+
+	var hp_v: Variant = data.get("hero_progress", {})
+	if hp_v is Dictionary:
+		var hp_dict: Dictionary = hp_v as Dictionary
+		for k_v: Variant in hp_dict.keys():
+			var k: String = str(k_v)
+			if HEROES.has(k) and hp_dict[k] is Dictionary:
+				hero_progress[k] = (hp_dict[k] as Dictionary).duplicate(true)
+
+	var mat_v: Variant = data.get("materials", {})
+	if mat_v is Dictionary:
+		materials = (mat_v as Dictionary).duplicate(true)
+
+	var sc_v: Variant = data.get("shop_counts", {})
+	if sc_v is Dictionary:
+		shop_counts = (sc_v as Dictionary).duplicate(true)
+
+	var fi_v: Variant = data.get("forged_items", [])
+	if fi_v is Array:
+		forged_items.clear()
+		for item_v: Variant in (fi_v as Array):
+			forged_items.append(str(item_v))
+
+	var cr_v: Variant = data.get("collected_relics", [])
+	if cr_v is Array:
+		collected_relics.clear()
+		for rel_v: Variant in (cr_v as Array):
+			collected_relics.append(str(rel_v))
+
+	var res_v: Variant = data.get("resistances", {})
+	if res_v is Dictionary:
+		var res_dict: Dictionary = res_v as Dictionary
+		for rk: String in ["heat", "cold", "curse"]:
+			resistances[rk] = clampi(int(res_dict.get(rk, 0)), 0, 100)
+
+	var fc_v: Variant = data.get("fallen_corpses", [])
+	if fc_v is Array:
+		fallen_corpses.clear()
+		for c_v: Variant in (fc_v as Array):
+			if c_v is Dictionary:
+				fallen_corpses.append((c_v as Dictionary).duplicate(true))
+
+	lost_fairies_found = maxi(0, int(data.get("lost_fairies_found", 0)))
+	var us_v: Variant = data.get("unlocked_shortcuts", {})
+	if us_v is Dictionary:
+		unlocked_shortcuts = (us_v as Dictionary).duplicate(true)
+	var ea_v: Variant = data.get("equipped_arcana", ["ember_oath", "master_counter"])
+	if ea_v is Array:
+		equipped_arcana.clear()
+		for a_v: Variant in (ea_v as Array):
+			equipped_arcana.append(str(a_v))
+	var ls_v: Variant = data.get("learned_skills", [])
+	if ls_v is Array:
+		learned_skills.clear()
+		for s_v: Variant in (ls_v as Array):
+			learned_skills.append(str(s_v))
+	ng_plus_level = clampi(int(data.get("ng_plus_level", 0)), 0, 5)
+	best_clear_sec = maxf(0.0, float(data.get("best_clear_sec", 0.0)))
+	best_combo = maxi(0, int(data.get("best_combo", 0)))
+	finisher_kills = maxi(0, int(data.get("finisher_kills", 0)))
+	ss_rank_count = maxi(0, int(data.get("ss_rank_count", 0)))
+	veil_boss_kills = maxi(0, int(data.get("veil_boss_kills", 0)))
+	lord_defenses = maxi(0, int(data.get("lord_defenses", 0)))
+	_ensure_all_hero_progress()
+	recalc_stats(true)
+	return true

@@ -1,0 +1,20 @@
+# Godot 4 자동 생성 캐시 및 로컬 임시 파일
+.godot/
+*.translation
+
+# 내보내기 빌드 산출물 (GitHub Releases로 별도 배포 권장)
+builds/*.exe
+builds/*.pck
+builds/*.zip
+builds/*.console.exe
+
+# 용량 절감을 위한 로컬 백업 오디오 제외
+assets/audio_backup_original/
+
+# OS / 에디터 임시 파일
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+*.bak
+*.log
