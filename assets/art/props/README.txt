@@ -1,0 +1,5 @@
+# 선술집 & 던전 32비트 픽셀 아트 오브젝트 (투명 배경 PNG, 160x160)
+- oath_monument.png  : 서약의 기록 비석 (선술집)
+- training_dummy.png : 기사 훈련 허수아비 (선술집)
+- iron_brazier.png   : 고딕 철제 불타는 화로 (던전 방별 조명/장식)
+- rune_pillar.png    : 고대 룬 이끼 석주 (던전 방별 기둥 지형)

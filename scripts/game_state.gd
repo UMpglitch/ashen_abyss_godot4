@@ -161,6 +161,8 @@ var checkpoint_room: int = 0
 var unlocked_shortcuts: Dictionary = {}
 var equipped_arcana: Array[String] = ["ember_oath", "master_counter"]
 var learned_skills: Array[String] = []
+var skill_levels: Dictionary = {}
+var mastery_rank: int = 0
 var ng_plus_level: int = 0
 
 const KHAZAN_SKILLS: Array[Dictionary] = [
@@ -207,6 +209,8 @@ func _reset_state_in_memory() -> void:
 	unlocked_shortcuts.clear()
 	equipped_arcana = ["ember_oath", "master_counter"]
 	learned_skills.clear()
+	skill_levels.clear()
+	mastery_rank = 0
 	ng_plus_level = 0
 	best_clear_sec = 0.0
 	best_combo = 0
@@ -517,88 +521,109 @@ func has_arcana(aid: String) -> bool:
 	return equipped_arcana.has(aid)
 
 func has_khazan_skill(sid: String) -> bool:
-	return learned_skills.has(sid)
+	return get_khazan_skill_level(sid) > 0
+
+func get_khazan_skill_level(sid: String) -> int:
+	if skill_levels.has(sid):
+		return clampi(int(skill_levels[sid]), 0, 3)
+	return 1 if learned_skills.has(sid) else 0
+
+func get_khazan_skill_power(sid: String) -> float:
+	var lv: int = get_khazan_skill_level(sid)
+	if lv <= 0:
+		return 0.0
+	if lv == 1:
+		return 1.0
+	if lv == 2:
+		return 1.38
+	return 1.80
+
+func get_total_skill_levels() -> int:
+	var total: int = 0
+	for sk: Dictionary in KHAZAN_SKILLS:
+		total += get_khazan_skill_level(str(sk["id"]))
+	return total
 
 func get_hero_skill_defs(hid: String = "") -> Array[Dictionary]:
-	# 7인 영웅 각자의 무기·전투 스타일에 맞춘 고유 스킬 명칭·색감·설명 반환!
+	# 7인 영웅 각자의 무기·전투 스타일에 맞춘 고유 스킬 명칭·색감·설명 반환! (이모지 제거 · 계통명 중복 해소)
 	var key: String = current_hero_id if hid == "" else hid
 	var h_map: Dictionary = {
 		"paladin": [
-			{"id": "swift_combo", "branch": "⚔ 성검", "name": "성검 3연참", "col": Color(1.0, 0.88, 0.42), "desc": "3타 성검 심판 관통 피해 +28% · 성광 범위 확대"},
-			{"id": "swift_pursuit", "branch": "⚔ 성검", "name": "방패 돌진 추격", "col": Color(1.0, 0.88, 0.42), "desc": "회피 직후 1.6초 내 첫 공격이 성검 돌진 베기(+38%)로 강화"},
-			{"id": "swift_blood", "branch": "⚔ 성검", "name": "성광의 치유", "col": Color(1.0, 0.88, 0.42), "desc": "브루탈 처형 성공 시 성광으로 HP 18% 추가 회복 · 투지 +1"},
-			{"id": "guard_brink", "branch": "🛡 방패", "name": "직전 방패 패링", "col": Color(0.55, 0.88, 1.0), "desc": "우클릭 저스트 패링 판정 +0.08초 · 적 기력 파괴 1.5배"},
-			{"id": "guard_reflect", "branch": "🛡 방패", "name": "심판의 반격", "col": Color(0.55, 0.88, 1.0), "desc": "패링 직후 달인의 일격 피해 +45% · 황금 슬로우 충격파"},
-			{"id": "guard_poise", "branch": "🛡 방패", "name": "철벽의 서약", "col": Color(0.55, 0.88, 1.0), "desc": "방패 가드 기력 소모 -35% · 가드 브레이크 회복 2배"},
-			{"id": "spirit_double", "branch": "🔥 투지", "name": "성광 이연참", "col": Color(1.0, 0.72, 0.28), "desc": "[C] 성광 일섬이 2연속 황금 성검 관통 베기+빛기둥으로 진화"},
-			{"id": "spirit_brutal", "branch": "🔥 투지", "name": "성검 처형 숙련", "col": Color(1.0, 0.72, 0.28), "desc": "탈진 적 [F/E] 브루탈 어택 피해 +50% · 주변 적 신성 경직"},
-			{"id": "spirit_phantom", "branch": "🔥 투지", "name": "여명의 화신 극의", "col": Color(1.0, 0.72, 0.28), "desc": "[V] 여명의 화신 지속 +4초 · 매 검격마다 성광 검기 발사"}
+			{"id": "swift_combo", "branch": "성검", "name": "성검 3연참", "col": Color(1.0, 0.86, 0.40), "desc": "3타 성검 심판 관통 피해 +28% · 성광 범위 확대"},
+			{"id": "swift_pursuit", "branch": "성검", "name": "방패 돌진 추격", "col": Color(1.0, 0.86, 0.40), "desc": "회피 직후 1.6초 내 첫 공격이 성검 돌진 베기(+38%)로 강화"},
+			{"id": "swift_blood", "branch": "성검", "name": "성광의 치유", "col": Color(1.0, 0.86, 0.40), "desc": "브루탈 처형 성공 시 성광으로 HP 18% 추가 회복 · 투지 +1"},
+			{"id": "guard_brink", "branch": "방패", "name": "직전 방패 패링", "col": Color(0.76, 0.84, 0.96), "desc": "우클릭 저스트 패링 판정 +0.08초 · 적 기력 파괴 1.5배"},
+			{"id": "guard_reflect", "branch": "방패", "name": "심판의 반격", "col": Color(0.76, 0.84, 0.96), "desc": "패링 직후 달인의 일격 피해 +45% · 황금 슬로우 충격파"},
+			{"id": "guard_poise", "branch": "방패", "name": "철벽의 서약", "col": Color(0.76, 0.84, 0.96), "desc": "방패 가드 기력 소모 -35% · 가드 브레이크 회복 2배"},
+			{"id": "spirit_double", "branch": "심판", "name": "성광 이연참", "col": Color(1.0, 0.72, 0.28), "desc": "[C] 성광 일섬이 2연속 황금 성검 관통 베기+빛기둥으로 진화"},
+			{"id": "spirit_brutal", "branch": "심판", "name": "성검 처형 숙련", "col": Color(1.0, 0.72, 0.28), "desc": "탈진 적 [F/E] 브루탈 어택 피해 +50% · 주변 적 신성 경직"},
+			{"id": "spirit_phantom", "branch": "심판", "name": "여명의 화신 극의", "col": Color(1.0, 0.72, 0.28), "desc": "[V] 여명의 화신 지속 +4초 · 매 검격마다 성광 검기 발사"}
 		],
 		"berserker": [
-			{"id": "swift_combo", "branch": "🪓 광폭", "name": "용암 쌍도끼 쇄도", "col": Color(1.0, 0.36, 0.20), "desc": "3타 쌍도끼 지면 분쇄 피해 +28% · 화염 충격파 범위 확대"},
-			{"id": "swift_pursuit", "branch": "🪓 광폭", "name": "야수 도약 추격", "col": Color(1.0, 0.36, 0.20), "desc": "회피 직후 1.6초 내 첫 공격이 도약 쌍도끼 강타(+38%)로 강화"},
-			{"id": "swift_blood", "branch": "🪓 광폭", "name": "피의 갈증", "col": Color(1.0, 0.36, 0.20), "desc": "브루탈 처형 성공 시 HP 18% 추가 흡혈 · 투지 +1"},
-			{"id": "guard_brink", "branch": "🛡 투쟁", "name": "쌍도끼 직전 받아치기", "col": Color(1.0, 0.76, 0.30), "desc": "쌍도끼 패링 판정 +0.08초 · 패링 시 적 기력 파괴 1.5배"},
-			{"id": "guard_reflect", "branch": "🛡 투쟁", "name": "분노의 역습", "col": Color(1.0, 0.76, 0.30), "desc": "패링 반격 피해 +45% · 붉은 화염 슬로우 충격파"},
-			{"id": "guard_poise", "branch": "🛡 투쟁", "name": "강철 광전사", "col": Color(1.0, 0.76, 0.30), "desc": "막기 기력 소모 -35% · 가드 브레이크 회복 2배"},
-			{"id": "spirit_double", "branch": "🔥 분노", "name": "용암 도끼 연쇄 분쇄", "col": Color(1.0, 0.22, 0.24), "desc": "[C] 용암 분쇄가 2연속 쌍도끼 화염 대폭발+흡혈로 진화"},
-			{"id": "spirit_brutal", "branch": "🔥 분노", "name": "광전사 분쇄 처형", "col": Color(1.0, 0.22, 0.24), "desc": "탈진 적 [F/E] 브루탈 어택 피해 +50% · 주변 적 공포 경직"},
-			{"id": "spirit_phantom", "branch": "🔥 분노", "name": "혈염 광폭화 극의", "col": Color(1.0, 0.22, 0.24), "desc": "[V] 혈염 광폭화 지속 +4초 · 매 도끼질마다 화염 파동 방출"}
+			{"id": "swift_combo", "branch": "광폭", "name": "용암 쌍도끼 쇄도", "col": Color(1.0, 0.42, 0.24), "desc": "3타 쌍도끼 지면 분쇄 피해 +28% · 화염 충격파 범위 확대"},
+			{"id": "swift_pursuit", "branch": "광폭", "name": "야수 도약 추격", "col": Color(1.0, 0.42, 0.24), "desc": "회피 직후 1.6초 내 첫 공격이 도약 쌍도끼 강타(+38%)로 강화"},
+			{"id": "swift_blood", "branch": "광폭", "name": "피의 갈증", "col": Color(1.0, 0.42, 0.24), "desc": "브루탈 처형 성공 시 HP 18% 추가 흡혈 · 투지 +1"},
+			{"id": "guard_brink", "branch": "투쟁", "name": "쌍도끼 직전 받아치기", "col": Color(1.0, 0.78, 0.34), "desc": "쌍도끼 패링 판정 +0.08초 · 패링 시 적 기력 파괴 1.5배"},
+			{"id": "guard_reflect", "branch": "투쟁", "name": "분노의 역습", "col": Color(1.0, 0.78, 0.34), "desc": "패링 반격 피해 +45% · 붉은 화염 슬로우 충격파"},
+			{"id": "guard_poise", "branch": "투쟁", "name": "강철 광전사", "col": Color(1.0, 0.78, 0.34), "desc": "막기 기력 소모 -35% · 가드 브레이크 회복 2배"},
+			{"id": "spirit_double", "branch": "혈분", "name": "용암 도끼 연쇄 분쇄", "col": Color(0.96, 0.28, 0.26), "desc": "[C] 용암 분쇄가 2연속 쌍도끼 화염 대폭발+흡혈로 진화"},
+			{"id": "spirit_brutal", "branch": "혈분", "name": "광전사 분쇄 처형", "col": Color(0.96, 0.28, 0.26), "desc": "탈진 적 [F/E] 브루탈 어택 피해 +50% · 주변 적 공포 경직"},
+			{"id": "spirit_phantom", "branch": "혈분", "name": "혈염 광폭화 극의", "col": Color(0.96, 0.28, 0.26), "desc": "[V] 혈염 광폭화 지속 +4초 · 매 도끼질마다 화염 파동 방출"}
 		],
 		"cleric": [
-			{"id": "swift_combo", "branch": "✦ 성광", "name": "축복의 철퇴 강타", "col": Color(1.0, 0.90, 0.42), "desc": "3타 성광 링 파동 피해 +28% · 성광 범위·자힐 강화"},
-			{"id": "swift_pursuit", "branch": "✦ 성광", "name": "여명의 성광 돌진", "col": Color(1.0, 0.90, 0.42), "desc": "회피 직후 1.6초 내 첫 공격이 성광 도약 강타(+38%)로 강화"},
-			{"id": "swift_blood", "branch": "✦ 성광", "name": "신성 치유 처형", "col": Color(1.0, 0.90, 0.42), "desc": "브루탈 처형 성공 시 HP 18% 추가 회복 · 투지 +1"},
-			{"id": "guard_brink", "branch": "🛡 축복", "name": "성광 방벽 패링", "col": Color(1.0, 0.96, 0.68), "desc": "우클릭 패링 판정 +0.08초 · 패링 시 적 기력 파괴 1.5배"},
-			{"id": "guard_reflect", "branch": "🛡 축복", "name": "천벌의 반격", "col": Color(1.0, 0.96, 0.68), "desc": "패링 반격 피해 +45% · 황금 성광 충격파 강화"},
-			{"id": "guard_poise", "branch": "🛡 축복", "name": "흔들리지 않는 믿음", "col": Color(1.0, 0.96, 0.68), "desc": "가드 기력 소모 -35% · 가드 브레이크 회복 2배"},
-			{"id": "spirit_double", "branch": "🔥 심판", "name": "이중 천벌 파동", "col": Color(1.0, 0.80, 0.30), "desc": "[C] 천벌 파동이 2연속 성광 빛기둥 낙하+회복으로 진화"},
-			{"id": "spirit_brutal", "branch": "🔥 심판", "name": "심판의 낙인 처형", "col": Color(1.0, 0.80, 0.30), "desc": "탈진 적 [F/E] 브루탈 어택 피해 +50% · 주변 적 신성 경직"},
-			{"id": "spirit_phantom", "branch": "🔥 심판", "name": "대천사 강림 극의", "col": Color(1.0, 0.80, 0.30), "desc": "[V] 대천사 강림 지속 +4초 · 매 철퇴 타격마다 성광탄 방출"}
+			{"id": "swift_combo", "branch": "성광", "name": "축복의 철퇴 강타", "col": Color(1.0, 0.88, 0.44), "desc": "3타 성광 링 파동 피해 +28% · 성광 범위·자힐 강화"},
+			{"id": "swift_pursuit", "branch": "성광", "name": "여명의 성광 돌진", "col": Color(1.0, 0.88, 0.44), "desc": "회피 직후 1.6초 내 첫 공격이 성광 도약 강타(+38%)로 강화"},
+			{"id": "swift_blood", "branch": "성광", "name": "신성 치유 처형", "col": Color(1.0, 0.88, 0.44), "desc": "브루탈 처형 성공 시 HP 18% 추가 회복 · 투지 +1"},
+			{"id": "guard_brink", "branch": "축복", "name": "성광 방벽 패링", "col": Color(0.98, 0.90, 0.62), "desc": "우클릭 패링 판정 +0.08초 · 패링 시 적 기력 파괴 1.5배"},
+			{"id": "guard_reflect", "branch": "축복", "name": "천벌의 반격", "col": Color(0.98, 0.90, 0.62), "desc": "패링 반격 피해 +45% · 황금 성광 충격파 강화"},
+			{"id": "guard_poise", "branch": "축복", "name": "흔들리지 않는 믿음", "col": Color(0.98, 0.90, 0.62), "desc": "가드 기력 소모 -35% · 가드 브레이크 회복 2배"},
+			{"id": "spirit_double", "branch": "천벌", "name": "이중 천벌 파동", "col": Color(1.0, 0.78, 0.30), "desc": "[C] 천벌 파동이 2연속 성광 빛기둥 낙하+회복으로 진화"},
+			{"id": "spirit_brutal", "branch": "천벌", "name": "심판의 낙인 처형", "col": Color(1.0, 0.78, 0.30), "desc": "탈진 적 [F/E] 브루탈 어택 피해 +50% · 주변 적 신성 경직"},
+			{"id": "spirit_phantom", "branch": "천벌", "name": "대천사 강림 극의", "col": Color(1.0, 0.78, 0.30), "desc": "[V] 대천사 강림 지속 +4초 · 매 철퇴 타격마다 성광탄 방출"}
 		],
 		"elf": [
-			{"id": "swift_combo", "branch": "🏹 궁술", "name": "바람 3연사 강화", "col": Color(0.42, 0.96, 0.62), "desc": "3타 부채꼴 3발 관통 연사 피해 +28% · 화살 관통력 강화"},
-			{"id": "swift_pursuit", "branch": "🏹 궁술", "name": "회피 속사 추격", "col": Color(0.42, 0.96, 0.62), "desc": "회피 직후 1.6초 내 첫 사격이 초고속 급소 관통 화살(+38%)"},
-			{"id": "swift_blood", "branch": "🏹 궁술", "name": "사냥꾼의 수확", "col": Color(0.42, 0.96, 0.62), "desc": "브루탈 처형 성공 시 HP 18% 추가 회복 · 투지 +1"},
-			{"id": "guard_brink", "branch": "🛡 질풍", "name": "바람 막기 패링", "col": Color(0.60, 0.98, 0.82), "desc": "패링 판정 +0.08초 · 패링 시 적 기력 파괴 1.5배"},
-			{"id": "guard_reflect", "branch": "🛡 질풍", "name": "질풍 카운터 샷", "col": Color(0.60, 0.98, 0.82), "desc": "패링 직후 반격 피해 +45% · 슬로우 충격파 강화"},
-			{"id": "guard_poise", "branch": "🛡 질풍", "name": "숲의 민첩함", "col": Color(0.60, 0.98, 0.82), "desc": "가드 기력 소모 -35% · 가드 브레이크 회복 2배"},
-			{"id": "spirit_double", "branch": "🔥 폭풍", "name": "폭풍 관통 일제사격", "col": Color(0.32, 0.96, 0.72), "desc": "[C] 백스텝 폭풍 사격이 7발 고속 관통 화살 폭풍으로 진화"},
-			{"id": "spirit_brutal", "branch": "🔥 폭풍", "name": "급소 사격 처형", "col": Color(0.32, 0.96, 0.72), "desc": "탈진 적 [F/E] 브루탈 어택 피해 +50% · 주변 적 경직"},
-			{"id": "spirit_phantom", "branch": "🔥 폭풍", "name": "바람 정령 해방 극의", "col": Color(0.32, 0.96, 0.72), "desc": "[V] 바람 정령 해방 지속 +4초 · 매 사격마다 추가 관통 화살"}
+			{"id": "swift_combo", "branch": "궁술", "name": "바람 3연사 강화", "col": Color(0.42, 0.92, 0.60), "desc": "3타 부채꼴 3발 관통 연사 피해 +28% · 화살 관통력 강화"},
+			{"id": "swift_pursuit", "branch": "궁술", "name": "회피 속사 추격", "col": Color(0.42, 0.92, 0.60), "desc": "회피 직후 1.6초 내 첫 사격이 초고속 급소 관통 화살(+38%)"},
+			{"id": "swift_blood", "branch": "궁술", "name": "사냥꾼의 수확", "col": Color(0.42, 0.92, 0.60), "desc": "브루탈 처형 성공 시 HP 18% 추가 회복 · 투지 +1"},
+			{"id": "guard_brink", "branch": "질풍", "name": "바람 막기 패링", "col": Color(0.62, 0.92, 0.78), "desc": "패링 판정 +0.08초 · 패링 시 적 기력 파괴 1.5배"},
+			{"id": "guard_reflect", "branch": "질풍", "name": "질풍 카운터 샷", "col": Color(0.62, 0.92, 0.78), "desc": "패링 직후 반격 피해 +45% · 슬로우 충격파 강화"},
+			{"id": "guard_poise", "branch": "질풍", "name": "숲의 민첩함", "col": Color(0.62, 0.92, 0.78), "desc": "가드 기력 소모 -35% · 가드 브레이크 회복 2배"},
+			{"id": "spirit_double", "branch": "폭풍", "name": "폭풍 관통 일제사격", "col": Color(0.36, 0.90, 0.68), "desc": "[C] 백스텝 폭풍 사격이 7발 고속 관통 화살 폭풍으로 진화"},
+			{"id": "spirit_brutal", "branch": "폭풍", "name": "급소 사격 처형", "col": Color(0.36, 0.90, 0.68), "desc": "탈진 적 [F/E] 브루탈 어택 피해 +50% · 주변 적 경직"},
+			{"id": "spirit_phantom", "branch": "폭풍", "name": "바람 정령 해방 극의", "col": Color(0.36, 0.90, 0.68), "desc": "[V] 바람 정령 해방 지속 +4초 · 매 사격마다 추가 관통 화살"}
 		],
 		"mage": [
-			{"id": "swift_combo", "branch": "✨ 원소", "name": "원소 3단 공명", "col": Color(0.38, 0.86, 1.0), "desc": "3타 대형 원소 공명구 피해 +28% · 3갈래 확산탄 추가"},
-			{"id": "swift_pursuit", "branch": "✨ 원소", "name": "비전 점멸 폭격", "col": Color(0.38, 0.86, 1.0), "desc": "회피 직후 1.6초 내 첫 마법이 고위력 관통 원소탄(+38%)"},
-			{"id": "swift_blood", "branch": "✨ 원소", "name": "마력 흡수 처형", "col": Color(0.38, 0.86, 1.0), "desc": "브루탈 처형 성공 시 HP 18% 추가 회복 · 투지 +1"},
-			{"id": "guard_brink", "branch": "🛡 결계", "name": "비전 방벽 패링", "col": Color(0.76, 0.62, 1.0), "desc": "결계 패링 판정 +0.08초 · 패링 시 적 기력 파괴 1.5배"},
-			{"id": "guard_reflect", "branch": "🛡 결계", "name": "원소 역류 반격", "col": Color(0.76, 0.62, 1.0), "desc": "패링 반격 피해 +45% · 비전 충격파 강화"},
-			{"id": "guard_poise", "branch": "🛡 결계", "name": "대마법사의 결계", "col": Color(0.76, 0.62, 1.0), "desc": "방벽 기력 소모 -35% · 가드 브레이크 회복 2배"},
-			{"id": "spirit_double", "branch": "🔥 비전", "name": "이중 원소 붕괴포", "col": Color(1.0, 0.54, 0.24), "desc": "[C] 원소 붕괴포가 2줄기 관통 광선 + 종착 대폭발로 진화"},
-			{"id": "spirit_brutal", "branch": "🔥 비전", "name": "비전 붕괴 처형", "col": Color(1.0, 0.54, 0.24), "desc": "탈진 적 [F/E] 브루탈 어택 피해 +50% · 주변 적 원소 경직"},
-			{"id": "spirit_phantom", "branch": "🔥 비전", "name": "5원소 각성 극의", "col": Color(1.0, 0.54, 0.24), "desc": "[V] 5원소 각성 지속 +4초 · 매 영창마다 추가 원소탄 방출"}
+			{"id": "swift_combo", "branch": "원소", "name": "원소 3단 공명", "col": Color(0.42, 0.82, 0.98), "desc": "3타 대형 원소 공명구 피해 +28% · 3갈래 확산탄 추가"},
+			{"id": "swift_pursuit", "branch": "원소", "name": "비전 점멸 폭격", "col": Color(0.42, 0.82, 0.98), "desc": "회피 직후 1.6초 내 첫 마법이 고위력 관통 원소탄(+38%)"},
+			{"id": "swift_blood", "branch": "원소", "name": "마력 흡수 처형", "col": Color(0.42, 0.82, 0.98), "desc": "브루탈 처형 성공 시 HP 18% 추가 회복 · 투지 +1"},
+			{"id": "guard_brink", "branch": "결계", "name": "비전 방벽 패링", "col": Color(0.76, 0.62, 0.98), "desc": "결계 패링 판정 +0.08초 · 패링 시 적 기력 파괴 1.5배"},
+			{"id": "guard_reflect", "branch": "결계", "name": "원소 역류 반격", "col": Color(0.76, 0.62, 0.98), "desc": "패링 반격 피해 +45% · 비전 충격파 강화"},
+			{"id": "guard_poise", "branch": "결계", "name": "대마법사의 결계", "col": Color(0.76, 0.62, 0.98), "desc": "방벽 기력 소모 -35% · 가드 브레이크 회복 2배"},
+			{"id": "spirit_double", "branch": "비전", "name": "이중 원소 붕괴포", "col": Color(0.98, 0.56, 0.28), "desc": "[C] 원소 붕괴포가 2줄기 관통 광선 + 종착 대폭발로 진화"},
+			{"id": "spirit_brutal", "branch": "비전", "name": "비전 붕괴 처형", "col": Color(0.98, 0.56, 0.28), "desc": "탈진 적 [F/E] 브루탈 어택 피해 +50% · 주변 적 원소 경직"},
+			{"id": "spirit_phantom", "branch": "비전", "name": "5원소 각성 극의", "col": Color(0.98, 0.56, 0.28), "desc": "[V] 5원소 각성 지속 +4초 · 매 영창마다 추가 원소탄 방출"}
 		],
 		"druid": [
-			{"id": "swift_combo", "branch": "🐺 야성", "name": "야수 3단 할퀴기", "col": Color(0.36, 0.94, 0.52), "desc": "3타 야수 발톱/서리 브레스 피해 +28% · 공격 범위 확대"},
-			{"id": "swift_pursuit", "branch": "🐺 야성", "name": "포식자 도약 추격", "col": Color(0.36, 0.94, 0.52), "desc": "회피 직후 1.6초 내 첫 공격이 포식자 도약 강타(+38%)"},
-			{"id": "swift_blood", "branch": "🐺 야성", "name": "자연의 포식", "col": Color(0.36, 0.94, 0.52), "desc": "브루탈 처형 성공 시 HP 18% 추가 회복 · 투지 +1"},
-			{"id": "guard_brink", "branch": "🛡 대지", "name": "대지 껍질 패링", "col": Color(0.86, 0.78, 0.42), "desc": "패링 판정 +0.08초 · 패링 시 적 기력 파괴 1.5배"},
-			{"id": "guard_reflect", "branch": "🛡 대지", "name": "야성의 반격", "col": Color(0.86, 0.78, 0.42), "desc": "패링 반격 피해 +45% · 자연 충격파 강화"},
-			{"id": "guard_poise", "branch": "🛡 대지", "name": "고대수의 강인함", "col": Color(0.86, 0.78, 0.42), "desc": "가드 기력 소모 -35% · 가드 브레이크 회복 2배"},
-			{"id": "spirit_double", "branch": "🔥 원시", "name": "폭풍 발톱 이연격", "col": Color(0.45, 0.94, 0.88), "desc": "[C] 야수 폭풍 발톱이 2연속 회오리/서리 강타로 진화"},
-			{"id": "spirit_brutal", "branch": "🔥 원시", "name": "야수 숨통 처형", "col": Color(0.45, 0.94, 0.88), "desc": "탈진 적 [F/E] 브루탈 어택 피해 +50% · 주변 적 포효 경직"},
-			{"id": "spirit_phantom", "branch": "🔥 원시", "name": "원시 야수 폭주 극의", "col": Color(0.45, 0.94, 0.88), "desc": "[V] 원시 폭주 지속 +4초 · 매 공격마다 자연/서리 파동 방출"}
+			{"id": "swift_combo", "branch": "야성", "name": "야수 3단 할퀴기", "col": Color(0.40, 0.90, 0.54), "desc": "3타 야수 발톱/서리 브레스 피해 +28% · 공격 범위 확대"},
+			{"id": "swift_pursuit", "branch": "야성", "name": "포식자 도약 추격", "col": Color(0.40, 0.90, 0.54), "desc": "회피 직후 1.6초 내 첫 공격이 포식자 도약 강타(+38%)"},
+			{"id": "swift_blood", "branch": "야성", "name": "자연의 포식", "col": Color(0.40, 0.90, 0.54), "desc": "브루탈 처형 성공 시 HP 18% 추가 회복 · 투지 +1"},
+			{"id": "guard_brink", "branch": "대지", "name": "대지 껍질 패링", "col": Color(0.86, 0.76, 0.42), "desc": "패링 판정 +0.08초 · 패링 시 적 기력 파괴 1.5배"},
+			{"id": "guard_reflect", "branch": "대지", "name": "야성의 반격", "col": Color(0.86, 0.76, 0.42), "desc": "패링 반격 피해 +45% · 자연 충격파 강화"},
+			{"id": "guard_poise", "branch": "대지", "name": "고대수의 강인함", "col": Color(0.86, 0.76, 0.42), "desc": "가드 기력 소모 -35% · 가드 브레이크 회복 2배"},
+			{"id": "spirit_double", "branch": "원시", "name": "폭풍 발톱 이연격", "col": Color(0.46, 0.90, 0.86), "desc": "[C] 야수 폭풍 발톱이 2연속 회오리/서리 강타로 진화"},
+			{"id": "spirit_brutal", "branch": "원시", "name": "야수 숨통 처형", "col": Color(0.46, 0.90, 0.86), "desc": "탈진 적 [F/E] 브루탈 어택 피해 +50% · 주변 적 포효 경직"},
+			{"id": "spirit_phantom", "branch": "원시", "name": "원시 야수 폭주 극의", "col": Color(0.46, 0.90, 0.86), "desc": "[V] 원시 폭주 지속 +4초 · 매 공격마다 자연/서리 파동 방출"}
 		],
 		"necromancer": [
-			{"id": "swift_combo", "branch": "💀 사령", "name": "망자의 낫 수확", "col": Color(0.76, 0.44, 1.0), "desc": "3타 사령 낫 회전 수확 피해 +28% · 영혼 칼날 확대"},
-			{"id": "swift_pursuit", "branch": "💀 사령", "name": "영혼 안개 추격", "col": Color(0.76, 0.44, 1.0), "desc": "회피 직후 1.6초 내 첫 공격이 영혼 관통 참격(+38%)"},
-			{"id": "swift_blood", "branch": "💀 사령", "name": "영혼 수확 흡혈", "col": Color(0.76, 0.44, 1.0), "desc": "브루탈 처형 성공 시 HP 18% 추가 흡혈 · 투지 +1"},
-			{"id": "guard_brink", "branch": "🛡 사령", "name": "사령 방벽 패링", "col": Color(0.40, 0.94, 0.78), "desc": "패링 판정 +0.08초 · 패링 시 적 기력 파괴 1.5배"},
-			{"id": "guard_reflect", "branch": "🛡 사령", "name": "저주 역류 반격", "col": Color(0.40, 0.94, 0.78), "desc": "패링 반격 피해 +45% · 영혼 충격파 강화"},
-			{"id": "guard_poise", "branch": "🛡 사령", "name": "불사의 외투", "col": Color(0.40, 0.94, 0.78), "desc": "가드 기력 소모 -35% · 가드 브레이크 회복 2배"},
-			{"id": "spirit_double", "branch": "🔥 사신", "name": "이중 사령 낫 참격", "col": Color(0.86, 0.34, 1.0), "desc": "[C] 사령 낫 수확이 2연속 거대 낫 회전+해골 파동으로 진화"},
-			{"id": "spirit_brutal", "branch": "🔥 사신", "name": "영혼 절단 처형", "col": Color(0.86, 0.34, 1.0), "desc": "탈진 적 [F/E] 브루탈 어택 피해 +50% · 주변 적 저주 경직"},
-			{"id": "spirit_phantom", "branch": "🔥 사신", "name": "사신 강림 극의", "col": Color(0.86, 0.34, 1.0), "desc": "[V] 사신 강림 지속 +4초 · 매 공격마다 관통 영혼 낫 방출"}
+			{"id": "swift_combo", "branch": "수확", "name": "망자의 낫 수확", "col": Color(0.76, 0.46, 0.98), "desc": "3타 사령 낫 회전 수확 피해 +28% · 영혼 칼날 확대"},
+			{"id": "swift_pursuit", "branch": "수확", "name": "영혼 안개 추격", "col": Color(0.76, 0.46, 0.98), "desc": "회피 직후 1.6초 내 첫 공격이 영혼 관통 참격(+38%)"},
+			{"id": "swift_blood", "branch": "수확", "name": "영혼 수확 흡혈", "col": Color(0.76, 0.46, 0.98), "desc": "브루탈 처형 성공 시 HP 18% 추가 흡혈 · 투지 +1"},
+			{"id": "guard_brink", "branch": "사령", "name": "사령 방벽 패링", "col": Color(0.44, 0.88, 0.76), "desc": "패링 판정 +0.08초 · 패링 시 적 기력 파괴 1.5배"},
+			{"id": "guard_reflect", "branch": "사령", "name": "저주 역류 반격", "col": Color(0.44, 0.88, 0.76), "desc": "패링 반격 피해 +45% · 영혼 충격파 강화"},
+			{"id": "guard_poise", "branch": "사령", "name": "불사의 외투", "col": Color(0.44, 0.88, 0.76), "desc": "가드 기력 소모 -35% · 가드 브레이크 회복 2배"},
+			{"id": "spirit_double", "branch": "사신", "name": "이중 사령 낫 참격", "col": Color(0.86, 0.36, 0.98), "desc": "[C] 사령 낫 수확이 2연속 거대 낫 회전+해골 파동으로 진화"},
+			{"id": "spirit_brutal", "branch": "사신", "name": "영혼 절단 처형", "col": Color(0.86, 0.36, 0.98), "desc": "탈진 적 [F/E] 브루탈 어택 피해 +50% · 주변 적 저주 경직"},
+			{"id": "spirit_phantom", "branch": "사신", "name": "사신 강림 극의", "col": Color(0.86, 0.36, 0.98), "desc": "[V] 사신 강림 지속 +4초 · 매 공격마다 관통 영혼 낫 방출"}
 		]
 	}
 	var raw_list: Array = h_map.get(key, KHAZAN_SKILLS) as Array
@@ -611,8 +636,9 @@ func get_hero_skill_defs(hid: String = "") -> Array[Dictionary]:
 	return out
 
 func learn_khazan_skill(sid: String) -> Dictionary:
-	if learned_skills.has(sid):
-		return {"ok": false, "msg": "이미 습득한 전투 스킬입니다."}
+	var cur_lv: int = get_khazan_skill_level(sid)
+	if cur_lv >= 3:
+		return {"ok": false, "msg": "이미 최고 단계(Lv.3 극의)에 도달한 무술입니다! 우측 [초월 수련]으로 남은 SP를 단련하세요."}
 	var found_s: Dictionary = {}
 	for sk: Dictionary in get_hero_skill_defs():
 		if str(sk["id"]) == sid:
@@ -627,10 +653,49 @@ func learn_khazan_skill(sid: String) -> Dictionary:
 		return {"ok": false, "msg": "스킬 포인트(SP)가 부족합니다! (보유 %d / 필요 %d)" % [cur_sp, cost]}
 	p["sp"] = cur_sp - cost
 	sp = cur_sp - cost
-	learned_skills.append(sid)
+	var next_lv: int = cur_lv + 1
+	skill_levels[sid] = next_lv
+	if not learned_skills.has(sid):
+		learned_skills.append(sid)
+	var bonus_txt: String = ""
+	if next_lv >= 2:
+		if sid.begins_with("swift_"):
+			p["bonus_atk"] = float(p.get("bonus_atk", 0.0)) + 4.0
+			p["bonus_crit"] = float(p.get("bonus_crit", 0.0)) + 0.015
+			bonus_txt = " (공격+4 · 치명+1.5%)"
+		elif sid.begins_with("guard_"):
+			p["bonus_hp"] = float(p.get("bonus_hp", 0.0)) + 18.0
+			p["bonus_def"] = float(p.get("bonus_def", 0.0)) + 1.5
+			bonus_txt = " (체력+18 · 방어+1.5)"
+		else:
+			p["bonus_atk"] = float(p.get("bonus_atk", 0.0)) + 5.0
+			p["bonus_hp"] = float(p.get("bonus_hp", 0.0)) + 12.0
+			bonus_txt = " (공격+5 · 체력+12)"
 	recalc_stats(false)
+	if next_lv >= 2 and (sid.begins_with("guard_") or sid.begins_with("spirit_")):
+		heal_hp(16.0)
 	save_game()
-	return {"ok": true, "msg": "⚔ 무술 습득 완료! [%s — %s]" % [str(found_s["branch"]), str(found_s["name"])]}
+	if next_lv == 1:
+		return {"ok": true, "msg": "✦ 무술 습득 Lv.1! [%s — %s]" % [str(found_s["branch"]), str(found_s["name"])]}
+	var lv_lbl: String = "Lv.3 극의 완성" if next_lv >= 3 else "Lv.2 심화 강화"
+	return {"ok": true, "msg": "✦ %s! [%s]%s" % [lv_lbl, str(found_s["name"]), bonus_txt]}
+
+func train_transcendence_mastery() -> Dictionary:
+	var p: Dictionary = get_prog()
+	var cur_sp: int = int(p.get("sp", 0))
+	if cur_sp < 1:
+		return {"ok": false, "msg": "SP가 부족합니다! (적 토벌 및 레벨업으로 SP 획득)"}
+	p["sp"] = cur_sp - 1
+	sp = cur_sp - 1
+	mastery_rank += 1
+	p["bonus_atk"] = float(p.get("bonus_atk", 0.0)) + 6.0
+	p["bonus_hp"] = float(p.get("bonus_hp", 0.0)) + 22.0
+	p["bonus_def"] = float(p.get("bonus_def", 0.0)) + 1.0
+	p["bonus_crit"] = float(p.get("bonus_crit", 0.0)) + 0.015
+	recalc_stats(false)
+	heal_hp(22.0)
+	save_game()
+	return {"ok": true, "msg": "✦ 잿빛 초월 단련 +%d 달성! (공격+6 · 체력+22 · 방어+1 · 치명+1.5%%)" % mastery_rank}
 
 func get_arcana_used_cost() -> int:
 	var total: int = 0
@@ -890,6 +955,8 @@ func save_game() -> void:
 		"unlocked_shortcuts": unlocked_shortcuts,
 		"equipped_arcana": equipped_arcana,
 		"learned_skills": learned_skills,
+		"skill_levels": skill_levels,
+		"mastery_rank": mastery_rank,
 		"ng_plus_level": ng_plus_level,
 		"best_clear_sec": best_clear_sec,
 		"best_combo": best_combo,
@@ -978,6 +1045,15 @@ func load_game() -> bool:
 		learned_skills.clear()
 		for s_v: Variant in (ls_v as Array):
 			learned_skills.append(str(s_v))
+	var sl_v: Variant = data.get("skill_levels", {})
+	skill_levels.clear()
+	if sl_v is Dictionary:
+		for sk_k: Variant in (sl_v as Dictionary).keys():
+			skill_levels[str(sk_k)] = clampi(int((sl_v as Dictionary)[sk_k]), 0, 3)
+	for legacy_sid: String in learned_skills:
+		if not skill_levels.has(legacy_sid):
+			skill_levels[legacy_sid] = 1
+	mastery_rank = maxi(0, int(data.get("mastery_rank", 0)))
 	ng_plus_level = clampi(int(data.get("ng_plus_level", 0)), 0, 5)
 	best_clear_sec = maxf(0.0, float(data.get("best_clear_sec", 0.0)))
 	best_combo = maxi(0, int(data.get("best_combo", 0)))
