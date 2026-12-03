@@ -4815,11 +4815,11 @@ func _try_attack() -> void:
 		if did_pursuit:
 			dmg_texts.append({"pos": player_pos + Vector2(-24.0, -34.0), "txt": "⚡ 추격 강타!", "col": col, "size": 15, "life": 0.70, "max_life": 0.70})
 	else:
-		# 보스/강적과 근접 맞충돌 시 물리 힘싸움 진입 체크 (20초 쿨, 스태미나 0에서도 진입 가능)
+		# 보스 2페이즈(체력 65% 이하) 단 1회 한정 클라이맥스 물리 힘싸움! (일반 몹/멧돼지는 전투 흐름 유지를 위해 발동 금지!)
 		if clash_cooldown <= 0.0 and mode == Mode.DUNGEON:
 			for ci: int in range(enemies.size()):
 				var cen: Dictionary = enemies[ci]
-				if (bool(cen["is_boss"]) or str(cen["kind"]) == "charger") and (cen["pos"] as Vector2).distance_to(player_pos) < float(cen["r"]) + 76.0 and float(cen["cd"]) < 0.45:
+				if bool(cen["is_boss"]) and not bool(cen.get("clash_done", false)) and float(cen["hp"]) <= float(cen["max_hp"]) * 0.65 and (cen["pos"] as Vector2).distance_to(player_pos) < float(cen["r"]) + 76.0 and float(cen["cd"]) < 0.45:
 					_start_clash("melee", ci, vis["w_col"] as Color, Color(1.0, 0.36, 0.20))
 					return
 		_play_sfx("crit" if (combo_step == 3 or did_pursuit) else "slash")
@@ -4975,10 +4975,10 @@ func _cast_q_skill() -> void:
 	cam_zoom_punch = maxf(cam_zoom_punch, 0.05)
 	var dmg: float = float(h.get("atk", 25.0)) * 2.8 * GameState.get_q_dmg_multiplier() * surge_dmg_mult
 
-	# 보스 탄막이 날아오는 순간 Q 정면 맞불 -> 실시간 빔 힘싸움(BEAM CLASH!) 발동
+	# 보스 2페이즈(체력 65% 이하) 단 1회 한정 마법 빔 힘싸움!
 	if clash_cooldown <= 0.0 and mode == Mode.DUNGEON and not enemy_projs.is_empty():
 		for bi: int in range(enemies.size()):
-			if bool(enemies[bi]["is_boss"]):
+			if bool(enemies[bi]["is_boss"]) and not bool(enemies[bi].get("clash_done", false)) and float(enemies[bi]["hp"]) <= float(enemies[bi]["max_hp"]) * 0.65:
 				var b_col_c: Color = Color(0.45, 0.88, 1.0) if current_stage_idx == 3 else (Color(0.75, 0.35, 1.0) if current_stage_idx == 1 else Color(1.0, 0.42, 0.14))
 				enemy_projs.clear()
 				_start_clash("beam", bi, wcol, b_col_c)
@@ -7587,8 +7587,9 @@ func _spawn_levitated_rocks(count: int, dmg: float, col: Color) -> void:
 func _start_clash(clash_type: String, enemy_idx: int, p_col: Color, e_col: Color, is_final: bool = false) -> void:
 	if enemy_idx < 0 or enemy_idx >= enemies.size():
 		return
-	clash_cooldown = 20.0
+	clash_cooldown = 45.0
 	var en: Dictionary = enemies[enemy_idx]
+	en["clash_done"] = true
 	var epos: Vector2 = en["pos"] as Vector2
 	clash_state = {
 		"type": clash_type,

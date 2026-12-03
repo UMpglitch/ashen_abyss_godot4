@@ -612,11 +612,16 @@ func _draw_combo_counter(font: Font) -> void:
 func _draw_shrine_buff_bar(font: Font) -> void:
 	if shrine_text == "" or shrine_ratio <= 0.0:
 		return
-	var r: Rect2 = Rect2(58.0, 102.0, 210.0, 24.0)
+	var sy: float = 79.0
+	if sp_avail > 0:
+		sy += 25.0
+	if blood_text != "" and blood_ratio > 0.0:
+		sy += 25.0
+	var r: Rect2 = Rect2(58.0, sy, 210.0, 22.0)
 	draw_rect(r, Color(0.06, 0.05, 0.09, 0.86))
-	draw_rect(Rect2(r.position.x + 2.0, r.position.y + r.size.y - 4.0, (r.size.x - 4.0) * shrine_ratio, 3.0), shrine_col)
-	draw_rect(r, Color(shrine_col.r, shrine_col.g, shrine_col.b, 0.92), false, 1.4)
-	draw_string(font, r.position + Vector2(8.0, 15.5), shrine_text, HORIZONTAL_ALIGNMENT_LEFT, 194.0, 11, Color(1.0, 0.96, 0.86))
+	draw_rect(Rect2(r.position.x + 2.0, r.position.y + r.size.y - 3.5, (r.size.x - 4.0) * shrine_ratio, 2.5), shrine_col)
+	draw_rect(r, Color(shrine_col.r, shrine_col.g, shrine_col.b, 0.92), false, 1.3)
+	draw_string(font, r.position + Vector2(8.0, 14.5), shrine_text, HORIZONTAL_ALIGNMENT_LEFT, 194.0, 11, Color(1.0, 0.96, 0.86))
 
 func _draw_elden_banner(font: Font) -> void:
 	if banner_text == "" or banner_alpha <= 0.01:
