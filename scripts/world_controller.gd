@@ -459,6 +459,7 @@ var chest_textures: Array[Texture2D] = []
 var title_ui: CanvasLayer = null
 var new_game_btn: Button = null
 var continue_btn: Button = null
+var sample_demo_btn: Button = null
 var title_save_label: Label = null
 var prologue_ui: CanvasLayer = null
 var prologue_next_btn: Button = null
@@ -986,8 +987,8 @@ func _build_ui() -> void:
 	new_game_btn = Button.new()
 	new_game_btn.text = "✦   새 원정 시작"
 	new_game_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	new_game_btn.position = Vector2(68.0, 526.0)
-	new_game_btn.size = Vector2(276.0, 44.0)
+	new_game_btn.position = Vector2(68.0, 492.0)
+	new_game_btn.size = Vector2(292.0, 42.0)
 	_style_editorial_title_btn(new_game_btn, Color(0.92, 0.68, 0.34))
 	new_game_btn.pressed.connect(_on_new_game_pressed)
 	title_ui.add_child(new_game_btn)
@@ -995,15 +996,24 @@ func _build_ui() -> void:
 	continue_btn = Button.new()
 	continue_btn.text = "◈   불씨 이어받기"
 	continue_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	continue_btn.position = Vector2(68.0, 580.0)
-	continue_btn.size = Vector2(276.0, 44.0)
+	continue_btn.position = Vector2(68.0, 542.0)
+	continue_btn.size = Vector2(292.0, 42.0)
 	_style_editorial_title_btn(continue_btn, Color(0.76, 0.62, 0.36))
 	continue_btn.pressed.connect(_on_continue_pressed)
 	title_ui.add_child(continue_btn)
 
+	sample_demo_btn = Button.new()
+	sample_demo_btn.text = "🔥  TOP 13 액션 샘플 체험"
+	sample_demo_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	sample_demo_btn.position = Vector2(68.0, 592.0)
+	sample_demo_btn.size = Vector2(292.0, 42.0)
+	_style_editorial_title_btn(sample_demo_btn, Color(1.0, 0.38, 0.24))
+	sample_demo_btn.pressed.connect(_on_sample_demo_pressed)
+	title_ui.add_child(sample_demo_btn)
+
 	title_save_label = Label.new()
-	title_save_label.position = Vector2(70.0, 634.0)
-	title_save_label.size = Vector2(360.0, 26.0)
+	title_save_label.position = Vector2(70.0, 646.0)
+	title_save_label.size = Vector2(400.0, 26.0)
 	title_save_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	title_save_label.add_theme_font_size_override("font_size", 12)
 	title_save_label.add_theme_color_override("font_color", Color(0.76, 0.78, 0.84, 0.90))
@@ -1011,10 +1021,12 @@ func _build_ui() -> void:
 	if ui_theme != null:
 		new_game_btn.theme = ui_theme
 		continue_btn.theme = ui_theme
+		sample_demo_btn.theme = ui_theme
 		title_save_label.theme = ui_theme
 		if title_font != null:
 			new_game_btn.add_theme_font_override("font", title_font)
 			continue_btn.add_theme_font_override("font", title_font)
+			sample_demo_btn.add_theme_font_override("font", title_font)
 	title_ui.add_child(title_save_label)
 
 	# 2) 프롤로그 UI (다크 판타지 금테/철판 버튼)
@@ -1366,6 +1378,35 @@ func _on_continue_pressed() -> void:
 		_show_toast("저장된 여정을 불러왔습니다! (%s)" % GameState.get_save_summary(), 3.8)
 	else:
 		_refresh_title_buttons()
+
+func _on_sample_demo_pressed() -> void:
+	# TOP 13 액션 RPG 핵심 기능 즉시 체험 샘플 모드 (기존 저장 파일 덮어쓰지 않음!)
+	_play_sfx("boss_roar")
+	GameState._reset_state_in_memory()
+	GameState.select_hero("paladin")
+	var sp_prog: Dictionary = GameState.get_prog("paladin")
+	sp_prog["level"] = 5
+	sp_prog["sp"] = 6
+	sp_prog["bonus_hp"] = 50.0
+	sp_prog["bonus_atk"] = 11.0
+	sp_prog["bonus_def"] = 6.0
+	GameState.gold = 550
+	GameState.recalc_stats(true)
+	GameState.potions = GameState.max_potions
+	needs_initial_hero_pick = false
+	current_stage_idx = 0
+	doran_summoned = true
+	_start_dungeon(0)
+	# 바로 전투·간파·링크버스트·4방향 미궁을 체감할 수 있는 1번 교차 회랑으로 진입!
+	_enter_room(1, "E")
+	combat_stance = 0
+	link_gauge = 100.0
+	spirit_gauge = 3.5
+	blood_type = "warrior"
+	blood_quality = 94
+	blood_timer = 45.0
+	_show_area_banner("🔥 TOP 13 액션 샘플 체험 모드", "[Z]강공↔질풍 태세 · [F]간파/흡혈처형 · [G]링크버스트 100%% 준비 · [U]SP 6 · [Tab]미궁 지도", Color(1.0, 0.44, 0.24), 4.8)
+	_show_toast("✦ 샘플 체험: [G] 링크버스트 컷인 즉시 발동 가능! [Z] 태세전환 · [F] 간파 · [U] 스킬트리 · [Tab] 12방 미궁 지도!", 6.0)
 
 func _trigger_cinematic_wipe(col: Color = Color(1.0, 0.28, 0.18)) -> void:
 	screen_wipe_t = 0.56
