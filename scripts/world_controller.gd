@@ -4863,7 +4863,16 @@ func _try_attack() -> void:
 			shake_power = maxf(shake_power, 4.8 if hid == "berserker" else 3.8)
 		else:
 			var swipe_sign: float = 1.0 if combo_step == 1 else -1.0
-			_spawn_slash_ring(player_pos, reach * 0.82, aim_dir.angle() + swipe_sign * 0.16, false, wcol, 0.20)
+			if combat_stance == 0:
+				# ⚔ 강공 태세: 1.38배 넓고 묵직한 진홍-황금 중량 충격파 초승달!
+				_spawn_slash_ring(player_pos, reach * 1.12, aim_dir.angle() + swipe_sign * 0.14, false, Color(1.0, 0.56, 0.20), 0.24)
+				_spawn_slash_ring(player_pos + aim_dir * 12.0, reach * 0.90, aim_dir.angle() + swipe_sign * 0.14, false, wcol, 0.20)
+				cam_kick += aim_dir * 6.5
+			else:
+				# 💨 질풍 태세: 클릭 1번에 시안-보라 X자 2연속 교차 쾌검!
+				_spawn_slash_ring(player_pos + aim_dir * 8.0, reach * 0.86, aim_dir.angle() + 0.34, false, Color(0.36, 0.96, 1.0), 0.18)
+				_spawn_slash_ring(player_pos + aim_dir * 14.0, reach * 0.82, aim_dir.angle() - 0.34, false, Color(0.76, 0.48, 1.0), 0.18)
+				attack_lunge_vel = aim_dir * 260.0
 			if hid == "berserker":
 				# 광전사 1~2타: 양손 쌍도끼 이중 궤적!
 				_spawn_slash_ring(player_pos + aim_dir * 10.0, reach * 0.70, aim_dir.angle() - swipe_sign * 0.22, false, Color(1.0, 0.62, 0.22), 0.16)
@@ -4874,15 +4883,21 @@ func _try_attack() -> void:
 				"dmg": dmg * 0.85, "crit": true, "col": wcol,
 				"r": 12.0, "life": 0.95, "elem": "holy" if (hid == "paladin" or hid == "cleric") else "fire", "pierce": 3
 			})
-		_spawn_fx(player_pos + aim_dir * (reach * 0.50), wcol, reach * 0.44)
+		_spawn_fx(player_pos + aim_dir * (reach * 0.50), Color(0.36, 0.96, 1.0) if combat_stance == 1 else wcol, reach * (0.58 if combat_stance == 0 else 0.44))
 		_damage_room_props_in_radius(player_pos + aim_dir * (reach * 0.55), reach * 0.55)
 		var melee_hits: int = 0
 		for i: int in range(enemies.size() - 1, -1, -1):
 			var en: Dictionary = enemies[i]
 			var d: Vector2 = (en["pos"] as Vector2) - player_pos
-			var in_arc: bool = (combo_step == 3) or (d.normalized().dot(aim_dir) > 0.12)
-			if d.length() <= reach + float(en["r"]) and in_arc:
-				_hit_enemy(i, dmg, is_crit or did_pursuit, combo_step == 3 and (has_swift_c or hid == "berserker"))
+			var in_arc: bool = (combo_step == 3) or (d.normalized().dot(aim_dir) > (0.04 if combat_stance == 0 else 0.12))
+			if d.length() <= reach * (1.14 if combat_stance == 0 else 1.0) + float(en["r"]) and in_arc:
+				if combat_stance == 1:
+					# 질풍 태세: 2연속 쾌검 더블 히트!
+					_hit_enemy(i, dmg * 0.58, is_crit or did_pursuit, false)
+					if i < enemies.size():
+						_hit_enemy(i, dmg * 0.50, is_crit, combo_step == 3)
+				else:
+					_hit_enemy(i, dmg, is_crit or did_pursuit, combo_step == 3 and (has_swift_c or hid == "berserker"))
 				melee_hits += 1
 		if melee_hits > 0 and combo_step == 3:
 			if hid == "berserker":
@@ -7591,42 +7606,74 @@ func _start_clash(clash_type: String, enemy_idx: int, p_col: Color, e_col: Color
 	var en: Dictionary = enemies[enemy_idx]
 	en["clash_done"] = true
 	var epos: Vector2 = en["pos"] as Vector2
+	var axis_pe: Vector2 = (epos - player_pos).normalized() if epos.distance_to(player_pos) > 4.0 else Vector2.RIGHT
+	var mid_anchor: Vector2 = player_pos.lerp(epos, 0.5)
 	clash_state = {
 		"type": clash_type,
 		"is_final": is_final,
 		"enemy_idx": enemy_idx,
 		"enemy_pos": epos,
-		"ratio": 0.44 if is_final else 0.50,
-		"timer": 4.0 if is_final else 3.4,
+		"anchor": mid_anchor,
+		"axis": axis_pe,
+		"sep": clampf(epos.distance_to(player_pos), 76.0, 128.0),
+		"ratio": 0.44 if is_final else 0.48,
+		"timer": 4.8 if is_final else 4.0,
+		"ring_t": 0.0,
+		"ring_dur": 0.88 if is_final else 0.96,
+		"overpower_cnt": 0,
 		"p_col": p_col,
 		"e_col": e_col,
 		"mash_flash": 1.0,
+		"perfect_flash": 0.0,
 		"steam_cd": 0.0
 	}
-	cam_zoom_punch = 0.18 if is_final else 0.14
-	shake_power = 9.0 if is_final else 6.5
+	cam_zoom_punch = 0.24 if is_final else 0.20
+	shake_power = 10.0 if is_final else 7.5
 	_play_sfx("boss_roar")
+	_play_sfx("parry")
 	if is_final:
 		_trigger_impact_juice(0.95, Color(1.0, 0.28, 0.16), 0.28)
-		_show_area_banner("🔥 최후의 힘싸움! (FINAL CLASH)", "[좌클릭 / Space / Q] 연타로 적룡왕을 제압해 최후의 봉인 처형을 발동하라!", Color(1.0, 0.36, 0.20), 3.6)
+		_show_area_banner("🔥 최후의 힘겨루기! (FINAL POWER CLASH)", "수축하는 황금 링에 맞춰 [좌클릭 / Space]로 적룡왕을 밀어내라!", Color(1.0, 0.36, 0.20), 3.6)
 	else:
-		var label_c: String = "⚡ 마법 빔 힘싸움 격돌! [좌클릭 / Space 연타!]" if clash_type == "beam" else "⚔ 물리 힘싸움 격돌! [좌클릭 / Space 연타!]"
-		_show_toast(label_c, 3.4)
+		_show_toast("⚔ 힘겨루기(POWER CLASH)! 황금 링이 중앙에 닿을 때 [클릭 / Space] → 쇄도 반격!", 3.6)
 
 func _mash_clash_push() -> void:
 	if clash_state.is_empty():
 		return
-	var low_hp_mult: float = 0.72 if (GameState.hp / maxf(1.0, GameState.max_hp) <= 0.25) else 1.0
-	var push: float = 0.092 if stamina >= 5.0 else 0.064
-	stamina = maxf(0.0, stamina - 5.0)
-	clash_state["ratio"] = clampf(float(clash_state["ratio"]) + push * low_hp_mult, 0.0, 1.0)
-	clash_state["mash_flash"] = 1.0
-	shake_power = maxf(shake_power, 4.2)
-	cam_zoom_punch = maxf(cam_zoom_punch, 0.08)
-	_play_sfx("parry")
-	var mid_pt: Vector2 = player_pos.lerp(clash_state["enemy_pos"] as Vector2, float(clash_state["ratio"]))
-	_spawn_star_flare(mid_pt, Color(1.0, 0.94, 0.50), 30.0, 0.16)
-	_spawn_steam_plume(mid_pt, 3)
+	var r_t: float = float(clash_state.get("ring_t", 0.0))
+	var in_sweet: bool = (r_t >= 0.70 and r_t <= 0.98)
+	var epos: Vector2 = clash_state["enemy_pos"] as Vector2
+	var axis_c: Vector2 = clash_state.get("axis", (epos - player_pos).normalized()) as Vector2
+	var mid_pt: Vector2 = player_pos.lerp(epos, float(clash_state["ratio"]))
+	if in_sweet:
+		# 몬헌 와일즈 × 세키로식 타이밍 쇄도! (한 방에 크게 밀어붙이는 묵직한 반격!)
+		clash_state["ring_t"] = 0.0
+		clash_state["overpower_cnt"] = int(clash_state.get("overpower_cnt", 0)) + 1
+		clash_state["ratio"] = clampf(float(clash_state["ratio"]) + 0.27, 0.0, 1.0)
+		clash_state["mash_flash"] = 1.0
+		clash_state["perfect_flash"] = 1.0
+		hitstop_timer = maxf(hitstop_timer, 0.055)
+		shake_power = maxf(shake_power, 9.2)
+		cam_zoom_punch = maxf(cam_zoom_punch, 0.24)
+		cam_kick += axis_c * 14.0
+		_impulse_squash(Vector2(1.28, 0.76))
+		_play_sfx("brutal")
+		_play_sfx("parry")
+		_spawn_slash_ring(mid_pt, 128.0, axis_c.angle(), true, Color(1.0, 0.90, 0.34), 0.28)
+		_spawn_star_flare(mid_pt, Color(1.0, 0.96, 0.56), 62.0, 0.26)
+		_spawn_hit_sparks(mid_pt, axis_c, 18, Color(1.6, 1.28, 0.42))
+		_spawn_dust_burst(player_pos + Vector2(0.0, 18.0), 8, -axis_c, 0.95, Color(0.88, 0.80, 0.68, 0.78))
+		_trigger_impact_juice(0.75, Color(1.0, 0.88, 0.36), 0.20)
+		dmg_texts.append({"pos": mid_pt + Vector2(-56.0, -56.0), "vel": Vector2(0.0, -52.0), "txt": "⚡ 쇄도!! OVERPOWER!", "col": Color(1.0, 0.94, 0.38), "size": 21, "life": 0.85, "max_life": 0.85})
+	else:
+		# 일반 버티기 탭 (밀리지 않게 버티며 쇳불꽃 비산)
+		var push: float = 0.052 if stamina >= 3.0 else 0.036
+		stamina = maxf(0.0, stamina - 3.0)
+		clash_state["ratio"] = clampf(float(clash_state["ratio"]) + push, 0.0, 1.0)
+		clash_state["mash_flash"] = 0.72
+		shake_power = maxf(shake_power, 3.6)
+		_play_sfx("guard_block")
+		_spawn_hit_sparks(mid_pt, Vector2(-axis_c.y, axis_c.x) * (1.0 if randf() < 0.5 else -1.0), 5, Color(1.4, 1.15, 0.50))
 
 func _update_clash(dt: float) -> void:
 	if clash_state.is_empty():
@@ -7635,28 +7682,53 @@ func _update_clash(dt: float) -> void:
 	if eidx < 0 or eidx >= enemies.size():
 		clash_state = {}
 		return
-	var epos: Vector2 = enemies[eidx]["pos"] as Vector2
-	clash_state["enemy_pos"] = epos
+	var en_c: Dictionary = enemies[eidx]
 	clash_state["timer"] = float(clash_state["timer"]) - dt
-	clash_state["mash_flash"] = maxf(0.0, float(clash_state["mash_flash"]) - dt * 4.0)
-	# 보스/강적이 지속적으로 플레이어 쪽으로 밀어붙임 (최후의 힘싸움은 더 격렬하게!)
-	var push_back: float = 0.27 if bool(clash_state.get("is_final", false)) else 0.24
-	clash_state["ratio"] = clampf(float(clash_state["ratio"]) - push_back * dt, 0.0, 1.0)
-	clash_state["steam_cd"] = float(clash_state["steam_cd"]) - dt
-	var clash_pt: Vector2 = player_pos.lerp(epos, float(clash_state["ratio"]))
-	if float(clash_state["steam_cd"]) <= 0.0:
-		clash_state["steam_cd"] = 0.08
-		_spawn_steam_plume(clash_pt, 2)
-		shake_power = maxf(shake_power, 2.8)
+	clash_state["mash_flash"] = maxf(0.0, float(clash_state["mash_flash"]) - dt * 4.5)
+	clash_state["perfect_flash"] = maxf(0.0, float(clash_state.get("perfect_flash", 0.0)) - dt * 3.2)
+	# 수축 황금 타이밍 링 진행 (주기적으로 결정타 찬스 제공!)
+	var r_dur: float = maxf(0.45, float(clash_state.get("ring_dur", 0.92)))
+	var next_rt: float = float(clash_state.get("ring_t", 0.0)) + dt / r_dur
+	if next_rt >= 1.0:
+		next_rt -= 1.0
+	clash_state["ring_t"] = next_rt
 
-	if float(clash_state["ratio"]) >= 1.0 or (float(clash_state["timer"]) <= 0.0 and float(clash_state["ratio"]) >= 0.5):
+	# 보스가 묵직하게 밀어붙임 + 실제 물리 밀림(발바닥이 바닥을 긁으며 앞뒤로 밀림!)
+	var push_back: float = 0.25 if bool(clash_state.get("is_final", false)) else 0.21
+	var rat: float = clampf(float(clash_state["ratio"]) - push_back * dt, 0.0, 1.0)
+	clash_state["ratio"] = rat
+	var anchor: Vector2 = clash_state.get("anchor", player_pos) as Vector2
+	var axis_c: Vector2 = clash_state.get("axis", Vector2.RIGHT) as Vector2
+	var sep: float = float(clash_state.get("sep", 96.0))
+	var slide_shift: float = (rat - 0.5) * 92.0
+	var vib: Vector2 = Vector2(-axis_c.y, axis_c.x) * sin(anim_clock * 52.0) * 2.6
+	var new_p: Vector2 = anchor + axis_c * (slide_shift - sep * 0.5) + vib
+	var new_e: Vector2 = anchor + axis_c * (slide_shift + sep * 0.5) - vib
+	player_pos = Vector2(clampf(new_p.x, 72.0, ROOM_W - 72.0), clampf(new_p.y, 82.0, ROOM_H - 82.0))
+	en_c["pos"] = Vector2(clampf(new_e.x, 72.0, ROOM_W - 72.0), clampf(new_e.y, 82.0, ROOM_H - 82.0))
+	clash_state["enemy_pos"] = en_c["pos"] as Vector2
+	facing_sign = 1.0 if axis_c.x >= 0.0 else -1.0
+	cam_zoom_punch = maxf(cam_zoom_punch, 0.16)
+
+	# 쇠 갈리는 연속 불꽃 & 바닥 미끄럼 흙먼지!
+	clash_state["steam_cd"] = float(clash_state["steam_cd"]) - dt
+	var clash_pt: Vector2 = player_pos.lerp(en_c["pos"] as Vector2, rat)
+	if float(clash_state["steam_cd"]) <= 0.0:
+		clash_state["steam_cd"] = 0.065
+		var spark_side: Vector2 = Vector2(-axis_c.y, axis_c.x) * (1.0 if randf() < 0.5 else -1.0)
+		_spawn_hit_sparks(clash_pt, (spark_side + Vector2(0.0, -0.4)).normalized(), 4, Color(1.5, 1.12, 0.38))
+		_spawn_dust_burst(player_pos + Vector2(0.0, 18.0), 2, -axis_c, 0.65, Color(0.84, 0.76, 0.64, 0.62))
+		shake_power = maxf(shake_power, 3.2)
+
+	if rat >= 1.0 or (float(clash_state["timer"]) <= 0.0 and rat >= 0.5):
 		_finish_clash(true)
-	elif float(clash_state["ratio"]) <= 0.0 or float(clash_state["timer"]) <= 0.0:
+	elif rat <= 0.0 or float(clash_state["timer"]) <= 0.0:
 		_finish_clash(false)
 
 func _finish_clash(won: bool) -> void:
 	var eidx: int = int(clash_state.get("enemy_idx", -1))
 	var epos: Vector2 = clash_state.get("enemy_pos", player_pos + aim_dir * 80.0) as Vector2
+	var axis_f: Vector2 = clash_state.get("axis", (epos - player_pos).normalized()) as Vector2
 	var is_final_c: bool = bool(clash_state.get("is_final", false))
 	clash_state = {}
 	if is_final_c:
@@ -7674,26 +7746,37 @@ func _finish_clash(won: bool) -> void:
 				boss_f["finisher_triggered"] = false
 				_spawn_light_pillar(epos, 72.0, Color(1.0, 0.24, 0.14), 0.50)
 			_play_sfx("boss_roar")
-			_show_area_banner("💢 힘싸움 패배!", "적룡왕이 분노로 체력 12%를 회복했습니다! 다시 몰아붙여 제압하라!", Color(1.0, 0.28, 0.20), 3.0)
+			_show_area_banner("💢 힘겨루기 패배!", "적룡왕이 분노로 체력 12%%를 회복했습니다! 다시 몰아붙여 제압하라!", Color(1.0, 0.28, 0.20), 3.0)
 		return
 	if won and eidx >= 0 and eidx < enemies.size():
 		var en: Dictionary = enemies[eidx]
-		en["groggy"] = 2.5
-		_spawn_fx(epos, Color(1.0, 0.88, 0.35), 165.0)
-		_spawn_star_flare(epos, Color(1.0, 0.96, 0.55), 68.0, 0.38)
-		_spawn_steam_plume(epos, 9)
+		en["groggy"] = 3.2
+		en["posture"] = 0.0
+		en["exhausted"] = 4.2
+		en["pos"] = Vector2(clampf(epos.x + axis_f.x * 112.0, 74.0, ROOM_W - 74.0), clampf(epos.y + axis_f.y * 112.0, 84.0, ROOM_H - 84.0))
+		var fly_p: Vector2 = en["pos"] as Vector2
+		_spawn_slash_ring(fly_p, 190.0, axis_f.angle() + 0.45, true, Color(1.0, 0.88, 0.34), 0.38)
+		_spawn_slash_ring(fly_p, 150.0, axis_f.angle() - 0.45, true, Color(1.0, 0.34, 0.20), 0.34)
+		_spawn_fx(fly_p, Color(1.0, 0.88, 0.35), 175.0)
+		_spawn_star_flare(fly_p, Color(1.0, 0.96, 0.55), 76.0, 0.42)
+		_spawn_hit_sparks(fly_p, axis_f, 24, Color(1.6, 1.25, 0.42))
+		_trigger_impact_juice(1.12, Color(1.0, 0.86, 0.34), 0.30)
+		_play_sfx("brutal")
 		_play_sfx("forge_done")
-		hitstop_timer = 0.08
-		shake_power = 8.5
-		cam_zoom_punch = 0.08
-		_hit_enemy(eidx, GameState.atk * 4.2, true)
-		_show_toast("✦ 힘싸움 완전 승리! 보스 2.5초 그로기(받는 피해 1.5배)!", 3.6)
+		hitstop_timer = 0.11
+		slowmo_timer = maxf(slowmo_timer, 0.24)
+		shake_power = 10.5
+		cam_zoom_punch = 0.12
+		_add_link_gauge(45.0)
+		_add_spirit(1.5)
+		_hit_enemy(eidx, GameState.atk * 4.5, true, true)
+		_show_area_banner("⚔ 힘겨루기 압승!!", "군주를 쳐내어 완전 탈진시켰습니다! [F / E] 브루탈 어택 찬스!", Color(1.0, 0.88, 0.34), 3.2)
 	else:
 		var push_dir: Vector2 = (player_pos - epos).normalized()
-		player_pos += push_dir * 64.0
+		player_pos = Vector2(clampf(player_pos.x + push_dir.x * 84.0, 64.0, ROOM_W - 64.0), clampf(player_pos.y + push_dir.y * 84.0, 74.0, ROOM_H - 74.0))
 		_spawn_steam_plume(player_pos, 6)
 		_damage_player(16, false)
-		_show_toast("힘싸움에서 밀려났습니다!", 2.2)
+		_show_toast("힘겨루기에서 밀려났습니다!", 2.2)
 
 func _update_skill_constructs(dt: float) -> void:
 	# 1) 바닥 지형 존 (빙결 스케이팅 / 大 화염진 / 여명의 성역)
@@ -10168,29 +10251,55 @@ func _draw_clash(font: Font) -> void:
 	var e_col: Color = clash_state["e_col"] as Color
 	var clash_pt: Vector2 = player_pos.lerp(epos, ratio)
 	var flash: float = float(clash_state["mash_flash"])
+	var p_flash: float = float(clash_state.get("perfect_flash", 0.0))
+	var ring_t: float = float(clash_state.get("ring_t", 0.0))
+	var in_sweet: bool = (ring_t >= 0.70 and ring_t <= 0.98)
 
-	# 아군 이중 나선 빔 vs 보스 분할 화염/마법 빔 (거북왕 vs 리자몽 힘싸움 연출!)
-	var dir_pe: Vector2 = (epos - player_pos).normalized()
+	# 1) 몬헌 와일즈 × 세키로 시네마틱 스포트라이트 암전 (전장 주변을 어둡게 눌러 격돌 지점에 시선 집중!)
+	draw_rect(Rect2(-240.0, -240.0, ROOM_W + 480.0, ROOM_H + 480.0), Color(0.015, 0.010, 0.025, 0.54))
+	draw_circle(clash_pt, 175.0, Color(1.0, 0.82, 0.34, 0.14 + p_flash * 0.18))
+
+	# 2) 양측 무기/에너지 맞부딪힘 + 쇄도 파동
+	var dir_pe: Vector2 = (epos - player_pos).normalized() if epos.distance_to(player_pos) > 2.0 else Vector2.RIGHT
 	var perp: Vector2 = Vector2(-dir_pe.y, dir_pe.x)
-	var p_w: float = 18.0 + sin(anim_clock * 32.0) * 3.0 + flash * 6.0
-	var e_w: float = 18.0 + cos(anim_clock * 30.0) * 3.0
-	draw_line(player_pos, clash_pt, Color(p_col.r, p_col.g, p_col.b, 0.55), p_w + 10.0)
-	draw_line(player_pos + perp * 5.0, clash_pt, p_col, p_w * 0.65)
-	draw_line(player_pos - perp * 5.0, clash_pt, Color(1.0, 1.0, 1.0, 0.92), p_w * 0.38)
+	var p_w: float = 16.0 + sin(anim_clock * 38.0) * 3.0 + flash * 7.0 + p_flash * 8.0
+	var e_w: float = 16.0 + cos(anim_clock * 34.0) * 3.0
+	draw_line(player_pos, clash_pt, Color(p_col.r, p_col.g, p_col.b, 0.60), p_w + 10.0)
+	draw_line(player_pos + perp * 4.0, clash_pt, p_col, p_w * 0.65)
+	draw_line(player_pos - perp * 4.0, clash_pt, Color(1.0, 1.0, 1.0, 0.94), p_w * 0.36)
 
-	draw_line(epos, clash_pt, Color(e_col.r, e_col.g, e_col.b, 0.55), e_w + 10.0)
+	draw_line(epos, clash_pt, Color(e_col.r, e_col.g, e_col.b, 0.60), e_w + 10.0)
 	draw_line(epos, clash_pt, e_col, e_w * 0.72)
-	draw_line(epos, clash_pt, Color(1.0, 0.94, 0.72, 0.88), e_w * 0.34)
+	draw_line(epos, clash_pt, Color(1.0, 0.92, 0.70, 0.88), e_w * 0.34)
 
-	# 중앙 백황색 격돌 구체 + 충격 링
-	var sr: float = 28.0 + sin(anim_clock * 40.0) * 5.0 + flash * 10.0
-	draw_circle(clash_pt, sr * 1.45, Color(1.0, 0.88, 0.42, 0.35))
-	draw_circle(clash_pt, sr, Color(1.0, 0.96, 0.75, 0.95))
-	draw_circle(clash_pt, sr * 0.55, Color(1.0, 1.0, 1.0, 1.0))
-	draw_arc(clash_pt, sr * 1.35, 0.0, TAU, 28, Color(1.0, 0.92, 0.50, 0.90), 3.0)
-	var c_lbl: String = "🔥 최후의 격돌! [좌클릭 / Space 연타!]" if bool(clash_state.get("is_final", false)) else "⚡ 연타! [좌클릭 / Space]"
-	draw_string_outline(font, clash_pt + Vector2(-128.0, -sr - 20.0), c_lbl, HORIZONTAL_ALIGNMENT_CENTER, 256.0, 16, 4, Color(0.02, 0.01, 0.02, 0.95))
-	draw_string(font, clash_pt + Vector2(-128.0, -sr - 20.0), c_lbl, HORIZONTAL_ALIGNMENT_CENTER, 256.0, 16, Color(1.0, 0.92, 0.45))
+	# 3) 중앙 검격 격돌 스파크 코어 + 수축 황금 타이밍 링 (Sweet-Spot Overpower!)
+	var core_r: float = 24.0 + sin(anim_clock * 44.0) * 4.0 + flash * 8.0
+	draw_circle(clash_pt, core_r * 1.4, Color(1.0, 0.84, 0.32, 0.34))
+	draw_circle(clash_pt, core_r, Color(1.0, 0.96, 0.78, 0.95))
+	draw_circle(clash_pt, core_r * 0.52, Color(1.0, 1.0, 1.0, 1.0))
+
+	# 목표 링 (반지름 44px) + 바깥에서 조여오는 수축 링 (130px -> 36px)
+	var target_r: float = 44.0
+	var shrink_r: float = lerpf(132.0, 34.0, ring_t)
+	var ring_col: Color = Color(1.0, 0.96, 0.38, 1.0) if in_sweet else Color(0.95, 0.78, 0.42, 0.78)
+	draw_arc(clash_pt, target_r, 0.0, TAU, 36, Color(1.0, 0.92, 0.36, 0.95 if in_sweet else 0.48), 5.0 if in_sweet else 2.2)
+	draw_arc(clash_pt, shrink_r, 0.0, TAU, 36, ring_col, 6.0 if in_sweet else 3.2)
+
+	# 4) 직관적인 힘겨루기 줄다리기 게이지 바 (아군 vs 보스 밀어내기 표시)
+	var bar_w: float = 220.0
+	var bar_r: Rect2 = Rect2(clash_pt.x - bar_w * 0.5, clash_pt.y + 56.0, bar_w, 12.0)
+	draw_rect(bar_r.grow(2.0), Color(0.03, 0.02, 0.04, 0.94))
+	draw_rect(Rect2(bar_r.position, Vector2(bar_w * ratio, bar_r.size.y)), Color(1.0, 0.84, 0.30, 0.96))
+	draw_rect(Rect2(bar_r.position.x + bar_w * ratio, bar_r.position.y, bar_w * (1.0 - ratio), bar_r.size.y), Color(0.92, 0.22, 0.24, 0.94))
+	draw_rect(bar_r, Color(1.0, 0.94, 0.72, 0.92), false, 1.6)
+	var mk_x: float = bar_r.position.x + bar_w * ratio
+	draw_circle(Vector2(mk_x, bar_r.get_center().y), 7.5, Color(1.0, 0.98, 0.88))
+
+	# 5) 실시간 타이밍 콜아웃
+	var c_lbl: String = "⚡ 지금 쳐내라!! [좌클릭 / Space] ⚡" if in_sweet else ("🔥 황금 링에 맞춰 쇄도! (클릭=버티기)" if bool(clash_state.get("is_final", false)) else "⚔ 황금 링 타이밍에 [클릭 / Space]!")
+	var c_col: Color = Color(1.0, 0.96, 0.34) if in_sweet else Color(0.96, 0.90, 0.74)
+	draw_string_outline(font, clash_pt + Vector2(-160.0, -72.0), c_lbl, HORIZONTAL_ALIGNMENT_CENTER, 320.0, 18 if in_sweet else 15, 4, Color(0.02, 0.01, 0.02, 0.96))
+	draw_string(font, clash_pt + Vector2(-160.0, -72.0), c_lbl, HORIZONTAL_ALIGNMENT_CENTER, 320.0, 18 if in_sweet else 15, c_col)
 
 func _draw_ember_lighting() -> void:
 	# The Ember Guardian · Emberville 스타일 불씨 & 어둠 조명 대비 연출
@@ -10465,13 +10574,15 @@ func _draw_loot_drops(font: Font) -> void:
 		else:
 			draw_circle(orb_p, 7.5, col)
 			draw_circle(orb_p + Vector2(-2.0, -2.0), 2.8, Color(1.0, 1.0, 1.0, 0.92))
-		# 플로팅 아이템 이름표 배지
-		var tag_txt: String = "[%s] %s" % [str(ld["rarity"]), str(ld["name"])] if is_rel else str(ld["name"])
-		var tw: float = clampf(float(tag_txt.length()) * 7.2 + 16.0, 104.0, 210.0)
-		var trect: Rect2 = Rect2(lp.x - tw * 0.5, lp.y - 38.0 + bob_l * 0.5, tw, 20.0)
-		draw_rect(trect, Color(0.04, 0.035, 0.06, 0.88))
-		draw_rect(trect, Color(col.r, col.g, col.b, 0.92), false, 1.3)
-		draw_string(font, trect.position + Vector2(4.0, 14.0), tag_txt, HORIZONTAL_ALIGNMENT_CENTER, tw - 8.0, 10, col)
+		# 플로팅 아이템 이름표 배지 (전투 중 시선 분산 방지: 클리어 후 또는 220px 근접 시에만 표시!)
+		var show_tag_l: bool = enemies.is_empty() or lp.distance_to(player_pos) <= 220.0
+		if show_tag_l:
+			var tag_txt: String = "[%s] %s" % [str(ld["rarity"]), str(ld["name"])] if is_rel else str(ld["name"])
+			var tw: float = clampf(float(tag_txt.length()) * 7.2 + 16.0, 104.0, 210.0)
+			var trect: Rect2 = Rect2(lp.x - tw * 0.5, lp.y - 38.0 + bob_l * 0.5, tw, 20.0)
+			draw_rect(trect, Color(0.04, 0.035, 0.06, 0.88))
+			draw_rect(trect, Color(col.r, col.g, col.b, 0.92), false, 1.3)
+			draw_string(font, trect.position + Vector2(4.0, 14.0), tag_txt, HORIZONTAL_ALIGNMENT_CENTER, tw - 8.0, 10, col)
 
 func _draw_room_wayfinder(font: Font) -> void:
 	# 대형 1480x920 전장 길찾기 나침반: 영웅 주변 궤도 화살표로 출구 포탈·포획기·미개봉 상자/성소/유물 방향 안내!
@@ -11134,6 +11245,7 @@ func _draw_enemy(en: Dictionary, font: Font) -> void:
 			draw_rect(Rect2(pos.x - bw * 0.5, pos.y - sz * 0.52 + 6.0, bw, 3.0), Color(0.1, 0.1, 0.12, 0.85))
 			draw_rect(Rect2(pos.x - bw * 0.5, pos.y - sz * 0.52 + 6.0, bw * pr_mob, 3.0), Color(0.96, 0.94, 0.86))
 		var name_col_e: Color = Color(0.95, 0.9, 0.85)
+		var is_special_mob: bool = (str(en.get("affix", "")) != "" or kind == "goblin" or kind == "mimic" or kind == "book_monster")
 		if str(en.get("affix", "")) != "":
 			name_col_e = en.get("affix_col", Color(1.0, 0.86, 0.35)) as Color
 			# 엘리트 챔피언 황금 왕관 심볼
@@ -11145,7 +11257,8 @@ func _draw_enemy(en: Dictionary, font: Font) -> void:
 				Vector2(pos.x + 9.0, cr_y + 6.0)
 			])
 			draw_colored_polygon(crown, Color(1.0, 0.84, 0.24, 0.96))
-		draw_string(font, Vector2(pos.x - 64.0, pos.y - sz * 0.56), str(en["name"]), HORIZONTAL_ALIGNMENT_CENTER, 128.0, 11, name_col_e)
+		if is_special_mob:
+			draw_string(font, Vector2(pos.x - 64.0, pos.y - sz * 0.56), str(en["name"]), HORIZONTAL_ALIGNMENT_CENTER, 128.0, 11, name_col_e)
 
 func _draw_fx_and_texts(font: Font) -> void:
 	for f: Dictionary in fx_list:
