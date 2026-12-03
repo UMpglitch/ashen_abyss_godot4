@@ -312,6 +312,10 @@ var map_mode: int = 0 # 0:숨김, 1:우측 미니맵, 2:디아블로식 중앙 �
 var active_menu: String = ""
 var current_stage_idx: int = 0
 var secret_route_unlocked: bool = false
+var stage_map_bought: bool = false
+var shortcut_gate_open: bool = false
+var secret_wall_hp: int = 3
+var secret_wall_flash: float = 0.0
 var active_rituals: Dictionary = {}
 var pending_ritual_choices: Array[Dictionary] = []
 var portal_walk_cd: float = 0.0
@@ -1588,60 +1592,101 @@ func _start_dungeon(stage_idx: int) -> void:
 func _generate_dungeon() -> void:
 	rooms.clear()
 	secret_route_unlocked = false
+	stage_map_bought = false
+	shortcut_gate_open = false
+	secret_wall_hp = 3
+	secret_wall_flash = 0.0
 	active_rituals.clear()
 	pending_ritual_choices.clear()
 	if GameState.has_arcana("twin_covenant"):
 		var bonus_r: Dictionary = RITUAL_POOL[randi() % RITUAL_POOL.size()]
 		active_rituals[str(bonus_r["id"])] = true
 		_show_toast("✦ 아르카나 [쌍둥이 성약] 발동! 무료 시작 주술 [%s] 획득!" % str(bonus_r["name"]), 3.6)
-	# 압솔룸식 10노드 분기 탐험 맵:
-	# [0] 출발 -> 상단 지름길([1]) / 하단 서사·파밍 우회([2] 구출 -> [3] 야영 상인 -> [4] 제단)
-	# -> [5] 요정의 샘(체크포인트) -> 3갈래([6] 정예 주술 / [7] 직행 / [8] ★비밀 비경) -> [9] 군주의 알현실(보스)
-	var defs: Array[Dictionary] = [
-		{"idx": 0, "type": "start",  "label": "심연의 초입",   "map": Vector2(0.0, 1.0), "next": [1, 2],    "prev": [],     "secret": false},
-		{"idx": 1, "type": "combat", "label": "⚡ 빠른 돌파",  "map": Vector2(1.5, 0.2), "next": [5],       "prev": [0],    "secret": false},
-		{"idx": 2, "type": "rescue", "label": "✦ 우회: 구출",  "map": Vector2(1.0, 1.8), "next": [3],       "prev": [0],    "secret": false},
-		{"idx": 3, "type": "camp",   "label": "⛺ 야영 상인",  "map": Vector2(2.0, 1.8), "next": [4],       "prev": [2],    "secret": false},
-		{"idx": 4, "type": "altar",  "label": "🩸 피의 제단",  "map": Vector2(3.0, 1.8), "next": [5],       "prev": [3],    "secret": false},
-		{"idx": 5, "type": "well",   "label": "💧 요정의 샘",  "map": Vector2(3.6, 1.0), "next": [6, 7, 8], "prev": [1, 4], "secret": false},
-		{"idx": 6, "type": "elite",  "label": "⚔ 정예 군단",  "map": Vector2(4.8, 0.15),"next": [9],       "prev": [5],    "secret": false},
-		{"idx": 7, "type": "combat", "label": "▶ 직행 통로",  "map": Vector2(4.8, 1.0), "next": [9],       "prev": [5],    "secret": false},
-		{"idx": 8, "type": "secret", "label": "★ 비밀 비경",  "map": Vector2(4.8, 1.85),"next": [9],       "prev": [5],    "secret": true},
-		{"idx": 9, "type": "boss",   "label": "☠ 군주의 관문", "map": Vector2(6.0, 1.0), "next": [],        "prev": [6,7,8],"secret": false}
+
+	# 할로우 나이트식 동·서·남·북 12방 상호연결 미궁 (5x3 격자, 매 원정마다 50% 상하 반전 변주!)
+	# [0] 초입(0,1) — E:[1], S:[2] (W=선술집 복귀)
+	# [1] 회랑(1,1) — W:[0], N:[3], E:[4], S:[5]
+	# [2] 지하(0,2) — N:[0], E:[5]
+	# [3] 카르토(1,0) — S:[1], E:[6] (방랑 지도 제작자 NPC)
+	# [4] 요정의샘(2,1) — W:[1], E:[7], N:[6](철창 숏컷)
+	# [5] 구출(1,2) — W:[2], N:[1]
+	# [6] 정예·레버(2,0) — W:[3], E:[9], S:[4](철창 숏컷 + 레버 보유!)
+	# [7] 야영지(3,1) — W:[4], N:[9], S:[8]
+	# [8] 피의제단(3,2) — N:[7], E:[10](칼로 3번 부수는 숨겨진 균열 벽!)
+	# [9] 전초기지(3,0) — W:[6], S:[7], E:[11](군주 보스방 + 도란 소환 사인)
+	# [10] 비밀비경(4,2) — W:[8]
+	# [11] 군주의 알현실(4,0) — W:[9] (클리어 후 E=선술집 귀환)
+	var flip_y: bool = randf() < 0.5
+	var raw_defs: Array[Dictionary] = [
+		{"idx": 0,  "type": "start",        "label": "심연의 초입",       "g": Vector2(0.0, 1.0), "exits": {"E": 1, "S": 2}, "lay": "plaza"},
+		{"idx": 1,  "type": "combat",       "label": "석주의 교차 회랑",  "g": Vector2(1.0, 1.0), "exits": {"W": 0, "N": 3, "E": 4, "S": 5}, "lay": "crossroads"},
+		{"idx": 2,  "type": "combat",       "label": "무너진 지하 통로",  "g": Vector2(0.0, 2.0), "exits": {"N": 0, "E": 5}, "lay": "bridge"},
+		{"idx": 3,  "type": "cartographer", "label": "지도 제작자의 쉼터","g": Vector2(1.0, 0.0), "exits": {"S": 1, "E": 6}, "lay": "plaza"},
+		{"idx": 4,  "type": "well",         "label": "축복의 화로",       "g": Vector2(2.0, 1.0), "exits": {"W": 1, "E": 7, "N": 6}, "lay": "plaza", "shortcut_dir": "N"},
+		{"idx": 5,  "type": "rescue",       "label": "정찰병 감금 구역",  "g": Vector2(1.0, 2.0), "exits": {"W": 2, "N": 1}, "lay": "crossroads"},
+		{"idx": 6,  "type": "elite",        "label": "핏빛 정예의 회랑",  "g": Vector2(2.0, 0.0), "exits": {"W": 3, "E": 9, "S": 4}, "lay": "bridge", "shortcut_dir": "S", "has_lever": true},
+		{"idx": 7,  "type": "camp",         "label": "방랑 야영지",       "g": Vector2(3.0, 1.0), "exits": {"W": 4, "N": 9, "S": 8}, "lay": "plaza"},
+		{"idx": 8,  "type": "altar",        "label": "고대 피의 제단",    "g": Vector2(3.0, 2.0), "exits": {"N": 7, "E": 10}, "lay": "plaza", "secret_wall_dir": "E"},
+		{"idx": 9,  "type": "combat",       "label": "군주의 전초기지",   "g": Vector2(3.0, 0.0), "exits": {"W": 6, "S": 7, "E": 11}, "lay": "bridge"},
+		{"idx": 10, "type": "secret",       "label": "고대 비밀 비경",    "g": Vector2(4.0, 2.0), "exits": {"W": 8}, "lay": "plaza", "secret": true},
+		{"idx": 11, "type": "boss",         "label": "군주의 알현실",     "g": Vector2(4.0, 0.0), "exits": {"W": 9}, "lay": "plaza"}
 	]
-	var trial_room_idx: int = 1 if randf() < 0.5 else 7
-	for d: Dictionary in defs:
+	var trial_room_idx: int = 2 if randf() < 0.5 else 9
+	for d: Dictionary in raw_defs:
 		var rtype: String = str(d["type"])
-		var is_safe: bool = (rtype == "start" or rtype == "well" or rtype == "altar" or rtype == "camp" or rtype == "secret")
+		var r_idx: int = int(d["idx"])
+		var gpos: Vector2 = d["g"] as Vector2
+		if flip_y:
+			gpos.y = 2.0 - gpos.y
+		var raw_ex: Dictionary = d["exits"] as Dictionary
+		var exits_d: Dictionary = {}
 		var next_arr: Array[int] = []
-		for nv: Variant in (d["next"] as Array):
-			next_arr.append(int(nv))
-		var prev_arr: Array[int] = []
-		for pv: Variant in (d["prev"] as Array):
-			prev_arr.append(int(pv))
+		for dk_v: Variant in raw_ex.keys():
+			var dk: String = str(dk_v)
+			if flip_y:
+				if dk == "N":
+					dk = "S"
+				elif dk == "S":
+					dk = "N"
+			var tid_e: int = int(raw_ex[dk_v])
+			exits_d[dk] = tid_e
+			next_arr.append(tid_e)
+		var sc_dir: String = str(d.get("shortcut_dir", ""))
+		if flip_y:
+			if sc_dir == "N":
+				sc_dir = "S"
+			elif sc_dir == "S":
+				sc_dir = "N"
+		var sw_dir: String = str(d.get("secret_wall_dir", ""))
+		var is_safe: bool = (rtype == "start" or rtype == "well" or rtype == "altar" or rtype == "camp" or rtype == "secret" or rtype == "cartographer")
 		var shrine_types: Array[String] = ["frenzy", "haste", "shield"]
 		var s_kind: String = shrine_types[randi() % shrine_types.size()]
-		var r_idx: int = int(d["idx"])
-		var r_layout: String = "bridge" if (r_idx == 1 or r_idx == 7) else ("crossroads" if (r_idx == 2 or r_idx == 6) else "plaza")
+		var has_lever_r: bool = bool(d.get("has_lever", false))
+		var lever_p: Vector2 = Vector2(ROOM_W * 0.50, ROOM_H - 126.0) if sc_dir == "S" else Vector2(ROOM_W * 0.50, 126.0)
 		rooms.append({
 			"idx": r_idx,
 			"type": rtype,
-			"layout": r_layout,
+			"layout": str(d.get("lay", "plaza")),
 			"label": str(d["label"]),
-			"map_pos": d["map"] as Vector2,
+			"map_pos": gpos,
+			"exits": exits_d,
 			"next_ids": next_arr,
-			"prev_ids": prev_arr,
-			"requires_secret": bool(d["secret"]),
+			"prev_ids": [],
+			"shortcut_dir": sc_dir,
+			"secret_wall_dir": sw_dir,
+			"has_lever": has_lever_r,
+			"lever_pos": lever_p,
+			"requires_secret": bool(d.get("secret", false)),
 			"cleared": is_safe,
-			"visited": (int(d["idx"]) == 0),
+			"visited": (r_idx == 0),
 			"has_chest": (rtype == "altar" or rtype == "secret" or (rtype == "combat" and randf() < 0.45)),
-			"chest_opened": false, "chest_is_mimic": (rtype != "secret" and randf() < 0.35),
+			"chest_opened": false, "chest_is_mimic": (rtype != "secret" and randf() < 0.32),
 			"has_book": (rtype == "secret" or (rtype == "elite" and randf() < 0.65)),
-			"book_opened": false, "book_is_mimic": (rtype != "secret" and randf() < 0.35),
-			"has_shrine": ((rtype == "combat" or rtype == "elite" or rtype == "rescue") and randf() < 0.62),
+			"book_opened": false, "book_is_mimic": (rtype != "secret" and randf() < 0.32),
+			"has_shrine": ((rtype == "combat" or rtype == "elite" or rtype == "rescue") and randf() < 0.58),
 			"shrine_used": false,
 			"shrine_kind": s_kind,
-			"shrine_pos": Vector2(ROOM_W * 0.50, ROOM_H * 0.22),
+			"shrine_pos": Vector2(ROOM_W * 0.50, ROOM_H * 0.24),
 			"altar_used": false,
 			"has_ritual": (rtype == "combat" or rtype == "elite" or rtype == "rescue"),
 			"ritual_claimed": false,
@@ -1655,7 +1700,7 @@ func _generate_dungeon() -> void:
 			"book_pos": Vector2(ROOM_W * 0.70, ROOM_H * 0.40)
 		})
 
-func _enter_room(idx: int) -> void:
+func _enter_room(idx: int, from_dir: String = "") -> void:
 	cur_room_idx = clampi(idx, 0, rooms.size() - 1)
 	var room: Dictionary = rooms[cur_room_idx]
 	room["visited"] = true
@@ -1708,7 +1753,17 @@ func _enter_room(idx: int) -> void:
 	if ritual_panel != null:
 		ritual_panel.visible = false
 	_spawn_room_destructibles(room)
-	player_pos = Vector2(128.0, ROOM_H * 0.5)
+	# 할로우 나이트식 방향 일치 스폰 (동쪽으로 나가면 다음 방 서쪽 입구, 북쪽으로 나가면 남쪽 입구에서 등장!)
+	if from_dir == "E":
+		player_pos = Vector2(124.0, ROOM_H * 0.5)
+	elif from_dir == "W":
+		player_pos = Vector2(ROOM_W - 124.0, ROOM_H * 0.5)
+	elif from_dir == "N":
+		player_pos = Vector2(ROOM_W * 0.5, ROOM_H - 124.0)
+	elif from_dir == "S":
+		player_pos = Vector2(ROOM_W * 0.5, 124.0)
+	else:
+		player_pos = Vector2(138.0, ROOM_H * 0.5)
 	player_vel = Vector2.ZERO
 	attack_lunge_vel = Vector2.ZERO
 	if _is_doran_active_in_room():
@@ -1747,7 +1802,10 @@ func _enter_room(idx: int) -> void:
 		_show_toast("💧 축복의 화로(요정의 샘) 발견! [E]로 회복 및 영구 숏컷 해금! 세 갈래 루트를 선택하세요.", 4.2)
 	elif rtype == "camp":
 		_show_area_banner("방랑 야영지", "모닥불 아래에서 보급품을 정비하십시오", Color(1.0, 0.82, 0.42), 2.5)
-		_show_toast("⛺ 방랑 야영 캠프에 도착했습니다. 모닥불 상인에게 [E]로 보급품을 구입하세요.", 3.6)
+		_show_toast("방랑 야영 캠프에 도착했습니다. 모닥불 상인에게 [E]로 보급품을 구입하세요.", 3.6)
+	elif rtype == "cartographer":
+		_show_area_banner("지도 제작자의 쉼터", "방랑 지도 제작자 카르토가 심연의 지도를 그리고 있습니다", Color(0.96, 0.84, 0.48), 2.8)
+		_show_toast("방랑 지도 제작자 카르토를 발견했습니다! [E]로 대화를 걸어 심연의 구역 지도를 받아보세요.", 4.2)
 	elif rtype == "secret":
 		if not bool(room.get("veil_done", false)):
 			room["veil_done"] = true
@@ -1841,7 +1899,46 @@ func _spawn_room_destructibles(room: Dictionary) -> void:
 				"flash": 0.0
 			})
 
+func _get_dir_gate_pos(dir_k: String) -> Vector2:
+	match dir_k:
+		"N": return Vector2(ROOM_W * 0.5, 42.0)
+		"S": return Vector2(ROOM_W * 0.5, ROOM_H - 42.0)
+		"W": return Vector2(36.0, ROOM_H * 0.5)
+		_: return Vector2(ROOM_W - 36.0, ROOM_H * 0.5)
+
+func _get_dir_gate_rect(dir_k: String) -> Rect2:
+	match dir_k:
+		"N": return Rect2(ROOM_W * 0.5 - 56.0, 0.0, 112.0, 52.0)
+		"S": return Rect2(ROOM_W * 0.5 - 56.0, ROOM_H - 52.0, 112.0, 52.0)
+		"W": return Rect2(0.0, ROOM_H * 0.5 - 56.0, 52.0, 112.0)
+		_: return Rect2(ROOM_W - 52.0, ROOM_H * 0.5 - 56.0, 52.0, 112.0)
+
 func _damage_room_props_in_radius(center: Vector2, radius: float) -> void:
+	# 할로우 나이트식 칼로 3번 부수는 숨겨진 균열 벽(Secret Breakable Wall) 판정!
+	if mode == Mode.DUNGEON and cur_room_idx >= 0 and cur_room_idx < rooms.size():
+		var cur_rm_sw: Dictionary = rooms[cur_room_idx]
+		var sw_dir: String = str(cur_rm_sw.get("secret_wall_dir", ""))
+		if sw_dir != "" and secret_wall_hp > 0:
+			var sw_pos: Vector2 = _get_dir_gate_pos(sw_dir)
+			if center.distance_to(sw_pos) <= radius + 68.0:
+				secret_wall_hp -= 1
+				secret_wall_flash = 1.0
+				_play_sfx("forge_hit")
+				shake_power = maxf(shake_power, 5.5)
+				_spawn_hit_sparks(sw_pos, Vector2(-1.0, 0.0), 10, Color(0.88, 0.62, 1.0))
+				_spawn_dust_burst(sw_pos, 6, Vector2(-1.0, 0.0), 1.6, Color(0.55, 0.52, 0.62, 0.85))
+				if secret_wall_hp <= 0:
+					secret_route_unlocked = true
+					_play_sfx("boss_roar")
+					_play_sfx("fairy")
+					hitstop_timer = maxf(hitstop_timer, 0.07)
+					shake_power = maxf(shake_power, 11.0)
+					_spawn_slash_ring(sw_pos, 150.0, 0.0, true, Color(0.82, 0.52, 1.0), 0.42)
+					_spawn_star_flare(sw_pos, Color(1.0, 0.90, 0.52), 64.0, 0.36)
+					_show_area_banner("숨겨진 통로 발견!", "균열된 벽이 무너지며 고대 비밀 비경이 열렸습니다", Color(0.86, 0.58, 1.0), 3.0)
+					_show_toast("★ 숨겨진 벽 파괴! 동쪽의 비밀 비경으로 진입할 수 있습니다!", 4.2)
+				else:
+					dmg_texts.append({"pos": sw_pos + Vector2(-42.0, -32.0), "txt": "균열! (%d/3)" % (3 - secret_wall_hp), "col": Color(0.92, 0.74, 1.0), "life": 0.75})
 	for i: int in range(room_props.size() - 1, -1, -1):
 		var rp: Dictionary = room_props[i]
 		var ppos: Vector2 = rp["pos"] as Vector2
@@ -2684,6 +2781,8 @@ func _process(delta: float) -> void:
 		screen_wipe_t = maxf(0.0, screen_wipe_t - delta)
 	if room_fade_alpha > 0.0:
 		room_fade_alpha = maxf(0.0, room_fade_alpha - delta * 2.75)
+	if secret_wall_flash > 0.0:
+		secret_wall_flash = maxf(0.0, secret_wall_flash - delta * 3.8)
 	if skill_tree_flash_t > 0.0:
 		skill_tree_flash_t = maxf(0.0, skill_tree_flash_t - delta)
 	if skill_tree_canvas != null and skill_tree_canvas.visible:
@@ -3836,7 +3935,9 @@ func _update_dungeon(dt: float) -> void:
 
 	if bool(room["cleared"]) and portal_walk_cd <= 0.0:
 		for p: Dictionary in _get_room_exit_portals():
-			if player_pos.distance_to(p["pos"] as Vector2) < 42.0:
+			if str(p.get("gate_kind", "")) == "secret_wall":
+				continue
+			if player_pos.distance_to(p["pos"] as Vector2) < 54.0:
 				_activate_dungeon_portal(p)
 				break
 
@@ -4111,66 +4212,60 @@ func _get_room_exit_portals() -> Array[Dictionary]:
 	if not bool(room["cleared"]):
 		return out
 
-	var next_ids: Array = room["next_ids"] as Array
-	var cnt: int = next_ids.size()
-	for i: int in range(cnt):
-		var tid: int = int(next_ids[i])
+	var exits_d: Dictionary = room.get("exits", {}) as Dictionary
+	var sc_dir: String = str(room.get("shortcut_dir", ""))
+	var sw_dir: String = str(room.get("secret_wall_dir", ""))
+	for dk_v: Variant in exits_d.keys():
+		var dir_k: String = str(dk_v)
+		var tid: int = int(exits_d[dk_v])
+		if tid < 0 or tid >= rooms.size():
+			continue
 		var target_rm: Dictionary = rooms[tid]
-		var locked: bool = bool(target_rm.get("requires_secret", false)) and not secret_route_unlocked
-		var py: float = ROOM_H * 0.5
-		if cnt == 2:
-			py = ROOM_H * (0.28 if i == 0 else 0.72)
-		elif cnt >= 3:
-			py = ROOM_H * (0.22 if i == 0 else (0.50 if i == 1 else 0.78))
-		var ppos: Vector2 = Vector2(ROOM_W - 22.0, py)
 		var rtype_t: String = str(target_rm["type"])
-		var col: Color = Color(0.95, 0.28, 0.30) if rtype_t == "boss" else (Color(0.75, 0.45, 1.0) if rtype_t == "secret" else (Color(1.0, 0.78, 0.32) if rtype_t == "elite" else Color(0.35, 0.95, 0.65)))
-		if locked:
-			col = Color(0.45, 0.42, 0.52)
+		var is_secret_wall: bool = (dir_k == sw_dir and secret_wall_hp > 0)
+		var is_shortcut_locked: bool = (dir_k == sc_dir and not shortcut_gate_open)
+		var gate_kind: String = "secret_wall" if is_secret_wall else ("shortcut_locked" if is_shortcut_locked else ("boss" if rtype_t == "boss" else ("shortcut_open" if dir_k == sc_dir else "normal")))
+		var ppos: Vector2 = _get_dir_gate_pos(dir_k)
+		var prect: Rect2 = _get_dir_gate_rect(dir_k)
+		var col: Color = Color(0.96, 0.30, 0.24) if rtype_t == "boss" else (Color(0.84, 0.56, 1.0) if rtype_t == "secret" else (Color(1.0, 0.84, 0.36) if dir_k == sc_dir else Color(0.76, 0.86, 0.96)))
+		if is_shortcut_locked or is_secret_wall:
+			col = Color(0.48, 0.44, 0.56)
 		out.append({
 			"target_idx": tid,
+			"dir": dir_k,
+			"gate_kind": gate_kind,
 			"pos": ppos,
-			"rect": Rect2(ROOM_W - 46.0, py - 46.0, 46.0, 92.0),
-			"label": ("🔒 비밀 비경 (구출 필요)" if locked else str(target_rm["label"]) + " ▶"),
+			"rect": prect,
+			"label": str(target_rm["label"]),
 			"col": col,
-			"locked": locked,
+			"locked": is_shortcut_locked or is_secret_wall,
 			"is_tavern_return": false
 		})
 
-	# 출발방(0번)에서 요정의 샘 숏컷이 해금되어 있으면 상단 숏컷 포탈 제공
-	if cur_room_idx == 0 and GameState.has_stage_shortcut(current_stage_idx + 1):
-		out.append({
-			"target_idx": 5,
-			"pos": Vector2(ROOM_W * 0.5, 42.0),
-			"rect": Rect2(ROOM_W * 0.5 - 64.0, 12.0, 128.0, 46.0),
-			"label": "💧 요정의 샘 숏컷 [클릭]",
-			"col": Color(0.38, 0.92, 1.0),
-			"locked": false,
-			"is_tavern_return": false
-		})
-
-	# 보스방 클리어 시 우측 귀환 포탈 / 그 외 좌측 이전 방 또는 선술집 복귀 포탈
-	if str(room["type"]) == "boss":
+	# 출발방(0번) 서쪽 출구 = 선술집 복귀 / 보스방(11번) 클리어 후 동쪽 출구 = 선술집 귀환
+	if cur_room_idx == 0:
 		out.append({
 			"target_idx": -1,
-			"pos": Vector2(ROOM_W - 22.0, ROOM_H * 0.5),
-			"rect": Rect2(ROOM_W - 46.0, ROOM_H * 0.5 - 50.0, 46.0, 100.0),
-			"label": "✦ 선술집 귀환 ▶",
-			"col": Color(1.0, 0.88, 0.38),
+			"dir": "W",
+			"gate_kind": "tavern",
+			"pos": _get_dir_gate_pos("W"),
+			"rect": _get_dir_gate_rect("W"),
+			"label": "선술집 복귀",
+			"col": Color(0.60, 0.84, 1.0),
 			"locked": false,
 			"is_tavern_return": true
 		})
-	else:
-		var prev_ids: Array = room["prev_ids"] as Array
-		var back_target: int = int(prev_ids[0]) if not prev_ids.is_empty() else -1
+	elif str(room["type"]) == "boss":
 		out.append({
-			"target_idx": back_target,
-			"pos": Vector2(22.0, ROOM_H * 0.5),
-			"rect": Rect2(0.0, ROOM_H * 0.5 - 50.0, 46.0, 100.0),
-			"label": "◀ 선술집 복귀" if back_target < 0 else "◀ 이전 방",
-			"col": Color(0.45, 0.78, 1.0),
+			"target_idx": -1,
+			"dir": "E",
+			"gate_kind": "tavern",
+			"pos": _get_dir_gate_pos("E"),
+			"rect": _get_dir_gate_rect("E"),
+			"label": "선술집 귀환",
+			"col": Color(1.0, 0.88, 0.38),
 			"locked": false,
-			"is_tavern_return": (back_target < 0)
+			"is_tavern_return": true
 		})
 	return out
 
@@ -4268,10 +4363,16 @@ func _enter_ending() -> void:
 	_play_sfx("forge_done")
 
 func _activate_dungeon_portal(p: Dictionary) -> void:
+	var gk: String = str(p.get("gate_kind", "normal"))
+	if gk == "secret_wall":
+		return
 	if bool(p["locked"]):
 		_play_sfx("shop_deny")
 		portal_walk_cd = 0.65
-		_show_toast("🔒 봉인된 비밀 비경! 전반부 우회 루트([✦ 우회: 구출])에서 정찰병을 구출하면 개방됩니다.", 3.6)
+		if gk == "shortcut_locked":
+			_show_toast("잠긴 철창 숏컷 문입니다. 반대편 정예 회랑의 철제 레버를 당겨 개방하세요!", 3.6)
+		else:
+			_show_toast("봉인된 통로입니다.", 2.6)
 		return
 	_play_sfx("portal")
 	if bool(p["is_tavern_return"]) or int(p["target_idx"]) < 0:
@@ -4280,7 +4381,7 @@ func _activate_dungeon_portal(p: Dictionary) -> void:
 		else:
 			_enter_tavern()
 	else:
-		_enter_room(int(p["target_idx"]))
+		_enter_room(int(p["target_idx"]), str(p.get("dir", "")))
 
 func _try_click_dungeon_portal() -> bool:
 	var room: Dictionary = rooms[cur_room_idx]
@@ -5800,12 +5901,40 @@ func _interact() -> void:
 			return
 		if str(room["type"]) == "rescue" and bool(room["cleared"]) and not bool(room.get("rescued", false)) and player_pos.distance_to(Vector2(ROOM_W * 0.5, ROOM_H * 0.32)) < 92.0:
 			room["rescued"] = true
-			secret_route_unlocked = true
 			GameState.add_gold(65)
 			GameState.add_permanent_bonus(4.0, 0.0, 0.0, 0.0)
 			_play_sfx("parry")
 			_spawn_star_flare(Vector2(ROOM_W * 0.5, ROOM_H * 0.32), Color(1.0, 0.90, 0.38), 46.0, 0.32)
-			_show_toast("✦ 정찰병 구출 성공! (+65G, 영구 공격+4) 요정의 샘 이후 [★ 비밀 비경 루트]가 개방되었습니다!", 5.0)
+			_show_toast("✦ 정찰병 구출! (+65G · 공격+4) \"피의 제단 동쪽 벽에 미세한 균열이 있더군... 칼로 3번 부숴보게!\"", 5.5)
+			return
+		# 할로우 나이트·소울라이크식 철창 숏컷 레버 [E]
+		if bool(room.get("has_lever", false)) and not shortcut_gate_open and bool(room["cleared"]):
+			var lv_p: Vector2 = room.get("lever_pos", Vector2(ROOM_W * 0.5, ROOM_H - 126.0)) as Vector2
+			if player_pos.distance_to(lv_p) < 88.0:
+				shortcut_gate_open = true
+				_play_sfx("forge_done")
+				_play_sfx("parry")
+				shake_power = maxf(shake_power, 7.0)
+				_spawn_light_pillar(lv_p, 64.0, Color(1.0, 0.84, 0.34), 0.55)
+				_show_area_banner("철창 숏컷 개방!", "축복의 화로(요정의 샘)와 직결되는 지름길이 열렸습니다", Color(1.0, 0.86, 0.38), 3.0)
+				_show_toast("✦ 숏컷 철창 개방! 이제 축복의 화로와 정예·보스 구역을 바로 오갈 수 있습니다!", 4.5)
+				return
+		# 할로우 나이트 코니퍼 오마주: 방랑 지도 제작자 카르토 [E]
+		if str(room["type"]) == "cartographer" and player_pos.distance_to(Vector2(ROOM_W * 0.52, ROOM_H * 0.44)) < 110.0:
+			if not stage_map_bought:
+				var map_fee: int = 30 if GameState.gold >= 30 else 0
+				if map_fee > 0:
+					GameState.add_gold(-map_fee)
+				stage_map_bought = true
+				_play_sfx("paper_open")
+				_play_sfx("fairy")
+				_spawn_star_flare(Vector2(ROOM_W * 0.52, ROOM_H * 0.44), Color(1.0, 0.90, 0.52), 54.0, 0.36)
+				_show_area_banner("심연의 구역 지도 획득", "[Tab] 양피지 지도에 미탐험 구역 윤곽이 새겨졌습니다", Color(1.0, 0.88, 0.48), 3.0)
+				var fee_s: String = "30G로 " if map_fee > 0 else "무료 선물로 "
+				_show_toast("카르토: \"허허, %s이 구역의 초안 지도를 넘겨주지! [Tab]을 눌러보게.\"" % fee_s, 4.6)
+			else:
+				_play_sfx("paper_open")
+				_show_toast("카르토: \"아직 발길 닿지 않은 열린 통로(?)와 균열된 벽을 유심히 살펴보게나!\"", 3.6)
 			return
 		if str(room["type"]) == "camp" and player_pos.distance_to(Vector2(ROOM_W * 0.5, ROOM_H * 0.45)) < 110.0:
 			_open_camp_menu()
@@ -5869,32 +5998,32 @@ func _try_click_full_map(vp_mp: Vector2) -> bool:
 		return false
 	for i: int in range(rooms.size()):
 		var rm: Dictionary = rooms[i]
+		var is_secret_hidden: bool = bool(rm.get("requires_secret", false)) and not secret_route_unlocked
+		if is_secret_hidden:
+			continue
+		if not bool(rm["visited"]) and not stage_map_bought:
+			continue
 		var mp: Vector2 = rm["map_pos"] as Vector2
-		var card: Rect2 = Rect2(204.0 + mp.x * 134.0 - 56.0, 186.0 + mp.y * 124.0 - 27.0, 112.0, 54.0)
+		var card: Rect2 = Rect2(280.0 + mp.x * 180.0 - 67.0, 204.0 + mp.y * 124.0 - 33.0, 134.0, 66.0)
 		if card.has_point(vp_mp):
 			if i == cur_room_idx:
-				map_mode = 1
-				show_minimap = true
-				return true
-			var locked: bool = bool(rm.get("requires_secret", false)) and not secret_route_unlocked
-			if locked:
-				_play_sfx("shop_deny")
-				_show_toast("🔒 정찰병 구출 완료 후 개방되는 비밀 비경입니다.", 2.2)
+				map_mode = 0
+				show_minimap = false
 				return true
 			if not bool(rooms[cur_room_idx]["cleared"]):
 				_play_sfx("shop_deny")
 				_show_toast("전투 중에는 빠른 이동을 사용할 수 없습니다!", 2.0)
 				return true
 			if bool(rm["visited"]) and bool(rm["cleared"]):
-				map_mode = 1
-				show_minimap = true
+				map_mode = 0
+				show_minimap = false
 				_play_sfx("portal")
 				_enter_room(i)
 				_spawn_light_pillar(player_pos, 66.0, Color(0.55, 0.94, 1.0), 0.45)
 				_show_toast("✦ 빠른 이동 완료: [%s]" % str(rm["label"]), 2.4)
 				return true
 			_play_sfx("shop_deny")
-			_show_toast("아직 정복하지 않은 구역입니다. 연결된 포탈로 직접 돌파하세요!", 2.2)
+			_show_toast("아직 직접 발로 밟지 않은 미탐험 구역입니다. 통로를 통해 찾아가세요!", 2.4)
 			return true
 	return false
 
@@ -7634,8 +7763,13 @@ func _update_hud(dt: float) -> void:
 		if map_mode == 2:
 			var vp_m: Vector2 = get_viewport().get_mouse_position()
 			for ri_h: int in range(rooms.size()):
-				var mp_h: Vector2 = rooms[ri_h]["map_pos"] as Vector2
-				var rc_h: Rect2 = Rect2(204.0 + mp_h.x * 134.0 - 56.0, 186.0 + mp_h.y * 124.0 - 27.0, 112.0, 54.0)
+				var rm_h: Dictionary = rooms[ri_h]
+				if bool(rm_h.get("requires_secret", false)) and not secret_route_unlocked:
+					continue
+				if not bool(rm_h["visited"]) and not stage_map_bought:
+					continue
+				var mp_h: Vector2 = rm_h["map_pos"] as Vector2
+				var rc_h: Rect2 = Rect2(280.0 + mp_h.x * 180.0 - 67.0, 204.0 + mp_h.y * 124.0 - 33.0, 134.0, 66.0)
 				if rc_h.has_point(vp_m):
 					map_hover_idx = ri_h
 					break
@@ -7744,6 +7878,8 @@ func _update_hud(dt: float) -> void:
 		"diablo_map_rooms": rooms,
 		"diablo_map_cur": cur_room_idx,
 		"diablo_map_secret": secret_route_unlocked,
+		"diablo_map_bought": stage_map_bought,
+		"diablo_map_shortcut": shortcut_gate_open,
 		"diablo_map_stage_title": str(STAGE_INFO[current_stage_idx]["title"]),
 		"diablo_map_env": str(STAGE_INFO[current_stage_idx]["env_name"]),
 		"diablo_map_lore": str(STAGE_INFO[current_stage_idx]["lore"]),
@@ -8903,60 +9039,108 @@ func _draw_dungeon_floor_and_props(font: Font) -> void:
 		draw_colored_polygon(PackedVector2Array([Vector2(ROOM_W - 44.0, ROOM_H * 0.5 - 74.0), Vector2(ROOM_W - 60.0, ROOM_H * 0.5 - 102.0), Vector2(ROOM_W - 28.0, ROOM_H * 0.5 - 74.0)]), Color(0.26, 0.20, 0.28))
 		draw_colored_polygon(PackedVector2Array([Vector2(ROOM_W - 44.0, ROOM_H * 0.5 + 74.0), Vector2(ROOM_W - 60.0, ROOM_H * 0.5 + 102.0), Vector2(ROOM_W - 28.0, ROOM_H * 0.5 + 74.0)]), Color(0.26, 0.20, 0.28))
 
-	# 동적 분기 출구 관문 (투박한 회색 사각형 제거 -> 조각된 석조 문주 + 바닥으로 스며드는 룬 빛 + 안개 커튼!)
+	# 동·서·남·북 4방향 할로우 나이트식 관문 / 철창 숏컷 / 칼로 부수는 숨겨진 균열 벽!
 	if bool(room["cleared"]):
 		var pulse: float = 0.78 + sin(anim_clock * 4.0) * 0.22
 		for p: Dictionary in _get_room_exit_portals():
 			var ppos: Vector2 = p["pos"] as Vector2
 			var prect: Rect2 = p["rect"] as Rect2
-			var plbl: String = str(p["label"])
-			var is_boss_gate: bool = plbl.find("군주") >= 0
-			var is_locked_p: bool = bool(p["locked"])
-			var is_left_side: bool = ppos.x < ROOM_W * 0.5
-			var spill_dir: float = 1.0 if is_left_side else -1.0
-			var g_col: Color = Color(1.0, 0.42, 0.18) if is_boss_gate else (Color(0.54, 0.44, 0.72) if is_locked_p else Color(0.76, 0.86, 0.96))
+			var pdir: String = str(p.get("dir", "E"))
+			var gk: String = str(p.get("gate_kind", "normal"))
+			var is_horiz: bool = (pdir == "N" or pdir == "S")
+			var in_vec: Vector2 = Vector2(0.0, 1.0) if pdir == "N" else (Vector2(0.0, -1.0) if pdir == "S" else (Vector2(1.0, 0.0) if pdir == "W" else Vector2(-1.0, 0.0)))
 
-			# 상하 석조 아치 문주(필라스터)
-			draw_rect(Rect2(prect.position.x - 4.0, prect.position.y - 14.0, prect.size.x + 8.0, 14.0), Color(0.14, 0.13, 0.18, 0.96))
-			draw_rect(Rect2(prect.position.x - 4.0, prect.position.y - 14.0, prect.size.x + 8.0, 14.0), Color(0.66, 0.56, 0.36, 0.72), false, 1.4)
-			draw_rect(Rect2(prect.position.x - 4.0, prect.position.y + prect.size.y, prect.size.x + 8.0, 14.0), Color(0.14, 0.13, 0.18, 0.96))
-			draw_rect(Rect2(prect.position.x - 4.0, prect.position.y + prect.size.y, prect.size.x + 8.0, 14.0), Color(0.66, 0.56, 0.36, 0.72), false, 1.4)
+			if gk == "secret_wall":
+				# 숨겨진 균열 벽: 겉보기엔 석벽이나 미세한 금과 자수정-황금 불씨가 새어 나옴! (3타 파괴)
+				var sw_fl: float = secret_wall_flash
+				var sw_col: Color = Color(0.95, 0.85, 1.0, 0.85) if sw_fl > 0.1 else Color(0.14, 0.12, 0.18, 0.96)
+				draw_rect(prect, sw_col)
+				draw_rect(prect, Color(0.46, 0.36, 0.58, 0.72), false, 2.0)
+				# 균열 선 (남은 HP가 줄수록 균열이 커지고 빛이 강해짐!)
+				var cr_a: float = (0.48 + float(3 - secret_wall_hp) * 0.24) * pulse
+				var cr_c: Color = Color(0.86, 0.58, 1.0, cr_a)
+				draw_line(ppos + Vector2(-8.0, -28.0), ppos + Vector2(6.0, -4.0), cr_c, 2.2)
+				draw_line(ppos + Vector2(6.0, -4.0), ppos + Vector2(-6.0, 22.0), cr_c, 2.2)
+				if secret_wall_hp <= 2:
+					draw_line(ppos + Vector2(-12.0, 6.0), ppos + Vector2(10.0, -16.0), Color(1.0, 0.88, 0.56, cr_a), 2.4)
+				if secret_wall_hp <= 1:
+					draw_line(ppos + Vector2(-10.0, -18.0), ppos + Vector2(12.0, 18.0), Color(1.0, 0.94, 0.68, 0.95), 2.8)
+				draw_circle(ppos, 18.0 + float(3 - secret_wall_hp) * 8.0, Color(0.76, 0.44, 1.0, 0.10 + float(3 - secret_wall_hp) * 0.08))
+				continue
 
-			if is_boss_gate:
-				# 보스 안개 문: 바닥으로 뻗는 진홍-황금 빛줄기 + 요동치는 황금 안개
-				var spill_b: PackedVector2Array = PackedVector2Array([
-					Vector2(ppos.x, prect.position.y + 4.0),
-					Vector2(ppos.x + spill_dir * 96.0, prect.position.y - 18.0),
-					Vector2(ppos.x + spill_dir * 96.0, prect.position.y + prect.size.y + 18.0),
-					Vector2(ppos.x, prect.position.y + prect.size.y - 4.0)
-				])
-				draw_colored_polygon(spill_b, Color(1.0, 0.38, 0.16, 0.14 * pulse))
-				for fg: int in range(6):
-					var fy: float = prect.position.y + 8.0 + float(fg) * (prect.size.y / 6.0) + sin(anim_clock * 3.6 + float(fg)) * 5.0
-					draw_circle(Vector2(ppos.x, fy), 18.0 + sin(anim_clock * 4.2 + float(fg)) * 3.5, Color(1.0, 0.54, 0.20, 0.34 * pulse))
-				draw_line(Vector2(ppos.x, prect.position.y), Vector2(ppos.x, prect.position.y + prect.size.y), Color(1.0, 0.84, 0.38, 0.92), 3.2)
-			elif is_locked_p:
-				draw_rect(prect, Color(0.10, 0.08, 0.16, 0.72))
-				draw_line(Vector2(ppos.x - 8.0, ppos.y - 16.0), Vector2(ppos.x + 8.0, ppos.y + 16.0), Color(0.62, 0.52, 0.80, 0.75), 2.2)
-				draw_line(Vector2(ppos.x + 8.0, ppos.y - 16.0), Vector2(ppos.x - 8.0, ppos.y + 16.0), Color(0.62, 0.52, 0.80, 0.75), 2.2)
+			# 양측 석조 아치 문주(필라스터)
+			if is_horiz:
+				draw_rect(Rect2(prect.position.x - 14.0, prect.position.y, 14.0, prect.size.y), Color(0.14, 0.13, 0.18, 0.96))
+				draw_rect(Rect2(prect.position.x - 14.0, prect.position.y, 14.0, prect.size.y), Color(0.68, 0.56, 0.34, 0.72), false, 1.4)
+				draw_rect(Rect2(prect.position.x + prect.size.x, prect.position.y, 14.0, prect.size.y), Color(0.14, 0.13, 0.18, 0.96))
+				draw_rect(Rect2(prect.position.x + prect.size.x, prect.position.y, 14.0, prect.size.y), Color(0.68, 0.56, 0.34, 0.72), false, 1.4)
 			else:
-				# 미지의 개방 통로: 바닥으로 스며드는 은은한 월광/청백 룬 빛 + 부유하는 빛 입자 (스포일러 없음!)
-				var spill_n: PackedVector2Array = PackedVector2Array([
-					Vector2(ppos.x, prect.position.y + 6.0),
-					Vector2(ppos.x + spill_dir * 82.0, prect.position.y - 12.0),
-					Vector2(ppos.x + spill_dir * 82.0, prect.position.y + prect.size.y + 12.0),
-					Vector2(ppos.x, prect.position.y + prect.size.y - 6.0)
+				draw_rect(Rect2(prect.position.x - 4.0, prect.position.y - 14.0, prect.size.x + 8.0, 14.0), Color(0.14, 0.13, 0.18, 0.96))
+				draw_rect(Rect2(prect.position.x - 4.0, prect.position.y - 14.0, prect.size.x + 8.0, 14.0), Color(0.68, 0.56, 0.34, 0.72), false, 1.4)
+				draw_rect(Rect2(prect.position.x - 4.0, prect.position.y + prect.size.y, prect.size.x + 8.0, 14.0), Color(0.14, 0.13, 0.18, 0.96))
+				draw_rect(Rect2(prect.position.x - 4.0, prect.position.y + prect.size.y, prect.size.x + 8.0, 14.0), Color(0.68, 0.56, 0.34, 0.72), false, 1.4)
+
+			if gk == "shortcut_locked":
+				# 잠긴 고딕 철창 숏컷 문
+				draw_rect(prect, Color(0.06, 0.05, 0.09, 0.88))
+				for bi_g: int in range(5):
+					if is_horiz:
+						var bx_g: float = prect.position.x + 12.0 + float(bi_g) * 22.0
+						draw_line(Vector2(bx_g, prect.position.y), Vector2(bx_g, prect.position.y + prect.size.y), Color(0.46, 0.44, 0.52, 0.95), 4.2)
+					else:
+						var by_g: float = prect.position.y + 12.0 + float(bi_g) * 22.0
+						draw_line(Vector2(prect.position.x, by_g), Vector2(prect.position.x + prect.size.x, by_g), Color(0.46, 0.44, 0.52, 0.95), 4.2)
+				draw_rect(prect, Color(0.76, 0.36, 0.28, 0.80), false, 2.0)
+				if player_pos.distance_to(ppos) < 130.0:
+					_draw_world_tag(font, ppos + in_vec * 48.0, "잠긴 철창 숏컷 (반대편 레버로 개방)", Color(0.95, 0.56, 0.42), true)
+			elif gk == "boss":
+				# 군주의 안개 문: 강렬한 진홍-황금 안개 커튼 + 빛줄기
+				var b_len: float = 96.0
+				var perp_b: Vector2 = Vector2(-in_vec.y, in_vec.x)
+				var sp_b: PackedVector2Array = PackedVector2Array([
+					ppos - perp_b * 48.0, ppos + in_vec * b_len - perp_b * 68.0,
+					ppos + in_vec * b_len + perp_b * 68.0, ppos + perp_b * 48.0
 				])
-				draw_colored_polygon(spill_n, Color(g_col.r, g_col.g, g_col.b, 0.11 * pulse))
+				draw_colored_polygon(sp_b, Color(1.0, 0.36, 0.16, 0.15 * pulse))
+				for fg: int in range(6):
+					var off_f: float = -44.0 + float(fg) * 17.6 + sin(anim_clock * 3.6 + float(fg)) * 5.0
+					draw_circle(ppos + perp_b * off_f, 18.0 + sin(anim_clock * 4.2 + float(fg)) * 3.5, Color(1.0, 0.54, 0.20, 0.34 * pulse))
+				draw_line(ppos - perp_b * 54.0, ppos + perp_b * 54.0, Color(1.0, 0.84, 0.38, 0.94), 3.4)
+			else:
+				# 개방 통로 (일반 / 열린 숏컷 / 선술집): 바닥으로 스며드는 룬 빛 + 부유 불티 (스포일러 없음!)
+				var g_col: Color = Color(1.0, 0.86, 0.38) if (gk == "shortcut_open" or gk == "tavern") else Color(0.76, 0.86, 0.96)
+				var perp_n: Vector2 = Vector2(-in_vec.y, in_vec.x)
+				var sp_n: PackedVector2Array = PackedVector2Array([
+					ppos - perp_n * 44.0, ppos + in_vec * 82.0 - perp_n * 58.0,
+					ppos + in_vec * 82.0 + perp_n * 58.0, ppos + perp_n * 44.0
+				])
+				draw_colored_polygon(sp_n, Color(g_col.r, g_col.g, g_col.b, 0.12 * pulse))
 				for wg: int in range(5):
-					var wy_g: float = prect.position.y + 10.0 + float(wg) * (prect.size.y / 5.0) + sin(anim_clock * 3.0 + float(wg) * 1.4) * 5.0
-					draw_circle(Vector2(ppos.x, wy_g), 14.0, Color(g_col.r, g_col.g, g_col.b, 0.22 * pulse))
-				draw_line(Vector2(ppos.x, prect.position.y), Vector2(ppos.x, prect.position.y + prect.size.y), Color(0.92, 0.90, 0.78, 0.72 * pulse), 2.4)
+					var off_w: float = -36.0 + float(wg) * 18.0 + sin(anim_clock * 3.0 + float(wg) * 1.4) * 4.5
+					draw_circle(ppos + perp_n * off_w, 13.5, Color(g_col.r, g_col.g, g_col.b, 0.24 * pulse))
+				draw_line(ppos - perp_n * 50.0, ppos + perp_n * 50.0, Color(g_col.r, g_col.g, g_col.b, 0.78 * pulse), 2.4)
 				for em_g: int in range(3):
-					var emt: float = fmod(anim_clock * 0.7 + float(em_g) * 0.33, 1.0)
-					var emx: float = ppos.x + spill_dir * (emt * 48.0)
-					var emy: float = prect.position.y + prect.size.y * (0.25 + float(em_g) * 0.25) + sin(anim_clock * 3.0 + float(em_g)) * 6.0
-					draw_circle(Vector2(emx, emy), (1.0 - emt) * 3.0 + 1.0, Color(0.95, 0.92, 0.76, (1.0 - emt) * 0.75))
+					var emt: float = fmod(anim_clock * 0.72 + float(em_g) * 0.33, 1.0)
+					var emp: Vector2 = ppos + in_vec * (emt * 52.0) + perp_n * ((float(em_g) - 1.0) * 26.0 + sin(anim_clock * 3.0 + float(em_g)) * 6.0)
+					draw_circle(emp, (1.0 - emt) * 3.0 + 1.0, Color(1.0, 0.94, 0.76, (1.0 - emt) * 0.78))
+				if gk == "tavern" and player_pos.distance_to(ppos) < 130.0:
+					_draw_world_tag(font, ppos + in_vec * 48.0, "여명의 선술집으로 귀환", Color(1.0, 0.88, 0.48), true)
+
+		# 철창 숏컷 레버 렌더링 (정예 회랑 [6] 내부)
+		if bool(room.get("has_lever", false)):
+			var lvp: Vector2 = room.get("lever_pos", Vector2(ROOM_W * 0.5, ROOM_H - 126.0)) as Vector2
+			var lv_near: bool = player_pos.distance_to(lvp) < 105.0
+			_draw_ellipse_shadow(lvp + Vector2(0.0, 14.0), 22.0, 8.0, 0.52)
+			draw_rect(Rect2(lvp + Vector2(-14.0, -4.0), Vector2(28.0, 18.0)), Color(0.20, 0.19, 0.24))
+			draw_rect(Rect2(lvp + Vector2(-14.0, -4.0), Vector2(28.0, 18.0)), Color(0.76, 0.62, 0.34), false, 1.6)
+			var handle_end: Vector2 = lvp + (Vector2(18.0, -24.0) if shortcut_gate_open else Vector2(-18.0, -24.0))
+			draw_line(lvp + Vector2(0.0, -2.0), handle_end, Color(0.84, 0.78, 0.64), 4.0)
+			draw_circle(handle_end, 6.5, Color(0.42, 0.96, 0.62) if shortcut_gate_open else Color(1.0, 0.78, 0.30))
+			if not shortcut_gate_open:
+				draw_circle(lvp + Vector2(0.0, -10.0), 28.0, Color(1.0, 0.80, 0.30, 0.14 * pulse))
+				_draw_world_tag(font, lvp + Vector2(0.0, -34.0), "철창 숏컷 레버 [E]" if lv_near else "숏컷 레버", Color(1.0, 0.88, 0.44), lv_near)
+			else:
+				_draw_world_tag(font, lvp + Vector2(0.0, -34.0), "숏컷 개방 완료", Color(0.52, 0.94, 0.64), false)
 
 		# 보스 관문 직전 바닥: 소울라이크·카잔식 '등불 기사 도란 황금 조력 소환 사인 [E]'!
 		if _has_boss_summon_sign_here():
@@ -9008,7 +9192,23 @@ func _draw_dungeon_floor_and_props(font: Font) -> void:
 	if rtype_cur == "well":
 		_draw_ellipse_shadow(Vector2(ROOM_W * 0.5, ROOM_H * 0.5 + 32.0), 42.0, 18.0, 0.45)
 		_draw_npc(Vector2(ROOM_W * 0.5, ROOM_H * 0.5), "well", 92.0, Color(0.3, 0.8, 1.0))
-		draw_string(font, Vector2(ROOM_W * 0.5 - 64.0, ROOM_H * 0.5 - 56.0), "💧 요정의 성수 [E]", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.5, 0.95, 1.0))
+		_draw_world_tag(font, Vector2(ROOM_W * 0.5, ROOM_H * 0.5 - 52.0), "축복의 화로 · 요정의 샘 [E]", Color(0.55, 0.95, 1.0), player_pos.distance_to(Vector2(ROOM_W * 0.5, ROOM_H * 0.5)) < 110.0)
+	elif rtype_cur == "cartographer":
+		# 할로우 나이트 코니퍼 오마주: 방랑 지도 제작자 카르토 + 흩어진 양피지 지도 + 따뜻한 등불!
+		var cp_n: Vector2 = Vector2(ROOM_W * 0.52, ROOM_H * 0.44)
+		var cp_near: bool = player_pos.distance_to(cp_n) < 115.0
+		var cp_flk: float = 0.90 + sin(anim_clock * 6.5) * 0.10
+		draw_circle(cp_n, 155.0 * cp_flk, Color(1.0, 0.74, 0.30, 0.14))
+		draw_circle(cp_n, 64.0 * cp_flk, Color(1.0, 0.88, 0.46, 0.14))
+		# 바닥에 흩어진 양피지 쪽지들
+		var scraps: Array[Vector2] = [Vector2(-54.0, 26.0), Vector2(46.0, 22.0), Vector2(-24.0, 46.0), Vector2(68.0, -14.0), Vector2(-72.0, -10.0)]
+		for sc_o: Vector2 in scraps:
+			draw_rect(Rect2(cp_n + sc_o, Vector2(18.0, 12.0)), Color(0.88, 0.80, 0.60, 0.86))
+			draw_rect(Rect2(cp_n + sc_o, Vector2(18.0, 12.0)), Color(0.38, 0.28, 0.16, 0.82), false, 1.0)
+		_draw_ellipse_shadow(cp_n + Vector2(0.0, 26.0), 22.0, 9.0, 0.52)
+		_draw_npc(cp_n + Vector2(0.0, sin(anim_clock * 2.4) * 2.0), "shadow", 72.0, Color(0.86, 0.74, 0.46))
+		var c_lbl: String = "방랑 지도 제작자 카르토 (지도 보유 중)" if stage_map_bought else "방랑 지도 제작자 카르토 [E] (구역 지도 30G)"
+		_draw_world_tag(font, cp_n + Vector2(0.0, -44.0), c_lbl, Color(1.0, 0.88, 0.48), cp_near or not stage_map_bought)
 	elif rtype_cur == "altar" and not bool(room["altar_used"]):
 		var altar_pos: Vector2 = Vector2(ROOM_W * 0.5, ROOM_H * 0.5)
 		_draw_ellipse_shadow(altar_pos + Vector2(0.0, 32.0), 40.0, 18.0, 0.48)

@@ -40,6 +40,8 @@ var diablo_map_open: bool = false
 var diablo_map_rooms: Array[Dictionary] = []
 var diablo_map_cur: int = 0
 var diablo_map_secret: bool = false
+var diablo_map_bought: bool = false
+var diablo_map_shortcut: bool = false
 var diablo_map_stage_title: String = ""
 var corner_map_open: bool = false
 var xp_ratio: float = 0.0
@@ -135,6 +137,8 @@ func update_state(data: Dictionary, dt: float) -> void:
 	corner_map_open = bool(data.get("corner_map_open", false))
 	diablo_map_cur = int(data.get("diablo_map_cur", 0))
 	diablo_map_secret = bool(data.get("diablo_map_secret", false))
+	diablo_map_bought = bool(data.get("diablo_map_bought", false))
+	diablo_map_shortcut = bool(data.get("diablo_map_shortcut", false))
 	diablo_map_stage_title = str(data.get("diablo_map_stage_title", ""))
 	xp_ratio = clampf(float(data.get("xp_ratio", 0.0)), 0.0, 1.0)
 	objective_title = str(data.get("objective_title", ""))
@@ -547,159 +551,192 @@ func _draw_elden_banner(font: Font) -> void:
 
 func _get_full_map_card_rect(rm: Dictionary) -> Rect2:
 	var mp: Vector2 = rm["map_pos"] as Vector2
-	var cx: float = 204.0 + mp.x * 134.0
-	var cy: float = 186.0 + mp.y * 124.0
-	return Rect2(cx - 56.0, cy - 27.0, 112.0, 54.0)
+	var cx: float = 280.0 + mp.x * 180.0
+	var cy: float = 204.0 + mp.y * 124.0
+	return Rect2(cx - 67.0, cy - 33.0, 134.0, 66.0)
 
 func _get_room_type_color(rtype: String, cleared: bool, locked: bool) -> Color:
 	match rtype:
-		"start": return Color(0.84, 0.88, 0.96)
-		"well": return Color(0.35, 0.92, 1.0)
-		"camp": return Color(0.42, 0.92, 0.54)
-		"rescue": return Color(1.0, 0.88, 0.36)
-		"altar": return Color(0.94, 0.32, 0.38)
-		"elite": return Color(1.0, 0.62, 0.24)
-		"secret": return Color(0.38, 0.34, 0.48) if locked else Color(0.84, 0.50, 1.0)
-		"boss": return Color(0.98, 0.24, 0.26)
-		_: return Color(0.44, 0.84, 0.54) if cleared else Color(0.76, 0.44, 0.44)
+		"start": return Color(0.84, 0.86, 0.92)
+		"well": return Color(0.42, 0.92, 0.98)
+		"cartographer": return Color(1.0, 0.86, 0.44)
+		"camp": return Color(0.96, 0.72, 0.36)
+		"rescue": return Color(0.95, 0.84, 0.42)
+		"altar": return Color(0.92, 0.34, 0.40)
+		"elite": return Color(1.0, 0.46, 0.24)
+		"secret": return Color(0.38, 0.34, 0.48) if locked else Color(0.84, 0.54, 1.0)
+		"boss": return Color(0.98, 0.26, 0.24)
+		_: return Color(0.56, 0.82, 0.62) if cleared else Color(0.76, 0.46, 0.44)
 
 func _draw_diablo_automap(font: Font) -> void:
 	if not diablo_map_open or diablo_map_rooms.is_empty():
 		return
-	# 전체 화면 미세 암전 + 다크 판타지 전술 지도 패널
-	draw_rect(Rect2(0.0, 0.0, 1280.0, 720.0), Color(0.015, 0.012, 0.025, 0.46))
+	# 할로우 나이트식 안개(Fog of War) 다크 양피지 탐험 지도!
+	# 직접 발로 밟은 방만 잉크로 기록되고, 열려 있는 미탐험 통로는 '?' 스텁으로 표시!
+	draw_rect(Rect2(0.0, 0.0, 1280.0, 720.0), Color(0.012, 0.010, 0.020, 0.72))
 	var panel: Rect2 = Rect2(130.0, 68.0, 1020.0, 558.0)
-	draw_rect(panel, Color(0.04, 0.035, 0.06, 0.93))
-	draw_rect(panel, Color(0.82, 0.64, 0.30, 0.92), false, 2.2)
-	draw_rect(panel.grow(-5.0), Color(0.55, 0.42, 0.22, 0.42), false, 1.0)
+	draw_rect(panel, Color(0.052, 0.044, 0.062, 0.97))
+	draw_rect(Rect2(panel.position + Vector2(10.0, 64.0), Vector2(panel.size.x - 20.0, 396.0)), Color(0.072, 0.060, 0.078, 0.92))
+	draw_rect(panel, Color(0.82, 0.64, 0.30, 0.94), false, 2.2)
+	draw_rect(panel.grow(-5.0), Color(0.62, 0.48, 0.26, 0.42), false, 1.0)
 
-	# 미세 전술 격자 무늬 (지도 질감)
+	# 양피지 지도 세피아 미세 격자
 	for gx_i: int in range(1, 14):
 		var gx: float = panel.position.x + float(gx_i) * (panel.size.x / 14.0)
-		draw_line(Vector2(gx, panel.position.y + 62.0), Vector2(gx, panel.position.y + 462.0), Color(0.45, 0.40, 0.55, 0.07), 1.0)
+		draw_line(Vector2(gx, panel.position.y + 66.0), Vector2(gx, panel.position.y + 458.0), Color(0.76, 0.64, 0.42, 0.06), 1.0)
 	for gy_i: int in range(1, 7):
-		var gy: float = panel.position.y + 62.0 + float(gy_i) * 58.0
-		draw_line(Vector2(panel.position.x + 12.0, gy), Vector2(panel.position.x + panel.size.x - 12.0, gy), Color(0.45, 0.40, 0.55, 0.07), 1.0)
+		var gy: float = panel.position.y + 66.0 + float(gy_i) * 56.0
+		draw_line(Vector2(panel.position.x + 12.0, gy), Vector2(panel.position.x + panel.size.x - 12.0, gy), Color(0.76, 0.64, 0.42, 0.06), 1.0)
 
-	# 탐험률 집계
+	# 탐험률 집계 (숨겨진 비밀 방은 발견 전엔 전체 분모에서 숨김)
 	var visited_cnt: int = 0
-	var cleared_cnt: int = 0
+	var total_known: int = 0
 	for rm_s: Dictionary in diablo_map_rooms:
+		var is_hid_s: bool = bool(rm_s.get("requires_secret", false)) and not diablo_map_secret
+		if is_hid_s:
+			continue
+		total_known += 1
 		if bool(rm_s.get("visited", false)):
 			visited_cnt += 1
-		if bool(rm_s.get("cleared", false)):
-			cleared_cnt += 1
-	var pct: int = int(roundf(100.0 * float(visited_cnt) / float(maxi(1, diablo_map_rooms.size()))))
+	var pct: int = int(roundf(100.0 * float(visited_cnt) / float(maxi(1, total_known))))
 
-	# 상단 헤더 바 + 나침반 장식
-	draw_rect(Rect2(panel.position.x, panel.position.y, panel.size.x, 58.0), Color(0.06, 0.05, 0.09, 0.95))
+	# 상단 헤더 바 + 4방위 나침반 로즈
+	draw_rect(Rect2(panel.position.x, panel.position.y, panel.size.x, 58.0), Color(0.068, 0.056, 0.084, 0.96))
 	draw_line(Vector2(panel.position.x + 14.0, panel.position.y + 58.0), Vector2(panel.position.x + panel.size.x - 14.0, panel.position.y + 58.0), Color(0.82, 0.64, 0.30, 0.65), 1.4)
-	draw_string(font, panel.position + Vector2(22.0, 28.0), "🗺  %s  —  심연 전술 탐험 지도" % diablo_map_stage_title, HORIZONTAL_ALIGNMENT_LEFT, 560.0, 18, Color(1.0, 0.90, 0.54))
-	var env_txt: String = "환경: %s  ·  탐험률 %d%% (%d/%d)  ·  [Tab / ESC] 닫기" % [diablo_map_env, pct, visited_cnt, diablo_map_rooms.size()]
-	draw_string(font, panel.position + Vector2(22.0, 48.0), env_txt, HORIZONTAL_ALIGNMENT_LEFT, 740.0, 12, Color(0.76, 0.80, 0.88))
+	var map_badge: String = "  ·  카르토 초안 지도 적용됨" if diablo_map_bought else "  ·  발로 밟은 구역만 기록됨"
+	draw_string(font, panel.position + Vector2(22.0, 28.0), "✦  %s  —  심연 탐험 양피지 지도" % diablo_map_stage_title, HORIZONTAL_ALIGNMENT_LEFT, 680.0, 18, Color(1.0, 0.90, 0.56))
+	var env_txt: String = "환경: %s  ·  탐험률 %d%% (%d/%d)%s  ·  [Tab / ESC] 닫기" % [diablo_map_env, pct, visited_cnt, total_known, map_badge]
+	draw_string(font, panel.position + Vector2(22.0, 48.0), env_txt, HORIZONTAL_ALIGNMENT_LEFT, 860.0, 12, Color(0.78, 0.78, 0.84))
 
-	# 우상단 4방위 나침반 로즈
 	var comp_c: Vector2 = panel.position + Vector2(panel.size.x - 42.0, 30.0)
-	draw_arc(comp_c, 16.0, 0.0, TAU, 24, Color(0.82, 0.64, 0.30, 0.65), 1.2)
-	draw_line(comp_c + Vector2(0.0, -19.0), comp_c + Vector2(0.0, 19.0), Color(0.95, 0.82, 0.42, 0.80), 1.4)
-	draw_line(comp_c + Vector2(-19.0, 0.0), comp_c + Vector2(19.0, 0.0), Color(0.95, 0.82, 0.42, 0.55), 1.2)
+	draw_arc(comp_c, 16.0, 0.0, TAU, 24, Color(0.84, 0.66, 0.32, 0.70), 1.2)
+	draw_line(comp_c + Vector2(0.0, -19.0), comp_c + Vector2(0.0, 19.0), Color(0.95, 0.82, 0.42, 0.84), 1.4)
+	draw_line(comp_c + Vector2(-19.0, 0.0), comp_c + Vector2(19.0, 0.0), Color(0.95, 0.82, 0.42, 0.58), 1.2)
 	draw_string(font, comp_c + Vector2(-5.0, -18.0), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.88, 0.42))
 
-	# 1) 방 간 연결 경로선 (현재 방에서 진출 가능한 경로는 황금빛 맥동 강조!)
-	var cur_rm_d: Dictionary = diablo_map_rooms[clampi(diablo_map_cur, 0, diablo_map_rooms.size() - 1)]
-	var cur_next: Array = cur_rm_d.get("next_ids", []) as Array
+	# 1) 동·서·남·북 잉크 통로 & 미탐험 열린 출구 '?' 스텁!
+	var stub_pulse: float = 0.62 + 0.38 * sin(pulse_clock * 4.5)
 	for r_idx: int in range(diablo_map_rooms.size()):
 		var rm: Dictionary = diablo_map_rooms[r_idx]
+		var vis_a: bool = bool(rm.get("visited", false))
+		var hid_a: bool = bool(rm.get("requires_secret", false)) and not diablo_map_secret
+		if hid_a or (not vis_a and not diablo_map_bought):
+			continue
 		var r1: Rect2 = _get_full_map_card_rect(rm)
-		var v1: Vector2 = r1.get_center()
-		for tid_v: Variant in (rm["next_ids"] as Array):
-			var tid: int = int(tid_v)
-			if tid >= 0 and tid < diablo_map_rooms.size():
-				var t_rm: Dictionary = diablo_map_rooms[tid]
-				var v2: Vector2 = _get_full_map_card_rect(t_rm).get_center()
-				var is_locked_e: bool = bool(t_rm.get("requires_secret", false)) and not diablo_map_secret
-				var is_active_next: bool = (r_idx == diablo_map_cur and not is_locked_e)
-				var is_traveled: bool = bool(rm["visited"]) and bool(t_rm["visited"])
-				var lcol: Color = Color(0.38, 0.34, 0.48, 0.42) if is_locked_e else (Color(1.0, 0.86, 0.34, 0.96) if is_active_next else (Color(0.60, 0.86, 0.64, 0.85) if is_traveled else Color(0.55, 0.58, 0.70, 0.55)))
-				var lw: float = 3.8 if is_active_next else (3.0 if is_traveled else 2.2)
-				draw_line(v1, v2, Color(0.0, 0.0, 0.0, 0.65), lw + 2.4)
-				draw_line(v1, v2, lcol, lw)
-				# 방향 화살표 셰브론
-				var dir_l: Vector2 = (v2 - v1).normalized()
-				var mid_l: Vector2 = v1.lerp(v2, 0.52)
-				var perp_l: Vector2 = Vector2(-dir_l.y, dir_l.x)
-				var arr: PackedVector2Array = PackedVector2Array([
-					mid_l + dir_l * 7.0, mid_l - dir_l * 5.0 + perp_l * 5.5, mid_l - dir_l * 5.0 - perp_l * 5.5
-				])
-				draw_colored_polygon(arr, lcol)
+		var c1: Vector2 = r1.get_center()
+		var exits_m: Dictionary = rm.get("exits", {}) as Dictionary
+		var sc_d: String = str(rm.get("shortcut_dir", ""))
+		var sw_d: String = str(rm.get("secret_wall_dir", ""))
+		for dk_v: Variant in exits_m.keys():
+			var dir_k: String = str(dk_v)
+			var tid: int = int(exits_m[dk_v])
+			if tid < 0 or tid >= diablo_map_rooms.size():
+				continue
+			if dir_k == sw_d and not diablo_map_secret:
+				continue
+			var t_rm: Dictionary = diablo_map_rooms[tid]
+			var vis_b: bool = bool(t_rm.get("visited", false))
+			var is_sc_edge: bool = (dir_k == sc_d)
+			var r2: Rect2 = _get_full_map_card_rect(t_rm)
+			var c2: Vector2 = r2.get_center()
+			if vis_a and vis_b:
+				if r_idx < tid:
+					var lcol: Color = Color(0.92, 0.34, 0.28, 0.90) if (is_sc_edge and not diablo_map_shortcut) else (Color(1.0, 0.86, 0.36, 0.95) if is_sc_edge else Color(0.84, 0.74, 0.52, 0.86))
+					draw_line(c1, c2, Color(0.02, 0.02, 0.03, 0.85), 8.0)
+					draw_line(c1, c2, lcol, 4.0)
+					if is_sc_edge and not diablo_map_shortcut:
+						var mid_sc: Vector2 = c1.lerp(c2, 0.5)
+						draw_rect(Rect2(mid_sc - Vector2(10.0, 6.0), Vector2(20.0, 12.0)), Color(0.18, 0.05, 0.06, 0.96))
+						draw_rect(Rect2(mid_sc - Vector2(10.0, 6.0), Vector2(20.0, 12.0)), Color(1.0, 0.42, 0.30, 0.95), false, 1.4)
+			elif vis_a and not vis_b:
+				# 할로우 나이트 핵심 디테일: 가본 방에서 아직 안 가본 열린 통로 방향에 '?' 스텁 표시!
+				var dv: Vector2 = (c2 - c1).normalized()
+				var edge_start: Vector2 = c1 + Vector2(dv.x * (r1.size.x * 0.5), dv.y * (r1.size.y * 0.5))
+				var stub_end: Vector2 = edge_start + dv * 24.0
+				var st_c: Color = Color(0.92, 0.36, 0.30, 0.85) if (is_sc_edge and not diablo_map_shortcut) else Color(1.0, 0.84, 0.38, stub_pulse)
+				draw_line(edge_start, stub_end, st_c, 3.2)
+				draw_circle(stub_end, 7.5, Color(0.06, 0.05, 0.08, 0.94))
+				draw_arc(stub_end, 7.5, 0.0, TAU, 16, st_c, 1.4)
+				draw_string(font, stub_end + Vector2(-6.0, 4.0), "×" if (is_sc_edge and not diablo_map_shortcut) else "?", HORIZONTAL_ALIGNMENT_CENTER, 12.0, 10, st_c)
+			elif diablo_map_bought and not vis_a and not vis_b and r_idx < tid:
+				draw_line(c1, c2, Color(0.54, 0.46, 0.36, 0.28), 2.0)
 
-	# 2) 스타일리쉬 10개 구역 카드 렌더링
+	# 2) 방문한 방(잉크 챔버) + 카르토 초안 스케치 방 렌더링 (미탐험 방은 안개 속!)
 	for i: int in range(diablo_map_rooms.size()):
 		var rm2: Dictionary = diablo_map_rooms[i]
+		var hid_n: bool = bool(rm2.get("requires_secret", false)) and not diablo_map_secret
+		if hid_n:
+			continue
+		var visited_n: bool = bool(rm2["visited"])
+		if not visited_n and not diablo_map_bought:
+			continue
 		var card: Rect2 = _get_full_map_card_rect(rm2)
 		var rtype: String = str(rm2["type"])
-		var locked_n: bool = bool(rm2.get("requires_secret", false)) and not diablo_map_secret
-		var visited_n: bool = bool(rm2["visited"])
 		var cleared_n: bool = bool(rm2["cleared"])
 		var is_cur: bool = (i == diablo_map_cur)
 		var is_hov: bool = (i == map_hover_idx)
-		var is_next_avail: bool = cur_next.has(i) and not locked_n
-		var col: Color = _get_room_type_color(rtype, cleared_n, locked_n)
+		var col: Color = _get_room_type_color(rtype, cleared_n, false)
+
+		if not visited_n:
+			# 카르토 지도로 윤곽만 보이는 미탐험 초안 스케치 방 (내용 스포일러 없음!)
+			draw_rect(card, Color(0.06, 0.055, 0.075, 0.56))
+			draw_rect(card, Color(0.68, 0.58, 0.40, 0.36), false, 1.2)
+			draw_string(font, card.position + Vector2(0.0, 38.0), "?", HORIZONTAL_ALIGNMENT_CENTER, card.size.x, 18, Color(0.68, 0.60, 0.44, 0.55))
+			continue
 
 		if is_cur:
-			var gp_c: float = 0.5 + sin(pulse_clock * 6.5) * 0.3
-			draw_rect(card.grow(5.0), Color(1.0, 0.88, 0.36, 0.34 * gp_c))
+			var gp_c: float = 0.55 + sin(pulse_clock * 6.5) * 0.35
+			draw_rect(card.grow(5.0), Color(1.0, 0.88, 0.36, 0.36 * gp_c))
 		elif is_hov:
-			draw_rect(card.grow(4.0), Color(col.r, col.g, col.b, 0.28))
+			draw_rect(card.grow(3.5), Color(col.r, col.g, col.b, 0.28))
 
-		var bg_c: Color = Color(0.11, 0.10, 0.16, 0.96) if (is_cur or is_hov) else (Color(0.07, 0.08, 0.11, 0.94) if visited_n else Color(0.05, 0.05, 0.08, 0.86))
+		var bg_c: Color = Color(0.14, 0.11, 0.14, 0.98) if is_cur else (Color(0.11, 0.095, 0.13, 0.96) if is_hov else Color(0.085, 0.074, 0.098, 0.95))
 		draw_rect(card, bg_c)
-		# 상단 컬러 악센트 바
-		draw_rect(Rect2(card.position.x, card.position.y, card.size.x, 4.0), Color(col.r, col.g, col.b, 0.95 if (visited_n or is_cur or is_next_avail) else 0.45))
-		var b_col: Color = Color(1.0, 0.92, 0.42, 1.0) if is_cur else (Color(1.0, 0.96, 0.72, 0.96) if is_hov else Color(col.r, col.g, col.b, 0.85 if (visited_n or is_next_avail) else 0.42))
-		draw_rect(card, b_col, false, 2.4 if (is_cur or is_hov) else 1.5)
+		draw_rect(Rect2(card.position.x, card.position.y, card.size.x, 4.0), Color(col.r, col.g, col.b, 0.94))
+		var b_col: Color = Color(1.0, 0.92, 0.42, 1.0) if is_cur else (Color(1.0, 0.95, 0.70, 0.96) if is_hov else Color(col.r, col.g, col.b, 0.82))
+		draw_rect(card, b_col, false, 2.4 if (is_cur or is_hov) else 1.6)
 
-		var lbl_txt: String = "🔒 봉인 구역" if locked_n else (str(rm2["label"]) if (visited_n or is_cur) else "???")
-		var disp_col: Color = col if (visited_n or is_cur) else Color(0.46, 0.44, 0.50)
-		draw_rect(Rect2(card.position.x, card.position.y, card.size.x, 4.0), Color(disp_col.r, disp_col.g, disp_col.b, 0.95 if (visited_n or is_cur) else 0.35))
-		draw_string(font, card.position + Vector2(4.0, 23.0), lbl_txt, HORIZONTAL_ALIGNMENT_CENTER, card.size.x - 8.0, 12, Color(1.0, 0.96, 0.86) if (visited_n or is_cur) else Color(0.55, 0.56, 0.62))
+		var lbl_txt: String = str(rm2["label"])
+		draw_string(font, card.position + Vector2(5.0, 26.0), lbl_txt, HORIZONTAL_ALIGNMENT_CENTER, card.size.x - 10.0, 12, Color(1.0, 0.96, 0.84))
+		var state_txt: String = "◆ 현재 위치" if is_cur else ("✓ 정복 완료" if cleared_n else "미정복")
+		var st_col: Color = Color(1.0, 0.90, 0.42) if is_cur else (Color(0.56, 0.92, 0.64) if cleared_n else Color(0.95, 0.52, 0.44))
+		draw_string(font, card.position + Vector2(5.0, 48.0), state_txt, HORIZONTAL_ALIGNMENT_CENTER, card.size.x - 10.0, 10, st_col)
 
-		var state_txt: String = "● 현재 위치" if is_cur else ("🔒 봉인됨" if locked_n else ("✓ 돌파됨" if (visited_n and cleared_n) else ("미탐험 구역" if is_next_avail else "미확인")))
-		var st_col: Color = Color(1.0, 0.90, 0.40) if is_cur else (Color(0.55, 0.52, 0.65) if locked_n else (Color(0.48, 0.94, 0.62) if (visited_n and cleared_n) else Color(0.56, 0.56, 0.62)))
-		draw_string(font, card.position + Vector2(4.0, 42.0), state_txt, HORIZONTAL_ALIGNMENT_CENTER, card.size.x - 8.0, 10, st_col)
-
-		# 미개봉 상자/비전서/성소 미니 아이콘 점 표시
-		var dot_x: float = card.position.x + card.size.x - 8.0
-		if bool(rm2.get("has_chest", false)) and not bool(rm2.get("chest_opened", false)) and visited_n:
-			draw_circle(Vector2(dot_x, card.position.y + 11.0), 3.2, Color(1.0, 0.84, 0.25))
+		# 미개봉 상자/성소/미당긴 레버 미니 아이콘 점
+		var dot_x: float = card.position.x + card.size.x - 9.0
+		if bool(rm2.get("has_chest", false)) and not bool(rm2.get("chest_opened", false)):
+			draw_circle(Vector2(dot_x, card.position.y + 12.0), 3.4, Color(1.0, 0.84, 0.25))
 			dot_x -= 9.0
-		if bool(rm2.get("has_shrine", false)) and not bool(rm2.get("shrine_used", false)) and visited_n:
-			draw_circle(Vector2(dot_x, card.position.y + 11.0), 3.2, Color(0.38, 0.94, 1.0))
+		if bool(rm2.get("has_shrine", false)) and not bool(rm2.get("shrine_used", false)):
+			draw_circle(Vector2(dot_x, card.position.y + 12.0), 3.4, Color(0.38, 0.94, 1.0))
+			dot_x -= 9.0
+		if bool(rm2.get("has_lever", false)) and not diablo_map_shortcut:
+			draw_circle(Vector2(dot_x, card.position.y + 12.0), 3.4, Color(1.0, 0.42, 0.24))
 
-	# 3) 하단 선택 구역 상세 인스펙터 + 빠른 이동 안내 + 범례
+	# 3) 하단 선택 구역 상세 인스펙터 + 탐험 팁
 	var foot_r: Rect2 = Rect2(panel.position.x + 18.0, panel.position.y + 466.0, panel.size.x - 36.0, 76.0)
-	draw_rect(foot_r, Color(0.06, 0.05, 0.10, 0.92))
-	draw_rect(foot_r, Color(0.74, 0.58, 0.28, 0.55), false, 1.2)
+	draw_rect(foot_r, Color(0.056, 0.048, 0.076, 0.94))
+	draw_rect(foot_r, Color(0.76, 0.60, 0.30, 0.58), false, 1.2)
 
 	var inspect_idx: int = map_hover_idx if (map_hover_idx >= 0 and map_hover_idx < diablo_map_rooms.size()) else diablo_map_cur
 	var irm: Dictionary = diablo_map_rooms[inspect_idx]
+	var ivis: bool = bool(irm.get("visited", false)) or inspect_idx == diablo_map_cur
 	var ilay: String = str(irm.get("layout", "plaza"))
-	var lay_kr: String = "심연 석교(병목)" if ilay == "bridge" else ("십자 석판 교차로" if ilay == "crossroads" else "고대 룬 원형 광장")
-	var ilocked: bool = bool(irm.get("requires_secret", false)) and not diablo_map_secret
-	var ft_ok: bool = can_fast_travel and inspect_idx != diablo_map_cur and bool(irm["visited"]) and bool(irm["cleared"]) and not ilocked
-	var info_line: String = "[%s]  지형: %s" % [("🔒 봉인 구역" if ilocked else (str(irm["label"]) if (bool(irm["visited"]) or inspect_idx == diablo_map_cur) else "??? (미탐험 구역)")), lay_kr if (bool(irm["visited"]) or inspect_idx == diablo_map_cur) else "알 수 없음"]
-	if bool(irm.get("has_chest", false)) and not bool(irm.get("chest_opened", false)) and bool(irm["visited"]):
+	var lay_kr: String = "심연 석교" if ilay == "bridge" else ("십자 석판 회랑" if ilay == "crossroads" else "고대 룬 광장")
+	var ft_ok: bool = can_fast_travel and inspect_idx != diablo_map_cur and ivis and bool(irm["cleared"])
+	var info_line: String = "[%s]  지형: %s" % [str(irm["label"]) if ivis else "??? (미탐험 구역)", lay_kr if ivis else "직접 발로 찾아야 합니다"]
+	if ivis and bool(irm.get("has_chest", false)) and not bool(irm.get("chest_opened", false)):
 		info_line += "  ·  미개봉 상자 있음"
-	if bool(irm.get("has_shrine", false)) and not bool(irm.get("shrine_used", false)) and bool(irm["visited"]):
-		info_line += "  ·  미사용 성소 있음"
+	if ivis and bool(irm.get("has_lever", false)) and not diablo_map_shortcut:
+		info_line += "  ·  철창 숏컷 레버 있음"
 	if ft_ok:
 		info_line += "   ✦ [좌클릭: 빠른 이동!]"
 	elif inspect_idx == diablo_map_cur:
-		info_line += "   (현재 위치 · 방 클리어 시 이미 정복한 구역 클릭으로 빠른 이동 가능)"
+		info_line += "   (동·서·남·북 열린 통로와 '?' 표시를 따라 미궁을 탐험하세요)"
 	draw_string(font, foot_r.position + Vector2(14.0, 26.0), info_line, HORIZONTAL_ALIGNMENT_LEFT, foot_r.size.x - 28.0, 13, Color(1.0, 0.92, 0.48) if ft_ok else Color(0.95, 0.92, 0.84))
 
-	var legend_s: String = "범례:  ■ 전투   ■ 정예   💧 요정의 샘(회복)   ⛺ 야영 상인   🩸 피의 제단   ✦ 구출(비밀 개방)   ★ 비경   ☠ 군주   ● 황금점: 미개봉 상자"
-	draw_string(font, foot_r.position + Vector2(14.0, 54.0), legend_s, HORIZONTAL_ALIGNMENT_LEFT, foot_r.size.x - 28.0, 11, Color(0.72, 0.76, 0.84))
+	var legend_s: String = "탐험 안내:  ? 미탐험 열린 통로   ·   × 잠긴 철창 숏컷(레버 개방)   ·   방랑 지도 제작자 카르토(초안 지도)   ·   균열된 벽 3타 파괴(비밀 비경)"
+	draw_string(font, foot_r.position + Vector2(14.0, 54.0), legend_s, HORIZONTAL_ALIGNMENT_LEFT, foot_r.size.x - 28.0, 11, Color(0.76, 0.74, 0.80))
 
 func _draw_diamond_auto_slots(font: Font) -> void:
 	# 자인언트 슬레이어식 좌측 세로 6칸 45° 마름모 자동 스킬 슬롯 + XP 진행 바
