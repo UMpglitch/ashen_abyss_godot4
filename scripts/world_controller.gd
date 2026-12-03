@@ -513,6 +513,27 @@ var impact_flash_t: float = 0.0
 var impact_flash_col: Color = Color(1.0, 0.92, 0.72)
 var hit_sparks: Array[Dictionary] = []
 
+# TOP 13 액션 RPG 핵심 메커니즘 융합 상태:
+# · 인왕 3: [Z] 강공(사무라이) ↔ 질풍(닌자) 전투 태세 전환
+# · V Rising: 처형·정예 토벌 시 적 혈액 정수 흡수 (45초 패시브 버프)
+# · 그랑블루 리링크 × 메타포: [G] 링크 버스트(100%) 5연타 오의 + 대각선 시네마틱 컷인
+var combat_stance: int = 0
+var stance_flash_t: float = 0.0
+var swift_ghost_cd: float = 0.0
+var blood_type: String = ""
+var blood_quality: int = 0
+var blood_timer: float = 0.0
+var blood_heal_tick: float = 0.0
+var link_gauge: float = 0.0
+var link_cutin_t: float = 0.0
+var link_cutin_max: float = 0.58
+var link_cutin_title: String = ""
+var link_burst_hits_left: int = 0
+var link_burst_cd: float = 0.0
+var link_burst_center: Vector2 = Vector2.ZERO
+var link_burst_dual: bool = false
+var select_demo_mode: int = 0
+
 func _ready() -> void:
 	_init_typography()
 	_init_post_processing()
@@ -1634,7 +1655,7 @@ func _generate_dungeon() -> void:
 		{"idx": 3,  "type": "cartographer", "label": "지도 제작자의 쉼터","g": Vector2(1.0, 0.0), "exits": {"S": 1, "E": 6}, "lay": "plaza"},
 		{"idx": 4,  "type": "well",         "label": "축복의 화로",       "g": Vector2(2.0, 1.0), "exits": {"W": 1, "E": 7, "N": 6}, "lay": "plaza", "shortcut_dir": "N"},
 		{"idx": 5,  "type": "rescue",       "label": "정찰병 감금 구역",  "g": Vector2(1.0, 2.0), "exits": {"W": 2, "N": 1}, "lay": "crossroads"},
-		{"idx": 6,  "type": "elite",        "label": "핏빛 정예의 회랑",  "g": Vector2(2.0, 0.0), "exits": {"W": 3, "E": 9, "S": 4}, "lay": "bridge", "shortcut_dir": "S", "has_lever": true},
+		{"idx": 6,  "type": "elite",        "label": "🔥 지옥 오염 회랑", "g": Vector2(2.0, 0.0), "exits": {"W": 3, "E": 9, "S": 4}, "lay": "bridge", "shortcut_dir": "S", "has_lever": true, "hell_zone": true},
 		{"idx": 7,  "type": "camp",         "label": "방랑 야영지",       "g": Vector2(3.0, 1.0), "exits": {"W": 4, "N": 9, "S": 8}, "lay": "plaza"},
 		{"idx": 8,  "type": "altar",        "label": "고대 피의 제단",    "g": Vector2(3.0, 2.0), "exits": {"N": 7, "E": 10}, "lay": "plaza", "secret_wall_dir": "E"},
 		{"idx": 9,  "type": "combat",       "label": "군주의 전초기지",   "g": Vector2(3.0, 0.0), "exits": {"W": 6, "S": 7, "E": 11}, "lay": "bridge"},
@@ -1686,6 +1707,8 @@ func _generate_dungeon() -> void:
 			"secret_wall_dir": sw_dir,
 			"has_lever": has_lever_r,
 			"lever_pos": lever_p,
+			"is_hell_zone": bool(d.get("hell_zone", false)),
+			"hell_purged": false,
 			"requires_secret": bool(d.get("secret", false)),
 			"cleared": is_safe,
 			"visited": (r_idx == 0),
@@ -1996,7 +2019,10 @@ func _damage_room_props_in_radius(center: Vector2, radius: float) -> void:
 					dmg_texts.append({"pos": ppos + Vector2(0.0, -18.0), "txt": "+35 기력", "col": Color(0.52, 0.92, 1.0), "life": 0.85})
 
 func _spawn_combat_wave(is_elite: bool = false) -> void:
-	var scale_mult: float = (1.0 + float(current_stage_idx) * 0.48) * (1.32 if is_elite else 1.0)
+	var in_hell: bool = (cur_room_idx >= 0 and cur_room_idx < rooms.size() and bool(rooms[cur_room_idx].get("is_hell_zone", false)))
+	var scale_mult: float = (1.0 + float(current_stage_idx) * 0.48) * (1.32 if is_elite else 1.0) * (1.18 if in_hell else 1.0)
+	if in_hell:
+		_show_area_banner("🔥 지옥 오염 구역 진입!", "HELL ZONE · 적 강화(+18%%) · 정화 시 전설 유물 + 220G + 군주의 피 100%%!", Color(1.0, 0.24, 0.18), 3.2)
 	var init_cnt: int = (8 if is_elite else 6) + current_stage_idx
 	wave_is_elite = is_elite
 	wave_spawn_left = (10 if is_elite else 7) + current_stage_idx * 2
@@ -2494,9 +2520,18 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif pk_s >= KEY_1 and pk_s <= KEY_7:
 					_select_campfire_hero(int(pk_s - KEY_1))
 				elif pk_s == KEY_Q:
+					select_demo_mode = 0
 					select_showcase_t = 1.65
 					var hid_q: String = GameState.HERO_ORDER[select_hero_idx]
 					_play_sfx(str((HERO_SHOWCASE.get(hid_q, {}) as Dictionary).get("sfx", "fairy")))
+				elif pk_s == KEY_E:
+					select_demo_mode = 1
+					select_showcase_t = 1.65
+					_play_sfx("slash")
+				elif pk_s == KEY_G:
+					select_demo_mode = 2
+					select_showcase_t = 1.65
+					_play_sfx("brutal")
 				elif pk_s == KEY_ENTER or pk_s == KEY_KP_ENTER or pk_s == KEY_SPACE:
 					_confirm_campfire_hero()
 				elif pk_s == KEY_ESCAPE:
@@ -2522,9 +2557,10 @@ func _unhandled_input(event: InputEvent) -> void:
 						_enter_tavern()
 					return
 				if btn_replay.has_point(mp_s) or live_stage_r.has_point(mp_s):
+					select_demo_mode = (select_demo_mode + 1) % 3
 					select_showcase_t = 1.65
 					var hid_r: String = GameState.HERO_ORDER[select_hero_idx]
-					_play_sfx(str((HERO_SHOWCASE.get(hid_r, {}) as Dictionary).get("sfx", "fairy")))
+					_play_sfx("brutal" if select_demo_mode == 2 else ("slash" if select_demo_mode == 1 else str((HERO_SHOWCASE.get(hid_r, {}) as Dictionary).get("sfx", "fairy"))))
 					return
 				for hi: int in range(GameState.HERO_ORDER.size()):
 					var card_r: Rect2 = _get_roster_card_rect(hi, select_step_prog[hi])
@@ -2701,6 +2737,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			_cast_spirit_slash()
 		elif pk == KEY_V:
 			_activate_phantom_mode()
+		elif pk == KEY_Z:
+			_toggle_combat_stance()
+		elif pk == KEY_G:
+			_trigger_link_burst()
 		elif pk == KEY_Q:
 			if q_timer <= 0.0:
 				q_aiming = true
@@ -2714,6 +2754,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not clash_state.is_empty():
 			if mev.pressed and (mev.button_index == MOUSE_BUTTON_LEFT or mev.button_index == MOUSE_BUTTON_RIGHT):
 				_mash_clash_push()
+			return
+		if mev.pressed and active_menu == "" and mev.button_index == MOUSE_BUTTON_MIDDLE:
+			_toggle_combat_stance()
 			return
 		if mev.pressed and mode == Mode.DUNGEON and active_menu == "":
 			if mev.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -2869,6 +2912,18 @@ func _process(delta: float) -> void:
 			toast_label.visible = false
 	if area_banner_timer > 0.0:
 		area_banner_timer = maxf(0.0, area_banner_timer - delta)
+	if stance_flash_t > 0.0:
+		stance_flash_t = maxf(0.0, stance_flash_t - delta * 2.8)
+	if blood_timer > 0.0:
+		blood_timer = maxf(0.0, blood_timer - delta)
+		if blood_type == "lord":
+			blood_heal_tick += delta
+			if blood_heal_tick >= 1.5:
+				blood_heal_tick = 0.0
+				GameState.heal_hp(4.0)
+		if blood_timer <= 0.0:
+			blood_type = ""
+			blood_quality = 0
 	if brutal_flash_timer > 0.0:
 		brutal_flash_timer = maxf(0.0, brutal_flash_timer - delta)
 	if phantom_timer > 0.0:
@@ -2899,6 +2954,14 @@ func _process(delta: float) -> void:
 	if finisher_seq_t > 0.0:
 		_update_finisher_sequence(delta)
 		_update_fx(delta)
+		_apply_camera_position(delta)
+		_update_hud(delta)
+		queue_redraw()
+		return
+
+	# 그랑블루 × 메타포 [G] 링크 버스트 대각선 시네마틱 컷인 재생 중 0.58초 드라마틱 정지!
+	if link_cutin_t > 0.0:
+		link_cutin_t = maxf(0.0, link_cutin_t - delta)
 		_apply_camera_position(delta)
 		_update_hud(delta)
 		queue_redraw()
@@ -2940,6 +3003,7 @@ func _process(delta: float) -> void:
 			for rp_u: Dictionary in room_props:
 				rp_u["flash"] = maxf(0.0, float(rp_u.get("flash", 0.0)) - dt * 6.0)
 			_update_player(dt)
+			_update_link_burst(dt)
 			if mode == Mode.TAVERN:
 				_update_tavern(dt)
 				_update_tavern_practice_projectiles(dt)
@@ -3092,7 +3156,23 @@ func _update_player(dt: float) -> void:
 		aim_lock_timer = 0.36
 		_try_attack()
 
-	var spd: float = maxf(185.0, GameState.spd) * (1.15 if active_rituals.has("wind_step") else 1.0) * (1.32 if shrine_buff_type == "haste" else 1.0) * (1.25 if phantom_timer > 0.0 else 1.0)
+	var stance_spd_m: float = 1.22 if combat_stance == 1 else 0.96
+	var blood_spd_m: float = 1.20 if (blood_timer > 0.0 and (blood_type == "rogue" or blood_type == "lord")) else 1.0
+	var spd: float = maxf(185.0, GameState.spd) * stance_spd_m * blood_spd_m * (1.15 if active_rituals.has("wind_step") else 1.0) * (1.32 if shrine_buff_type == "haste" else 1.0) * (1.25 if phantom_timer > 0.0 else 1.0)
+	# 인왕 3 질풍 태세: 고속 이동 시 날렵한 시안-보라 잔상 트레일!
+	if combat_stance == 1 and player_vel.length() > 195.0 and roll_timer <= 0.0:
+		swift_ghost_cd -= dt
+		if swift_ghost_cd <= 0.0:
+			swift_ghost_cd = 0.13
+			var hid_sw: String = _get_hero_id()
+			var vis_sw: Dictionary = HERO_VISUALS.get(hid_sw, HERO_VISUALS["paladin"]) as Dictionary
+			var sc_sw: Vector2 = vis_sw["scale"] as Vector2
+			dash_ghosts.append({
+				"pos": player_pos, "tex": _get_player_draw_texture(hid_sw),
+				"size": Vector2(64.0 * sc_sw.x, 64.0 * sc_sw.y), "facing": visual_facing,
+				"rot": run_lean, "scale": hero_squash, "col": Color(0.38, 0.92, 1.0),
+				"life": 0.18, "max_life": 0.18
+			})
 	# 빙결 지형 위 아군 스케이팅 가속 (+35%) / 적 빙판·용암 위 감속 (-32%)
 	for fz_p: Dictionary in floor_zones:
 		if str(fz_p["kind"]) == "ice" and (fz_p["pos"] as Vector2).distance_to(player_pos) <= float(fz_p["r"]):
@@ -3133,9 +3213,11 @@ func _update_player(dt: float) -> void:
 			_spawn_dash_ghost()
 
 		if roll_timer <= 0.0:
-			# 구르기 착지 스쿼시 + 착지 발먼지 (+ 메가봉크식 도약 착지 충격파!)
+			# 구르기 착지 스쿼시 + 착지 발먼지 (+ 메가봉크식 도약 착지 충격파 + 나이트레인 질풍 활공 가속 이탈!)
 			roll_angle = 0.0
 			roll_lift = 0.0
+			if combat_stance == 1:
+				player_vel = roll_dir * 310.0
 			_impulse_squash(Vector2(1.20, 0.78))
 			_spawn_dust_burst(foot_pos, 5, -roll_dir, 0.90, dust_col)
 			if mode == Mode.DUNGEON and (GameState.has_arcana("leap_wind") or just_dodge_buff > 1.8):
@@ -3887,6 +3969,19 @@ func _update_dungeon(dt: float) -> void:
 			_play_sfx("fairy")
 			_trigger_impact_juice(0.75, Color(1.0, 0.82, 0.32), 0.22)
 			_show_area_banner("✦ 심연의 시련 돌파!", "+110G · 영구 치명타 +2% · 전설 유물 빛기둥 출현!", Color(0.88, 0.48, 1.0), 3.4)
+		elif bool(room.get("is_hell_zone", false)) and not bool(room.get("hell_purged", false)):
+			room["hell_purged"] = true
+			GameState.add_gold(220)
+			_add_link_gauge(50.0)
+			blood_type = "lord"
+			blood_quality = 100
+			blood_timer = 45.0
+			_spawn_loot_drop(Vector2(ROOM_W * 0.50, ROOM_H * 0.50), true)
+			_play_sfx("forge_done")
+			_play_sfx("fairy")
+			_spawn_light_pillar(player_pos, 108.0, Color(1.0, 0.84, 0.30), 0.62)
+			_trigger_impact_juice(0.95, Color(1.0, 0.78, 0.28), 0.28)
+			_show_area_banner("✦ 지옥 오염 구역 정화 완료!", "HELL PURGED · 전설 유물 출현 · +220G · 군주의 피 100%% 각성!", Color(1.0, 0.86, 0.32), 3.6)
 		elif str(room["type"]) == "rescue":
 			_show_toast("전투 승리! 갇힌 정찰병 [E]을 구출해 비밀 루트를 열고 주술 제단 [E]을 확인하세요!", 4.2)
 		elif bool(room.get("has_ritual", false)):
@@ -4545,20 +4640,44 @@ func _try_attack() -> void:
 	swing_anim = 1.0
 	swing_dir = aim_dir
 	facing_sign = 1.0 if aim_dir.x >= 0.0 else -1.0
-	var frenzy_cd_m: float = (0.72 if shrine_buff_type == "frenzy" else 1.0) * (0.72 if phantom_timer > 0.0 else 1.0)
+	var stance_cd_m: float = 0.76 if combat_stance == 1 else 1.08
+	var stance_atk_m: float = 1.24 if combat_stance == 0 else 0.96
+	var blood_atk_m: float = 1.0
+	var blood_crit_b: float = 0.0
+	if blood_timer > 0.0:
+		var bq_scale: float = clampf(float(blood_quality) / 100.0, 0.65, 1.0)
+		if blood_type == "warrior":
+			blood_atk_m = 1.0 + 0.18 * bq_scale
+		elif blood_type == "rogue":
+			blood_crit_b = 0.14 * bq_scale
+		elif blood_type == "lord":
+			blood_atk_m = 1.0 + 0.22 * bq_scale
+			blood_crit_b = 0.10 * bq_scale
+
+	# 마운트 앤 블레이드 2식 속도·회전 비례 물리 가속 일격 (질주·회피 직후 전방 속도에 비례해 최대 +28% 피해!)
+	var fwd_spd: float = maxf(0.0, player_vel.dot(aim_dir)) + (95.0 if pursuit_strike_timer > 0.95 else 0.0)
+	var mom_ratio: float = clampf(fwd_spd / 260.0, 0.0, 1.0)
+	var mom_mult: float = 1.0 + (mom_ratio * 0.28 if mom_ratio >= 0.42 else 0.0)
+	var is_momentum_hit: bool = (mom_ratio >= 0.72)
+
+	var frenzy_cd_m: float = (0.72 if shrine_buff_type == "frenzy" else 1.0) * (0.72 if phantom_timer > 0.0 else 1.0) * stance_cd_m
 	atk_timer = float(h.get("atk_cd", 0.32)) * frenzy_cd_m
 
-	var base_atk: float = float(h.get("atk", 25.0)) * (1.30 if shrine_buff_type == "frenzy" else 1.0) * (1.35 if phantom_timer > 0.0 else 1.0)
+	var base_atk: float = float(h.get("atk", 25.0)) * stance_atk_m * blood_atk_m * mom_mult * (1.30 if shrine_buff_type == "frenzy" else 1.0) * (1.35 if phantom_timer > 0.0 else 1.0)
 	var has_swift_c: bool = GameState.has_khazan_skill("swift_combo")
 	var did_pursuit: bool = (pursuit_strike_timer > 0.0 and GameState.has_khazan_skill("swift_pursuit"))
 	if did_pursuit:
 		pursuit_strike_timer = 0.0
 	var combo3_m: float = 1.72 if has_swift_c else 1.38
 	var mult: float = (combo3_m if combo_step == 3 else 1.0) * (1.5 if just_dodge_buff > 0.0 else 1.0) * (1.38 if did_pursuit else 1.0)
-	var combo_crit_bonus: float = (0.12 if hit_combo_count >= 10 else 0.0)
+	var combo_crit_bonus: float = (0.12 if hit_combo_count >= 10 else 0.0) + blood_crit_b
 	var crit_chance: float = float(h.get("crit", 0.14)) + (0.35 if just_dodge_buff > 0.0 else 0.0) + combo_crit_bonus
 	var is_crit: bool = randf() < crit_chance
 	var dmg: float = base_atk * mult * (1.75 if is_crit else 1.0)
+	if is_momentum_hit:
+		var mom_pct: int = int(roundf(mom_ratio * 28.0))
+		dmg_texts.append({"pos": player_pos + Vector2(-34.0, -48.0), "vel": Vector2(0.0, -64.0), "txt": "⚡ 가속 일격 +%d%%" % mom_pct, "col": Color(0.45, 0.96, 1.0), "size": 14, "life": 0.62, "max_life": 0.62})
+		_spawn_hit_sparks(player_pos + aim_dir * 18.0, aim_dir, 6, Color(0.55, 1.35, 1.50))
 
 	var is_ranged: bool = (hid == "elf" or hid == "mage" or hid == "necromancer" or (hid == "druid" and GameState.druid_form == 3))
 	if is_ranged:
@@ -4665,17 +4784,23 @@ func _try_attack() -> void:
 		var wcol: Color = vis["w_col"] as Color
 		if hid == "druid":
 			wcol = Color(0.96, 0.68, 0.30) if GameState.druid_form == 2 else Color(0.38, 0.96, 0.56)
-		var base_lunge: float = 195.0 if hid == "berserker" else (210.0 if (hid == "druid" and GameState.druid_form == 1) else 150.0)
-		var c3_lunge: float = 310.0 if hid == "berserker" else (270.0 if hid == "paladin" else 235.0)
+		var lunge_stance_m: float = 1.18 if combat_stance == 0 else 1.04
+		var base_lunge: float = (195.0 if hid == "berserker" else (210.0 if (hid == "druid" and GameState.druid_form == 1) else 150.0)) * lunge_stance_m
+		var c3_lunge: float = (310.0 if hid == "berserker" else (270.0 if hid == "paladin" else 235.0)) * lunge_stance_m
 		_impulse_squash(Vector2(1.36, 0.70) if (hid == "berserker" and combo_step == 3) else (Vector2(1.30, 0.76) if (combo_step == 3 or did_pursuit) else Vector2(1.22, 0.82)))
 		attack_lunge_vel = aim_dir * (380.0 if did_pursuit else (c3_lunge if combo_step == 3 else base_lunge))
 		_spawn_dust_burst(player_pos + Vector2(0.0, 20.0), 7 if (combo_step == 3 or did_pursuit) else 4, -aim_dir, 0.75, Color(0.85, 0.78, 0.70, 0.64))
-		var reach: float = float(vis["reach"]) * ((1.34 if has_swift_c else 1.20) if combo_step == 3 else (1.18 if did_pursuit else 1.0))
+		var reach: float = float(vis["reach"]) * ((1.34 if has_swift_c else 1.20) if combo_step == 3 else (1.18 if did_pursuit else 1.0)) * (1.08 if combat_stance == 0 else 1.0)
 		if did_pursuit:
 			dmg_texts.append({"pos": player_pos + Vector2(-24.0, -34.0), "txt": "⚡ 추격 강타!", "col": wcol, "size": 16, "life": 0.72, "max_life": 0.72})
 
-		# 영웅별 고유 3타 피니시 모션 & 이펙트!
+		# 영웅별 고유 3타 피니시 모션 & 하데스 2식 바닥 마법진 충격파 + 링크 게이지 충전!
 		if combo_step == 3:
+			var sigil_c: Vector2 = player_pos + aim_dir * 32.0
+			_spawn_slash_ring(sigil_c, reach * 0.96, 0.0, true, Color(wcol.r, wcol.g, wcol.b, 0.92), 0.34)
+			_spawn_star_flare(sigil_c, Color(1.0, 0.94, 0.72), 38.0, 0.24)
+			if mode == Mode.DUNGEON:
+				_add_link_gauge(8.0)
 			if hid == "paladin":
 				# 레온 3타: 황금 성검 전방 심판 관통 찌르기 + 성광 충격파
 				beam_fx.append({"from": player_pos + aim_dir * 12.0, "to": player_pos + aim_dir * (reach * 1.25), "col": Color(1.0, 0.90, 0.42), "w": 16.0, "life": 0.22, "max_life": 0.22})
@@ -4795,9 +4920,13 @@ func _cast_q_skill() -> void:
 	var hid: String = _get_hero_id()
 	var vis: Dictionary = HERO_VISUALS.get(hid, HERO_VISUALS["paladin"]) as Dictionary
 	var wcol: Color = _get_mage_element_color() if hid == "mage" else (vis["w_col"] as Color)
-	var surge_cd_mult: float = (0.85 if active_rituals.has("arcane_surge") else 1.0) * (0.80 if GameState.has_arcana("twin_covenant") else 1.0)
-	var surge_dmg_mult: float = 1.35 if active_rituals.has("arcane_surge") else 1.0
+	var blood_q_cd_m: float = 0.75 if (blood_timer > 0.0 and (blood_type == "scholar" or blood_type == "lord")) else 1.0
+	var blood_q_dmg_m: float = 1.22 if (blood_timer > 0.0 and (blood_type == "scholar" or blood_type == "lord")) else 1.0
+	var surge_cd_mult: float = (0.85 if active_rituals.has("arcane_surge") else 1.0) * (0.80 if GameState.has_arcana("twin_covenant") else 1.0) * blood_q_cd_m
+	var surge_dmg_mult: float = (1.35 if active_rituals.has("arcane_surge") else 1.0) * blood_q_dmg_m
 	q_timer = 2.6 if mode == Mode.TAVERN else float(h.get("q_cd", 5.5)) * surge_cd_mult
+	if mode == Mode.DUNGEON:
+		_add_link_gauge(10.0)
 	_play_sfx("magic")
 	_impulse_squash(Vector2(1.32, 0.74))
 	shake_power = maxf(shake_power, 5.8)
@@ -4977,12 +5106,13 @@ func _cast_q_skill() -> void:
 			dmg_texts.append({"pos": player_pos + Vector2(0.0, -34.0), "txt": "🩸+%d" % int(vamp_heal), "col": Color(1.0, 0.38, 0.42), "life": 0.90})
 
 func _try_roll(move_dir: Vector2) -> void:
-	var roll_cost: float = 12.5 if phantom_timer > 0.0 else 25.0
+	var stance_roll_cost_m: float = 0.78 if combat_stance == 1 else 1.0
+	var roll_cost: float = (12.5 if phantom_timer > 0.0 else 25.0) * stance_roll_cost_m
 	if roll_cd > 0.0 or stamina < roll_cost:
 		return
 	stamina -= roll_cost
 	roll_timer = DASH_DURATION
-	roll_cd = DASH_COOLDOWN
+	roll_cd = DASH_COOLDOWN * (0.65 if combat_stance == 1 else 1.0)
 	pursuit_strike_timer = 1.60
 	if move_dir.length() > 0.01:
 		roll_dir = move_dir
@@ -4998,11 +5128,14 @@ func _try_roll(move_dir: Vector2) -> void:
 	roll_angle = 0.0
 	roll_lift = 0.0
 
-	# HLD 구르기 시작: 탄성 도약 스쿼시 + 잔상 4장 예약 + 발먼지 폭발
-	_impulse_squash(Vector2(1.24, 0.78))
-	dash_ghosts_left = DASH_GHOST_COUNT
+	# HLD 구르기 + 엘든 링 나이트레인 영혼 날개 질주(좌우 날개 깃털 궤적 스파크!)
+	_impulse_squash(Vector2(1.26, 0.76))
+	dash_ghosts_left = DASH_GHOST_COUNT + (1 if combat_stance == 1 else 0)
 	dash_ghost_timer = 0.0
 	var foot_pos: Vector2 = player_pos + Vector2(0.0, 20.0)
+	var wing_col: Color = Color(0.45, 1.25, 1.48) if combat_stance == 1 else Color(1.38, 1.02, 0.42)
+	_spawn_hit_sparks(player_pos, (-roll_dir).rotated(0.55), 5, wing_col)
+	_spawn_hit_sparks(player_pos, (-roll_dir).rotated(-0.55), 5, wing_col)
 	_spawn_dust_burst(foot_pos, 6, -roll_dir, 0.75, Color(0.86, 0.84, 0.80, 0.75))
 	_play_sfx("roll")
 
@@ -5036,6 +5169,7 @@ func _try_roll(move_dir: Vector2) -> void:
 		slowmo_timer = maxf(slowmo_timer, 0.24)
 		stamina = minf(max_stamina, stamina + 26.0)
 		_add_spirit(0.8)
+		_add_link_gauge(16.0)
 		if _has_active_boss():
 			boss_tech_count += 1
 		_play_sfx("just_dodge")
@@ -5136,8 +5270,29 @@ func _hit_enemy(idx: int, dmg: float, is_crit: bool, heavy_break: bool = false) 
 			_show_area_banner("⚔ 최후의 봉인 처형 가능!", "%s  ·  [E / F]로 최후의 일격을 가하세요!" % finisher_reason_title, Color(1.0, 0.30, 0.22), 3.0)
 			return
 	_add_spirit(0.36 if (is_crit or heavy_break) else 0.16)
+	# 진삼국무쌍 오리진식 「✦ 간파! COUNTER BREAK」: 적의 붉은 강공격·돌진 준비 중 강타/일섬으로 즉시 파훼!
+	if heavy_break and float(en["hp"]) > 0.0 and float(en.get("windup", 0.0)) > 0.0 and (str(en.get("windup_type", "")) == "charge" or str(en.get("affix", "")) != "" or bool(en["is_boss"])):
+		en["windup"] = 0.0
+		en["cd"] = maxf(float(en.get("cd", 1.0)), 1.85)
+		en["posture"] = 0.0
+		en["exhausted"] = maxf(float(en.get("exhausted", 0.0)), 4.2)
+		hitstop_timer = maxf(hitstop_timer, 0.095)
+		slowmo_timer = maxf(slowmo_timer, 0.22)
+		shake_power = maxf(shake_power, 9.6)
+		cam_zoom_punch = maxf(cam_zoom_punch, 0.09)
+		_play_sfx("brutal")
+		_add_spirit(1.0)
+		_add_link_gauge(32.0)
+		if _has_active_boss():
+			boss_tech_count += 1
+		_spawn_slash_ring(epos, 148.0, (epos - player_pos).angle(), true, Color(1.0, 0.30, 0.20), 0.36)
+		_spawn_star_flare(epos, Color(1.0, 0.92, 0.42), 62.0, 0.34)
+		_trigger_impact_juice(0.98, Color(1.0, 0.30, 0.20), 0.28)
+		dmg_texts.append({"pos": epos + Vector2(-54.0, -52.0), "vel": Vector2(0.0, -54.0), "txt": "✦ 간파! COUNTER BREAK!", "col": Color(1.0, 0.88, 0.34), "size": 22, "life": 1.15, "max_life": 1.15})
 	if float(en["hp"]) > 0.0:
-		var post_mult: float = (2.1 if heavy_break else (1.35 if is_crit else 0.72)) * (1.35 if phantom_timer > 0.0 else 1.0)
+		var stance_post_m: float = 1.35 if combat_stance == 0 else 0.90
+		var blood_post_m: float = 1.25 if (blood_timer > 0.0 and (blood_type == "warrior" or blood_type == "lord")) else 1.0
+		var post_mult: float = (2.1 if heavy_break else (1.35 if is_crit else 0.72)) * (1.35 if phantom_timer > 0.0 else 1.0) * stance_post_m * blood_post_m
 		_damage_enemy_posture(en, final_dmg * post_mult)
 	var kb_dir: Vector2 = (epos - player_pos).normalized() if epos.distance_to(player_pos) > 1.0 else aim_dir
 	if bool(en["is_boss"]):
@@ -5243,6 +5398,11 @@ func _hit_enemy(idx: int, dmg: float, is_crit: bool, heavy_break: bool = false) 
 			_spawn_loot_drop(epos, true)
 		elif randf() < 0.12 + float(GameState.ng_plus_level) * 0.08:
 			_spawn_loot_drop(epos, false)
+		if is_boss or affix_k != "":
+			_absorb_blood_essence(en)
+			_add_link_gauge(22.0 if is_boss else 14.0)
+		else:
+			_add_link_gauge(4.5)
 		var gem_cnt: int = 10 if is_boss else (4 if (kind == "goblin" or affix_k != "") else 2)
 		var xp_unit: int = int(roundf(float(18 if is_boss else 14) * ng_rew_m))
 		for gi_k: int in range(gem_cnt):
@@ -5366,6 +5526,7 @@ func _damage_player(raw_dmg: int, is_env: bool) -> void:
 				dmg_texts.append({"pos": ms_pos + Vector2(0.0, -38.0), "txt": "⚔ 달인의 반격!" if has_reflect else "⚔ 달인의 일격!", "col": Color(1.0, 0.96, 0.45), "life": 0.95})
 			dmg_texts.append({"pos": player_pos + Vector2(0.0, -30.0), "txt": "BRINK GUARD!", "col": Color(1.0, 0.94, 0.35), "life": 0.85})
 			_add_spirit(1.0)
+			_add_link_gauge(24.0)
 			for bi_c: int in range(enemies.size()):
 				if bool(enemies[bi_c]["is_boss"]) and float(enemies[bi_c].get("burst_t", 0.0)) > 0.0 and (enemies[bi_c]["pos"] as Vector2).distance_to(player_pos) <= 340.0:
 					_execute_burst_counter(bi_c)
@@ -5588,6 +5749,29 @@ func _try_brutal_or_burst_counter(silent: bool = false) -> bool:
 		var en_b: Dictionary = enemies[i]
 		if bool(en_b["is_boss"]) and float(en_b.get("burst_t", 0.0)) > 0.0 and (en_b["pos"] as Vector2).distance_to(player_pos) <= 340.0:
 			_execute_burst_counter(i)
+			_add_link_gauge(34.0)
+			return true
+	# 1.5순위: 진삼국무쌍 오리진식 [F] 적 붉은 강공격 즉시 「간파(Counter-Break)」 일격!
+	for i_cb: int in range(enemies.size()):
+		var en_cb: Dictionary = enemies[i_cb]
+		var cb_pos: Vector2 = en_cb["pos"] as Vector2
+		if float(en_cb.get("windup", 0.0)) > 0.0 and cb_pos.distance_to(player_pos) <= 260.0 + float(en_cb["r"]):
+			var cb_dir: Vector2 = (cb_pos - player_pos).normalized() if cb_pos.distance_to(player_pos) > 4.0 else aim_dir
+			facing_sign = 1.0 if cb_dir.x >= 0.0 else -1.0
+			swing_anim = 1.0
+			swing_dir = cb_dir
+			attack_lunge_vel = cb_dir * 320.0
+			hurt_invuln = maxf(hurt_invuln, 0.45)
+			en_cb["windup"] = 0.0
+			en_cb["cd"] = 1.9
+			en_cb["posture"] = 0.0
+			en_cb["exhausted"] = 4.2
+			_hit_enemy(i_cb, GameState.atk * 2.45, true, true)
+			_add_spirit(1.0)
+			_add_link_gauge(32.0)
+			_play_sfx("brutal")
+			_spawn_slash_ring(cb_pos, 152.0, cb_dir.angle(), true, Color(1.0, 0.34, 0.22), 0.34)
+			dmg_texts.append({"pos": cb_pos + Vector2(-54.0, -52.0), "vel": Vector2(0.0, -54.0), "txt": "✦ 간파! COUNTER BREAK!", "col": Color(1.0, 0.88, 0.34), "size": 22, "life": 1.15, "max_life": 1.15})
 			return true
 	# 2순위: 탈진(EXHAUSTED)한 보스/강적에게 카잔식 브루탈 어택 처형!
 	var best_i: int = -1
@@ -5638,8 +5822,10 @@ func _try_brutal_or_burst_counter(silent: bool = false) -> bool:
 					enemies[oi_b]["groggy"] = maxf(float(enemies[oi_b].get("groggy", 0.0)), 1.6)
 					dmg_texts.append({"pos": (enemies[oi_b]["pos"] as Vector2) + Vector2(0.0, -34.0), "txt": "공포 경직!", "col": Color(1.0, 0.32, 0.28), "size": 14, "life": 0.85, "max_life": 0.85})
 		var brutal_mult: float = 6.9 if has_brut_m else 4.6
+		_absorb_blood_essence(tgt)
+		_add_link_gauge(28.0)
 		_hit_enemy(best_i, GameState.atk * brutal_mult, true, true)
-		_show_area_banner("⚔ 브루탈 어택!", "BRUTAL ATTACK  ·  체력 +%d · 기력 100%% · 투지 충전!" % int(heal_b), Color(1.0, 0.26, 0.24), 2.3)
+		_show_area_banner("⚔ 브루탈 어택 · 흡혈 처형!", "BRUTAL ATTACK  ·  체력 +%d · 기력 100%% · 혈액 정수 흡수!" % int(heal_b), Color(1.0, 0.26, 0.24), 2.3)
 		return true
 	if not silent:
 		_show_toast("주변에 탈진한 적이나 버스트 어택 중인 보스가 없습니다! (기력을 0으로 만드세요)", 1.8)
@@ -5797,6 +5983,177 @@ func _activate_phantom_mode() -> void:
 	}
 	var ph_sec_i: int = 13 if ph_ext else 9
 	_show_area_banner(str(ph_titles.get(hid, "🔥 각성 해방!")), "AWAKENED FORM (%d초) · 공격+35%% · 공속+30%% · 영웅 고유 강화 탄막/검기!" % ph_sec_i, wcol, 2.3)
+
+func _toggle_combat_stance() -> void:
+	# 인왕 3: [Z] / 휠클릭 강공 태세(사무라이) ↔ 질풍 태세(닌자) 실시간 전환!
+	combat_stance = 1 if combat_stance == 0 else 0
+	stance_flash_t = 1.0
+	var is_swift: bool = (combat_stance == 1)
+	var scol: Color = Color(0.36, 0.94, 1.0) if is_swift else Color(1.0, 0.56, 0.22)
+	_impulse_squash(Vector2(0.84, 1.20) if is_swift else Vector2(1.26, 0.78))
+	_play_sfx("roll" if is_swift else "parry")
+	_spawn_slash_ring(player_pos, 78.0, 0.0, true, scol, 0.26)
+	_spawn_star_flare(player_pos, scol, 32.0, 0.22)
+	_spawn_hit_sparks(player_pos, aim_dir, 8, Color(scol.r * 1.4, scol.g * 1.4, scol.b * 1.4))
+	var tag_txt: String = "💨 질풍 태세! (이속·공속↑ 회피쿨↓)" if is_swift else "⚔ 강공 태세! (피해+24% 기력파괴+35%)"
+	dmg_texts.append({"pos": player_pos + Vector2(-46.0, -40.0), "vel": Vector2(0.0, -56.0), "txt": tag_txt, "col": scol, "size": 15, "life": 0.95, "max_life": 0.95})
+
+func _absorb_blood_essence(en: Dictionary) -> void:
+	# V Rising 혈액 정수 흡수: 처형·정예/군주 토벌 시 적의 혈액 유형과 순도(68~100%)를 45초간 흡수!
+	var kind: String = str(en.get("kind", "skeleton"))
+	var is_b: bool = bool(en.get("is_boss", false))
+	var is_el: bool = str(en.get("affix", "")) != ""
+	var new_type: String = "warrior"
+	if is_b or kind == "veil_boss":
+		new_type = "lord"
+	elif kind == "mage" or kind == "book_monster":
+		new_type = "scholar"
+	elif kind == "skeleton" or kind == "goblin" or kind == "mimic":
+		new_type = "rogue"
+	else:
+		new_type = "warrior"
+	var new_q: int = randi_range(90, 100) if is_b else (randi_range(82, 98) if is_el else randi_range(68, 92))
+	blood_type = new_type
+	blood_quality = new_q
+	blood_timer = 45.0
+	blood_heal_tick = 0.0
+	var bcol: Color = _get_blood_essence_color()
+	var blbl: String = _get_blood_essence_label()
+	_spawn_slash_ring(player_pos, 92.0, 0.0, true, bcol, 0.30)
+	_spawn_star_flare(player_pos, bcol, 36.0, 0.24)
+	dmg_texts.append({"pos": player_pos + Vector2(-52.0, -52.0), "vel": Vector2(0.0, -48.0), "txt": "🩸 %s 흡수!" % blbl, "col": bcol, "size": 15, "life": 1.15, "max_life": 1.15})
+
+func _get_blood_essence_label() -> String:
+	if blood_timer <= 0.0 or blood_type == "":
+		return ""
+	match blood_type:
+		"warrior":
+			return "전사의 피 %d%% (공격·기력파괴↑)" % blood_quality
+		"scholar":
+			return "마술사의 피 %d%% (Q쿨-25%%·위력↑)" % blood_quality
+		"rogue":
+			return "약탈자의 피 %d%% (이속+20%%·치명↑)" % blood_quality
+		"lord":
+			return "군주의 피 %d%% (올스탯+재생)" % blood_quality
+		_:
+			return ""
+
+func _get_blood_essence_color() -> Color:
+	match blood_type:
+		"warrior":
+			return Color(1.0, 0.28, 0.28)
+		"scholar":
+			return Color(0.76, 0.42, 1.0)
+		"rogue":
+			return Color(0.36, 0.96, 0.72)
+		"lord":
+			return Color(1.0, 0.84, 0.30)
+		_:
+			return Color(0.92, 0.32, 0.36)
+
+func _add_link_gauge(amount: float) -> void:
+	# 그랑블루 판타지: 리링크 스타일 링크 게이지 (도란 동행 시 충전량 1.35배!)
+	var was_full: bool = link_gauge >= 100.0
+	var doran_m: float = 1.35 if _is_doran_active_in_room() else 1.0
+	link_gauge = minf(100.0, link_gauge + amount * doran_m)
+	if not was_full and link_gauge >= 100.0:
+		_play_sfx("fairy")
+		_spawn_slash_ring(player_pos, 108.0, 0.0, true, Color(1.0, 0.88, 0.34), 0.36)
+		_spawn_star_flare(player_pos, Color(1.0, 0.94, 0.56), 46.0, 0.30)
+		dmg_texts.append({"pos": player_pos + Vector2(-58.0, -56.0), "vel": Vector2(0.0, -52.0), "txt": "✦ LINK 100% — [G] 링크 버스트!", "col": Color(1.0, 0.92, 0.38), "size": 17, "life": 1.25, "max_life": 1.25})
+
+func _trigger_link_burst() -> void:
+	# 그랑블루 리링크 × 메타포 리판타지오: [G] 링크 버스트 5연타 오의 + 대각선 영웅 컷인!
+	if link_cutin_t > 0.0 or link_burst_hits_left > 0:
+		return
+	if mode == Mode.DUNGEON and link_gauge < 100.0:
+		_show_toast("링크 게이지가 부족합니다! (현재 %d%% / 100%% · 패링·간파·처형·3타로 충전)" % int(roundf(link_gauge)), 1.8)
+		return
+	if mode == Mode.TAVERN and link_gauge < 100.0:
+		_show_toast("✦ 훈련 모드: [G] 링크 버스트 오의 시연!", 1.8)
+	link_gauge = 0.0
+	var hid: String = _get_hero_id()
+	var vis: Dictionary = HERO_VISUALS.get(hid, HERO_VISUALS["paladin"]) as Dictionary
+	var wcol: Color = _get_mage_element_color() if hid == "mage" else (vis["w_col"] as Color)
+	var burst_names: Dictionary = {
+		"paladin": "성광 심판 연쇄 — JUDGMENT CHAIN",
+		"berserker": "용암 대지 붕괴 — MAGMA CATACLYSM",
+		"cleric": "천상 대성광 — SERAPHIC RADIANCE",
+		"elf": "폭풍 천공 연사 — TEMPEST VOLLEY",
+		"mage": "오원소 성운 붕괴 — ARCANE SUPERNOVA",
+		"druid": "원시 자연의 포효 — PRIMAL APEX",
+		"necromancer": "명계 영혼 절단 — REAPER ECLIPSE"
+	}
+	link_burst_dual = (mode == Mode.DUNGEON and _is_doran_active_in_room())
+	link_cutin_title = ("✦ 합동 오의: " if link_burst_dual else "✦ LINK BURST: ") + str(burst_names.get(hid, "불씨 연쇄 폭발"))
+	link_cutin_t = link_cutin_max
+	link_burst_hits_left = 5
+	link_burst_cd = 0.04
+	hurt_invuln = 1.35
+	# 타겟 중심 자동 탐색 (가장 가까운 적 우선, 없으면 조준 전방 또는 훈련 허수아비)
+	var best_c: Vector2 = player_pos + aim_dir * 96.0
+	if mode == Mode.TAVERN and dummy_pos.distance_to(player_pos) < 320.0:
+		best_c = dummy_pos
+	else:
+		var best_d: float = 420.0
+		for en_l: Dictionary in enemies:
+			var d_l: float = (en_l["pos"] as Vector2).distance_to(player_pos)
+			if d_l < best_d:
+				best_d = d_l
+				best_c = en_l["pos"] as Vector2
+	link_burst_center = best_c
+	_play_sfx("boss_roar")
+	_play_sfx("brutal")
+	_trigger_impact_juice(1.15, wcol, 0.32)
+	shake_power = maxf(shake_power, 9.5)
+	cam_zoom_punch = maxf(cam_zoom_punch, 0.10)
+	if link_burst_dual:
+		_doran_say("지금이오! 두 불씨를 하나로 모아 체인 버스트!", 3.2)
+
+func _update_link_burst(dt: float) -> void:
+	if link_burst_hits_left <= 0:
+		return
+	link_burst_cd -= dt
+	if link_burst_cd > 0.0:
+		return
+	link_burst_cd = 0.085
+	var hit_idx: int = 6 - link_burst_hits_left
+	link_burst_hits_left -= 1
+	var is_fin: bool = (link_burst_hits_left == 0)
+	var hid: String = _get_hero_id()
+	var vis: Dictionary = HERO_VISUALS.get(hid, HERO_VISUALS["paladin"]) as Dictionary
+	var wcol: Color = _get_mage_element_color() if hid == "mage" else (vis["w_col"] as Color)
+	# 살아있는 적 추적 업데이트
+	if not enemies.is_empty():
+		var best_d2: float = 460.0
+		for en_t: Dictionary in enemies:
+			var d2: float = (en_t["pos"] as Vector2).distance_to(player_pos)
+			if d2 < best_d2:
+				best_d2 = d2
+				link_burst_center = en_t["pos"] as Vector2
+	var jitter: Vector2 = Vector2(cos(float(hit_idx) * 1.4), sin(float(hit_idx) * 1.4)) * (0.0 if is_fin else 34.0)
+	var strike_p: Vector2 = link_burst_center + jitter
+	var rad_l: float = 225.0 if is_fin else 165.0
+	var dmg_l: float = GameState.atk * ((2.65 if link_burst_dual else 2.10) if is_fin else (1.15 if link_burst_dual else 0.90))
+	_play_sfx("brutal" if is_fin else "crit")
+	shake_power = maxf(shake_power, 10.5 if is_fin else 5.8)
+	cam_zoom_punch = maxf(cam_zoom_punch, 0.11 if is_fin else 0.045)
+	_spawn_slash_ring(strike_p, rad_l, float(hit_idx) * 0.92, is_fin, Color(1.0, 0.88, 0.36) if is_fin else wcol, 0.36 if is_fin else 0.24)
+	_spawn_star_flare(strike_p, Color(1.0, 0.94, 0.62) if is_fin else wcol, 72.0 if is_fin else 42.0, 0.34 if is_fin else 0.22)
+	_spawn_hit_sparks(strike_p, Vector2.from_angle(float(hit_idx) * 1.15), 22 if is_fin else 12, Color(1.5, 1.2, 0.45))
+	if is_fin:
+		_spawn_light_pillar(strike_p, 118.0, wcol, 0.56)
+		_trigger_impact_juice(1.22, Color(1.0, 0.84, 0.32), 0.32)
+		if link_burst_dual:
+			_spawn_light_pillar(strike_p + Vector2(36.0, 0.0), 86.0, Color(1.0, 0.86, 0.30), 0.58)
+			doran_pos = strike_p + Vector2(-44.0, 12.0)
+			dmg_texts.append({"pos": strike_p + Vector2(-68.0, -64.0), "vel": Vector2(0.0, -56.0), "txt": "✦ DUAL CHAIN BURST!!", "col": Color(1.0, 0.92, 0.38), "size": 24, "life": 1.25, "max_life": 1.25})
+	for ei_l: int in range(enemies.size() - 1, -1, -1):
+		if (enemies[ei_l]["pos"] as Vector2).distance_to(strike_p) <= rad_l + float(enemies[ei_l]["r"]):
+			_damage_enemy_posture(enemies[ei_l], dmg_l * 0.95)
+			_hit_enemy(ei_l, dmg_l, true, is_fin)
+	if mode == Mode.TAVERN and dummy_pos.distance_to(strike_p) <= rad_l + 48.0:
+		_hit_training_dummy(dmg_l, true, is_fin)
 
 func _grant_boss_lacrima_on_defeat() -> void:
 	# 전사 유해 기록 (다음 출격 시 백골 유해 회수 이벤트 연결!)
@@ -7787,6 +8144,9 @@ func _update_hud(dt: float) -> void:
 		if ctx_prompt == "" and not corpse_carve.is_empty() and player_pos.distance_to(corpse_carve["pos"] as Vector2) < 135.0:
 			ctx_prompt = ("🔥 군주의 불씨 흡수 중... %d%%" % int(roundf(ember_absorb_prog * 100.0))) if ember_absorb_active else "🔥 군주의 불씨 핵!  [E] 1.2초 꾹 눌러 전리품 일괄 흡수!"
 			ctx_col = Color(1.0, 0.72, 0.24)
+		if ctx_prompt == "" and link_gauge >= 100.0 and not enemies.is_empty():
+			ctx_prompt = "✦ LINK 100%%!  [G] %s 링크 버스트 오의 해방!" % ("도란 합동" if _is_doran_active_in_room() else "연쇄")
+			ctx_col = Color(1.0, 0.90, 0.34)
 		if ctx_prompt == "" and phantom_timer <= 0.0 and spirit_gauge >= 3.0 and not enemies.is_empty():
 			ctx_prompt = "🔥 투지 3구슬 충전!  [V] 팬텀 광폭화 해방 가능!"
 			ctx_col = Color(1.0, 0.42, 0.22)
@@ -7872,9 +8232,32 @@ func _update_hud(dt: float) -> void:
 			"boss_line": str(BOSS_SIZES[current_stage_idx]["line"])
 		}
 
+	var link_cutin_d: Dictionary = {}
+	if link_cutin_t > 0.0:
+		var lc_tex: Texture2D = hero_portraits.get(hid, null) as Texture2D
+		link_cutin_d = {
+			"active": true,
+			"prog": clampf(1.0 - link_cutin_t / maxf(0.1, link_cutin_max), 0.0, 1.0),
+			"hero_tex": lc_tex,
+			"hero_name": str(h["name"]),
+			"hero_col": vis["w_col"] as Color,
+			"title": link_cutin_title,
+			"dual": link_burst_dual
+		}
+	var blood_hud_lbl: String = ""
+	if blood_timer > 0.0 and blood_type != "":
+		blood_hud_lbl = "🩸 %s (%.0fs)" % [_get_blood_essence_label(), blood_timer]
+
 	hud_overlay.call("update_state", {
 		"hp": int(roundf(float(h["hp"]))),
 		"max_hp": int(roundf(float(h["max_hp"]))),
+		"combat_stance": combat_stance,
+		"blood_text": blood_hud_lbl,
+		"blood_ratio": clampf(blood_timer / 45.0, 0.0, 1.0),
+		"blood_col": _get_blood_essence_color(),
+		"link_gauge": link_gauge,
+		"link_dual": _is_doran_active_in_room(),
+		"link_cutin": link_cutin_d,
 		"stamina_ratio": stamina / maxf(1.0, max_stamina),
 		"holy_ratio": holy_gauge / 100.0,
 		"xp_ratio": clampf(float(GameState.xp) / maxf(1.0, float(GameState.xp_to_next)), 0.0, 1.0),
@@ -8311,7 +8694,7 @@ func _draw_hero_select(font: Font) -> void:
 	draw_string(font, back_rect.position + Vector2(0.0, 22.0), "‹  타이틀" if needs_initial_hero_pick else "‹  선술집", HORIZONTAL_ALIGNMENT_CENTER, back_rect.size.x, 14, Color(0.96, 0.92, 0.78))
 
 	draw_string(font, Vector2(220.0, 34.0), "《 일곱 번째 불씨 》  ·  계승자 서약의 전당", HORIZONTAL_ALIGNMENT_CENTER, 760.0, 22, Color(1.0, 0.90, 0.58))
-	draw_string(font, Vector2(220.0, 54.0), "영웅 선택: 클릭 / ↑↓ / 1~7   ·   스킬 시연: [Q]   ·   출격 확정: [Enter]", HORIZONTAL_ALIGNMENT_CENTER, 760.0, 11, Color(0.74, 0.76, 0.84))
+	draw_string(font, Vector2(220.0, 54.0), "영웅 선택: 클릭 / ↑↓ / 1~7   ·   라이브 시연: [Q]비기 / [E]3타콤보 / [G]링크버스트   ·   출격: [Enter]", HORIZONTAL_ALIGNMENT_CENTER, 760.0, 11, Color(0.74, 0.76, 0.84))
 
 	# 2) 좌측: 7인 영웅 고급 초상화 로스터 카드 스택
 	for i: int in range(GameState.HERO_ORDER.size()):
@@ -8347,10 +8730,18 @@ func _draw_hero_select(font: Font) -> void:
 		draw_string(font, Vector2(tx_l, cr.position.y + 47.0), str(dos_l.get("role", str(hd_l["job"]))), HORIZONTAL_ALIGNMENT_LEFT, 152.0, 11, col_l if is_sel_l else Color(0.66, 0.68, 0.76))
 		draw_string(font, Vector2(tx_l, cr.position.y + 66.0), "[%d] %s" % [i + 1, str(dos_l.get("diff", "★ ★ ☆"))], HORIZONTAL_ALIGNMENT_LEFT, 148.0, 10, Color(0.95, 0.82, 0.42, 0.90) if is_sel_l else Color(0.55, 0.56, 0.64))
 
-	# 3) 중앙: 고해상도 일러스트 쇼케이스 모뉴먼트 + 하단 라이브 픽셀 스킬 시연 무대
+	# 3) 중앙: 고해상도 일러스트 쇼케이스 모뉴먼트 + 메타포 스타일 대각선 모션 스트라이프
 	var frame_r: Rect2 = Rect2(338.0, 82.0, 446.0, 368.0)
 	var glow_p: float = 0.82 + sin(anim_clock * 3.0) * 0.18
 	draw_circle(frame_r.get_center(), 245.0 * glow_p, Color(sel_col.r, sel_col.g, sel_col.b, 0.11))
+	var m_stripe1: PackedVector2Array = PackedVector2Array([
+		Vector2(306.0, 148.0), Vector2(818.0, 86.0), Vector2(818.0, 108.0), Vector2(306.0, 170.0)
+	])
+	draw_colored_polygon(m_stripe1, Color(sel_col.r, sel_col.g, sel_col.b, 0.22))
+	var m_stripe2: PackedVector2Array = PackedVector2Array([
+		Vector2(306.0, 396.0), Vector2(818.0, 334.0), Vector2(818.0, 346.0), Vector2(306.0, 408.0)
+	])
+	draw_colored_polygon(m_stripe2, Color(1.0, 0.84, 0.34, 0.20))
 	draw_rect(Rect2(frame_r.position - Vector2(6.0, 6.0), frame_r.size + Vector2(12.0, 12.0)), Color(0.03, 0.025, 0.05, 0.94))
 	draw_rect(frame_r, Color(0.04, 0.035, 0.065, 0.98))
 
@@ -8388,15 +8779,16 @@ func _draw_hero_select(font: Font) -> void:
 	draw_string(font, Vector2(frame_r.position.x, frame_r.position.y + frame_r.size.y - 38.0), str(h_sel["name"]), HORIZONTAL_ALIGNMENT_CENTER, frame_r.size.x, 27, Color(1.0, 0.94, 0.72))
 	draw_string(font, Vector2(frame_r.position.x, frame_r.position.y + frame_r.size.y - 14.0), "—  %s  —" % str(dos.get("epithet", str(h_sel["job"]))), HORIZONTAL_ALIGNMENT_CENTER, frame_r.size.x, 13, sel_col)
 
-	# 중앙 하단: 실제 인게임 픽셀 스프라이트 라이브 스킬 시연 무대!
+	# 중앙 하단: 실제 인게임 픽셀 스프라이트 3모드 라이브 시연 무대 ([Q]비기 / [E]3타콤보 / [G]링크버스트)!
 	var stage_r: Rect2 = Rect2(308.0, 464.0, 506.0, 152.0)
 	draw_rect(stage_r, Color(0.04, 0.042, 0.072, 0.94))
 	draw_rect(stage_r, Color(0.56, 0.48, 0.36, 0.82), false, 1.6)
-	draw_string(font, Vector2(stage_r.position.x + 14.0, stage_r.position.y + 22.0), "✦ 인게임 모션 · Q 비기 라이브 시연", HORIZONTAL_ALIGNMENT_LEFT, 280.0, 12, Color(0.84, 0.86, 0.94))
-	var rep_r: Rect2 = Rect2(692.0, 474.0, 110.0, 26.0)
+	var demo_lbl: String = "✦ [Q] 고유 비기 시연" if select_demo_mode == 0 else ("✦ [E] 평타 3타 콤보·마법진 시연" if select_demo_mode == 1 else "✦ [G] 링크 버스트 5연타 오의 시연")
+	draw_string(font, Vector2(stage_r.position.x + 14.0, stage_r.position.y + 22.0), demo_lbl, HORIZONTAL_ALIGNMENT_LEFT, 320.0, 12, sel_col if select_demo_mode != 2 else Color(1.0, 0.90, 0.38))
+	var rep_r: Rect2 = Rect2(680.0, 474.0, 122.0, 26.0)
 	draw_rect(rep_r, Color(0.18, 0.14, 0.22, 0.95) if select_replay_hovered else Color(0.10, 0.09, 0.15, 0.92))
 	draw_rect(rep_r, sel_col if select_replay_hovered else Color(0.60, 0.52, 0.38, 0.82), false, 1.3)
-	draw_string(font, rep_r.position + Vector2(0.0, 17.5), "↻ 시연 재생 [Q]", HORIZONTAL_ALIGNMENT_CENTER, rep_r.size.x, 11, Color(1.0, 0.96, 0.82))
+	draw_string(font, rep_r.position + Vector2(0.0, 17.5), "↻ 모드 전환 [Q/E/G]", HORIZONTAL_ALIGNMENT_CENTER, rep_r.size.x, 10, Color(1.0, 0.96, 0.82))
 
 	# 라이브 무대 내부 회전 룬 제단 + 영웅 스프라이트 실시간 스킬 연출
 	var sp_c: Vector2 = Vector2(stage_r.get_center().x, stage_r.position.y + 94.0)
@@ -8414,60 +8806,90 @@ func _draw_hero_select(font: Font) -> void:
 	var sc_anim_d: Vector2 = Vector2.ONE
 	var spr_tex: Texture2D = hero_textures[sel_hid] as Texture2D if hero_textures.has(sel_hid) else null
 
-	match m_type:
-		"holy_slash":
-			hop_d = sin(minf(1.0, p_demo * 2.0) * PI) * 14.0
-			sway_d = sin(p_demo * TAU * 1.5) * 0.22
-			if paladin_anim_frames.size() >= 8:
-				spr_tex = paladin_anim_frames[5] if p_demo < 0.28 else (paladin_anim_frames[6] if p_demo < 0.65 else paladin_anim_frames[7])
-			if p_demo > 0.22 and p_demo < 0.80:
-				var pa: float = sin(((p_demo - 0.22) / 0.58) * PI)
-				draw_rect(Rect2(sp_c.x + 56.0 - 20.0 * pa, stage_r.position.y + 4.0, 40.0 * pa, 134.0), Color(1.0, 0.92, 0.45, pa * 0.45))
-				draw_arc(sp_c + Vector2(18.0, -4.0), 58.0, -0.95, 1.15, 22, Color(1.0, 0.92, 0.45, pa), 7.0)
-		"axe_whirl":
-			hop_d = sin(p_demo * PI) * 16.0
-			sway_d = p_demo * TAU * 2.0
-			sc_anim_d = Vector2(1.16, 0.86)
-			draw_arc(sp_c, 64.0, anim_clock * 14.0, anim_clock * 14.0 + PI * 1.65, 24, Color(1.0, 0.38, 0.14, 0.92), 8.5)
-			draw_arc(sp_c, 46.0, -anim_clock * 12.0, -anim_clock * 12.0 + PI * 1.4, 20, Color(1.0, 0.84, 0.32, 0.88), 4.5)
-		"holy_pillar":
-			hop_d = sin(p_demo * PI) * 10.0
-			var pa_c: float = sin(p_demo * PI)
-			draw_rect(Rect2(sp_c.x - 28.0 * pa_c, stage_r.position.y + 4.0, 56.0 * pa_c, 134.0), Color(1.0, 0.95, 0.55, pa_c * 0.48))
-			draw_rect(Rect2(sp_c.x - 10.0 * pa_c, stage_r.position.y + 4.0, 20.0 * pa_c, 134.0), Color(1.0, 1.0, 0.92, pa_c * 0.80))
-			draw_arc(sp_c + Vector2(0.0, 18.0), 46.0 + p_demo * 34.0, 0.0, TAU, 28, Color(1.0, 0.94, 0.58, 1.0 - p_demo * 0.7), 3.0)
-		"wind_shot":
-			hop_d = sin(minf(1.0, p_demo * 2.2) * PI) * 11.0
-			for k: int in range(-2, 3):
-				var ad: Vector2 = Vector2(1.0, float(k) * 0.16).normalized()
-				var spt: Vector2 = sp_c + ad * (24.0 + p_demo * 130.0)
-				draw_line(spt, spt + ad * 32.0, Color(0.50, 1.0, 0.68, 1.0 - p_demo * 0.85), 3.4)
-		"elemental_orbit":
-			hop_d = 6.0 + sin(p_demo * PI) * 8.0
-			var ecols: Array[Color] = [Color(1.0, 0.38, 0.18), Color(0.35, 0.88, 1.0), Color(0.28, 0.72, 1.0), Color(1.0, 0.92, 0.30), Color(0.55, 0.96, 0.72)]
-			for oi: int in range(ecols.size()):
-				var oa: float = anim_clock * 3.8 + float(oi) * (TAU / 5.0)
-				var op: Vector2 = sp_c + Vector2(cos(oa) * 68.0, sin(oa) * 24.0 - 6.0)
-				draw_circle(op, 6.5, ecols[oi])
-		"beast_spirit":
-			hop_d = sin(p_demo * PI) * 14.0
-			sc_anim_d = Vector2(1.14, 0.88)
-			draw_arc(sp_c, 42.0 + p_demo * 48.0, 0.0, TAU, 28, Color(0.35, 0.96, 0.48, 1.0 - p_demo * 0.75), 4.0)
-			if druid_form_textures.has(1):
-				draw_texture_rect(druid_form_textures[1] as Texture2D, Rect2(sp_c + Vector2(46.0, -44.0), Vector2(78.0, 78.0)), false, Color(0.55, 1.0, 0.72, 0.68))
-			if druid_form_textures.has(3):
-				draw_texture_rect(druid_form_textures[3] as Texture2D, Rect2(sp_c + Vector2(-124.0, -48.0), Vector2(78.0, 78.0)), false, Color(0.45, 0.92, 1.0, 0.68))
-		"soul_flames":
-			hop_d = 5.0 + sin(p_demo * PI) * 10.0
-			draw_rect(Rect2(sp_c.x - 18.0, stage_r.position.y + 8.0, 36.0, 126.0), Color(0.72, 0.34, 1.0, 0.22))
-			for fi: int in range(5):
-				var fa: float = anim_clock * 3.4 + float(fi) * (TAU / 5.0)
-				var fp: Vector2 = sp_c + Vector2(cos(fa) * 64.0, sin(fa) * 22.0 - 8.0)
-				draw_circle(fp, 7.0, Color(0.78, 0.42, 1.0, 0.90))
+	var demo_lunge_x: float = 0.0
+	if select_demo_mode == 1:
+		# [E] 3타 평타 콤보 + 하데스 2식 바닥 마법진 피니셔 라이브 시연!
+		var step_f: float = fmod(p_demo * 3.0, 1.0)
+		var step_i: int = int(floor(p_demo * 3.0)) % 3
+		demo_lunge_x = sin(step_f * PI) * (26.0 if step_i == 2 else 14.0)
+		hop_d = sin(step_f * PI) * (13.0 if step_i == 2 else 7.0)
+		sway_d = (-0.28 if step_f < 0.25 else 0.36) * (1.0 if step_i % 2 == 0 else -1.0)
+		sc_anim_d = Vector2(1.20, 0.84) if step_f > 0.25 else Vector2(0.88, 1.12)
+		var arc_al: float = sin(step_f * PI)
+		if step_i < 2:
+			var a0: float = -1.15 if step_i == 0 else -0.85
+			var a1: float = 1.05 if step_i == 0 else 1.20
+			draw_arc(sp_c + Vector2(demo_lunge_x + 14.0, -2.0), 54.0, a0, a1, 20, Color(sel_col.r, sel_col.g, sel_col.b, arc_al * 0.94), 8.0)
+			draw_arc(sp_c + Vector2(demo_lunge_x + 14.0, -2.0), 50.0, a0 + 0.15, a1 - 0.15, 18, Color(1.0, 0.96, 0.84, arc_al), 3.2)
+		else:
+			draw_arc(sp_c + Vector2(demo_lunge_x + 16.0, 12.0), 42.0 + step_f * 36.0, 0.0, TAU, 28, Color(sel_col.r, sel_col.g, sel_col.b, (1.0 - step_f) * 0.96), 4.5)
+			draw_arc(sp_c + Vector2(demo_lunge_x + 16.0, -4.0), 66.0, -1.4, 1.4, 24, Color(1.0, 0.88, 0.36, arc_al * 0.95), 9.5)
+		draw_string(font, sp_c + Vector2(-90.0, -46.0), "%d타 연계 베기!" % (step_i + 1) if step_i < 2 else "✦ 3타 마법진 피니시!", HORIZONTAL_ALIGNMENT_CENTER, 180.0, 11, Color(1.0, 0.92, 0.44))
+	elif select_demo_mode == 2:
+		# [G] 그랑블루 리링크 스타일 5연타 링크 버스트 + 황금 빛기둥 라이브 시연!
+		hop_d = sin(p_demo * PI) * 16.0
+		sc_anim_d = Vector2(1.18, 0.86)
+		var b_al: float = sin(p_demo * PI)
+		draw_rect(Rect2(sp_c.x + 28.0 - 30.0 * b_al, stage_r.position.y + 4.0, 60.0 * b_al, 134.0), Color(1.0, 0.84, 0.28, b_al * 0.52))
+		for bi_s: int in range(4):
+			var ba_s: float = anim_clock * 9.0 + float(bi_s) * 1.55
+			draw_arc(sp_c + Vector2(28.0, 0.0), 34.0 + float(bi_s) * 14.0, ba_s, ba_s + PI * 1.1, 18, Color(sel_col.r, sel_col.g, sel_col.b, 0.88 * b_al), 4.5)
+		draw_string(font, sp_c + Vector2(-95.0, -46.0), "✦ LINK BURST 5연타 오의!", HORIZONTAL_ALIGNMENT_CENTER, 190.0, 11, Color(1.0, 0.92, 0.36))
+	else:
+		match m_type:
+			"holy_slash":
+				hop_d = sin(minf(1.0, p_demo * 2.0) * PI) * 14.0
+				sway_d = sin(p_demo * TAU * 1.5) * 0.22
+				if paladin_anim_frames.size() >= 8:
+					spr_tex = paladin_anim_frames[5] if p_demo < 0.28 else (paladin_anim_frames[6] if p_demo < 0.65 else paladin_anim_frames[7])
+				if p_demo > 0.22 and p_demo < 0.80:
+					var pa: float = sin(((p_demo - 0.22) / 0.58) * PI)
+					draw_rect(Rect2(sp_c.x + 56.0 - 20.0 * pa, stage_r.position.y + 4.0, 40.0 * pa, 134.0), Color(1.0, 0.92, 0.45, pa * 0.45))
+					draw_arc(sp_c + Vector2(18.0, -4.0), 58.0, -0.95, 1.15, 22, Color(1.0, 0.92, 0.45, pa), 7.0)
+			"axe_whirl":
+				hop_d = sin(p_demo * PI) * 16.0
+				sway_d = p_demo * TAU * 2.0
+				sc_anim_d = Vector2(1.16, 0.86)
+				draw_arc(sp_c, 64.0, anim_clock * 14.0, anim_clock * 14.0 + PI * 1.65, 24, Color(1.0, 0.38, 0.14, 0.92), 8.5)
+				draw_arc(sp_c, 46.0, -anim_clock * 12.0, -anim_clock * 12.0 + PI * 1.4, 20, Color(1.0, 0.84, 0.32, 0.88), 4.5)
+			"holy_pillar":
+				hop_d = sin(p_demo * PI) * 10.0
+				var pa_c: float = sin(p_demo * PI)
+				draw_rect(Rect2(sp_c.x - 28.0 * pa_c, stage_r.position.y + 4.0, 56.0 * pa_c, 134.0), Color(1.0, 0.95, 0.55, pa_c * 0.48))
+				draw_rect(Rect2(sp_c.x - 10.0 * pa_c, stage_r.position.y + 4.0, 20.0 * pa_c, 134.0), Color(1.0, 1.0, 0.92, pa_c * 0.80))
+				draw_arc(sp_c + Vector2(0.0, 18.0), 46.0 + p_demo * 34.0, 0.0, TAU, 28, Color(1.0, 0.94, 0.58, 1.0 - p_demo * 0.7), 3.0)
+			"wind_shot":
+				hop_d = sin(minf(1.0, p_demo * 2.2) * PI) * 11.0
+				for k: int in range(-2, 3):
+					var ad: Vector2 = Vector2(1.0, float(k) * 0.16).normalized()
+					var spt: Vector2 = sp_c + ad * (24.0 + p_demo * 130.0)
+					draw_line(spt, spt + ad * 32.0, Color(0.50, 1.0, 0.68, 1.0 - p_demo * 0.85), 3.4)
+			"elemental_orbit":
+				hop_d = 6.0 + sin(p_demo * PI) * 8.0
+				var ecols: Array[Color] = [Color(1.0, 0.38, 0.18), Color(0.35, 0.88, 1.0), Color(0.28, 0.72, 1.0), Color(1.0, 0.92, 0.30), Color(0.55, 0.96, 0.72)]
+				for oi: int in range(ecols.size()):
+					var oa: float = anim_clock * 3.8 + float(oi) * (TAU / 5.0)
+					var op: Vector2 = sp_c + Vector2(cos(oa) * 68.0, sin(oa) * 24.0 - 6.0)
+					draw_circle(op, 6.5, ecols[oi])
+			"beast_spirit":
+				hop_d = sin(p_demo * PI) * 14.0
+				sc_anim_d = Vector2(1.14, 0.88)
+				draw_arc(sp_c, 42.0 + p_demo * 48.0, 0.0, TAU, 28, Color(0.35, 0.96, 0.48, 1.0 - p_demo * 0.75), 4.0)
+				if druid_form_textures.has(1):
+					draw_texture_rect(druid_form_textures[1] as Texture2D, Rect2(sp_c + Vector2(46.0, -44.0), Vector2(78.0, 78.0)), false, Color(0.55, 1.0, 0.72, 0.68))
+				if druid_form_textures.has(3):
+					draw_texture_rect(druid_form_textures[3] as Texture2D, Rect2(sp_c + Vector2(-124.0, -48.0), Vector2(78.0, 78.0)), false, Color(0.45, 0.92, 1.0, 0.68))
+			"soul_flames":
+				hop_d = 5.0 + sin(p_demo * PI) * 10.0
+				draw_rect(Rect2(sp_c.x - 18.0, stage_r.position.y + 8.0, 36.0, 126.0), Color(0.72, 0.34, 1.0, 0.22))
+				for fi: int in range(5):
+					var fa: float = anim_clock * 3.4 + float(fi) * (TAU / 5.0)
+					var fp: Vector2 = sp_c + Vector2(cos(fa) * 64.0, sin(fa) * 22.0 - 8.0)
+					draw_circle(fp, 7.0, Color(0.78, 0.42, 1.0, 0.90))
 
-	_draw_ellipse_shadow(sp_c + Vector2(0.0, 26.0), 24.0, 10.0, 0.50)
+	_draw_ellipse_shadow(sp_c + Vector2(demo_lunge_x, 26.0), 24.0, 10.0, 0.50)
 	var d_sz: Vector2 = Vector2(78.0 * sc_sp.x * sc_anim_d.x, 78.0 * sc_sp.y * sc_anim_d.y)
-	draw_set_transform(sp_c + Vector2(0.0, -hop_d), sway_d, Vector2.ONE)
+	draw_set_transform(sp_c + Vector2(demo_lunge_x, -hop_d), sway_d, Vector2.ONE)
 	if spr_tex != null:
 		draw_texture_rect(spr_tex, Rect2(-d_sz * 0.5, d_sz), false)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -8554,8 +8976,9 @@ func _draw_hero_select(font: Font) -> void:
 		draw_string(font, Vector2(kr.position.x + 62.0, kr.position.y + 22.0), str(kd["title"]), HORIZONTAL_ALIGNMENT_LEFT, pw - 70.0, 12, Color(1.0, 0.92, 0.66) if ki < 2 else kc)
 		draw_string(font, Vector2(kr.position.x + 62.0, kr.position.y + 44.0), str(kd["body"]), HORIZONTAL_ALIGNMENT_LEFT, pw - 70.0, 11, Color(0.88, 0.88, 0.92))
 
-	# 특화 기믹 1줄 요약
-	draw_string(font, Vector2(px, 594.0), "★ " + str(dos.get("gimmick", "")), HORIZONTAL_ALIGNMENT_LEFT, pw, 11, Color(1.0, 0.82, 0.44))
+	# 특화 기믹 + 공통 전투 태세/오의 2줄 요약
+	draw_string(font, Vector2(px, 582.0), "★ " + str(dos.get("gimmick", "")), HORIZONTAL_ALIGNMENT_LEFT, pw, 11, Color(1.0, 0.82, 0.44))
+	draw_string(font, Vector2(px, 602.0), "⚔ [Z] 강공↔질풍 태세  ·  [F] 간파·흡혈처형  ·  [G] 링크버스트", HORIZONTAL_ALIGNMENT_LEFT, pw, 10, Color(0.48, 0.94, 1.0))
 
 	# 하단 대장급 황금 출격 버튼 (흐르는 광택 쉰 애니메이션!)
 	var c_btn: Rect2 = Rect2(866.0, 616.0, 366.0, 54.0)
@@ -9738,8 +10161,13 @@ func _draw_ember_lighting() -> void:
 	if doran_pos.x > 0.0:
 		draw_circle(doran_pos, 56.0 * flicker, Color(1.0, 0.78, 0.34, 0.055))
 
-	# 3) 보스방 4모서리 일렁이는 화로 횃불 광원
+	# 3) 보스방 4모서리 일렁이는 화로 횃불 광원 + 인왕 3 지옥 오염 구역 진홍 안개 베일!
 	var room: Dictionary = rooms[cur_room_idx]
+	if bool(room.get("is_hell_zone", false)) and not bool(room["cleared"]):
+		var hp_p: float = 0.78 + sin(anim_clock * 4.5) * 0.22
+		draw_rect(Rect2(0.0, 0.0, ROOM_W, ROOM_H), Color(0.42, 0.04, 0.06, 0.16 * hp_p))
+		draw_rect(Rect2(0.0, 0.0, ROOM_W, 74.0), Color(0.55, 0.06, 0.08, 0.34 * hp_p))
+		draw_rect(Rect2(0.0, ROOM_H - 74.0, ROOM_W, 74.0), Color(0.55, 0.06, 0.08, 0.34 * hp_p))
 	if str(room["type"]) == "boss":
 		var torches: Array[Vector2] = [
 			Vector2(130.0, 110.0), Vector2(ROOM_W - 130.0, 110.0),
@@ -10147,12 +10575,30 @@ func _draw_player_hero() -> void:
 		gather_crouch = 8.5 + sin(anim_clock * 2.4) * 1.0
 		tilt = -0.10 * facing_sign
 	elif swing_anim > 0.0:
-		tilt = (0.5 - swing_anim) * 0.40 * facing_sign
+		# 3단계 타격 모션(선딜 뒤로 당김 -> 폭발적 전방 베기 -> 잔심 회수)
+		var sw_p: float = 1.0 - swing_anim
+		if sw_p < 0.22:
+			tilt = -0.34 * facing_sign * (1.0 - sw_p / 0.22)
+		else:
+			tilt = lerpf(0.42, 0.08, (sw_p - 0.22) / 0.78) * facing_sign * (1.18 if combat_stance == 0 else 1.0)
 
 	var w_sz: Vector2 = Vector2(64.0 * sc.x, 64.0 * sc.y)
 	var draw_pos: Vector2 = player_pos + Vector2(0.0, -total_lift + gather_crouch)
 	var shadow_scale: float = clampf(1.0 - total_lift * 0.026, 0.58, 1.0)
 	_draw_ellipse_shadow(player_pos + Vector2(0.0, w_sz.y * 0.34), 19.0 * sc.x * shadow_scale, 9.5 * sc.x * shadow_scale, 0.46)
+
+	# 인왕 3 전투 태세 은은한 발밑 오라 (강공 태세: 황금-진홍 / 질풍 태세: 시안-보라) + V Rising 혈액 정수 부유 방울!
+	var st_col_a: Color = Color(1.0, 0.62, 0.22) if combat_stance == 0 else Color(0.36, 0.94, 1.0)
+	var st_al: float = 0.22 + stance_flash_t * 0.52
+	draw_set_transform(player_pos + Vector2(0.0, 18.0), 0.0, Vector2(1.0, 0.48))
+	draw_arc(Vector2.ZERO, 24.0 + stance_flash_t * 14.0, anim_clock * (2.2 if combat_stance == 0 else 5.2), anim_clock * (2.2 if combat_stance == 0 else 5.2) + PI * 1.15, 18, Color(st_col_a.r, st_col_a.g, st_col_a.b, st_al), 2.4 if stance_flash_t > 0.05 else 1.5)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if blood_timer > 0.0 and blood_type != "":
+		var b_orb_col: Color = Color(1.0, 0.22, 0.28) if blood_type == "warrior" else (Color(0.74, 0.36, 1.0) if blood_type == "scholar" else (Color(0.34, 0.96, 0.72) if blood_type == "rogue" else Color(1.0, 0.82, 0.28)))
+		for bi_o: int in range(3):
+			var ba_o: float = anim_clock * 3.8 + float(bi_o) * (TAU / 3.0)
+			var bp_o: Vector2 = draw_pos + Vector2(cos(ba_o) * 24.0, sin(ba_o) * 11.0 - 4.0)
+			draw_circle(bp_o, 3.0, Color(b_orb_col.r, b_orb_col.g, b_orb_col.b, 0.86))
 
 	if roll_timer > 0.0:
 		var dash_col: Color = vis.get("dash_col", Color(0.65, 0.9, 1.0)) as Color

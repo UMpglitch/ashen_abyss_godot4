@@ -69,6 +69,13 @@ var icon_potion: Texture2D = null
 var icon_guard: Texture2D = null
 var icon_dash: Texture2D = null
 var icon_q: Texture2D = null
+var combat_stance: int = 0
+var blood_text: String = ""
+var blood_ratio: float = 0.0
+var blood_col: Color = Color(1.0, 0.28, 0.28)
+var link_gauge: float = 0.0
+var link_dual: bool = false
+var link_cutin: Dictionary = {}
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -169,6 +176,17 @@ func update_state(data: Dictionary, dt: float) -> void:
 		lord_mode = {}
 	wipe_t = clampf(float(data.get("wipe_t", 0.0)), 0.0, 1.0)
 	wipe_col = data.get("wipe_col", Color(1.0, 0.28, 0.18)) as Color
+	combat_stance = int(data.get("combat_stance", 0))
+	blood_text = str(data.get("blood_text", ""))
+	blood_ratio = clampf(float(data.get("blood_ratio", 0.0)), 0.0, 1.0)
+	blood_col = data.get("blood_col", Color(1.0, 0.28, 0.28)) as Color
+	link_gauge = clampf(float(data.get("link_gauge", 0.0)), 0.0, 100.0)
+	link_dual = bool(data.get("link_dual", false))
+	var lc_v: Variant = data.get("link_cutin", {})
+	if lc_v is Dictionary:
+		link_cutin = lc_v as Dictionary
+	else:
+		link_cutin = {}
 	auto_slots.clear()
 	var as_v: Variant = data.get("auto_slots", [])
 	if as_v is Array:
@@ -196,8 +214,56 @@ func _draw() -> void:
 	_draw_diablo_automap(font)
 	_draw_lord_boss_bar(tfont, font)
 	_draw_elden_banner(tfont)
+	_draw_link_burst_cutin(tfont, font)
 	_draw_boss_intro_cutin(tfont)
 	_draw_screen_wipe()
+
+func _draw_link_burst_cutin(tfont: Font, font: Font) -> void:
+	# 메타포: 리판타지오 × 그랑블루 리링크 스타일 대각선 영웅 포트레이트 오의 컷인!
+	if not bool(link_cutin.get("active", false)):
+		return
+	var prog: float = clampf(float(link_cutin.get("prog", 0.0)), 0.0, 1.0)
+	var ease_in: float = 1.0 - pow(1.0 - clampf(prog / 0.24, 0.0, 1.0), 3.0)
+	var fade_out: float = clampf((1.0 - prog) / 0.22, 0.0, 1.0)
+	var alpha: float = minf(ease_in, fade_out)
+	var hcol: Color = link_cutin.get("hero_col", Color(1.0, 0.84, 0.36)) as Color
+	var is_dual: bool = bool(link_cutin.get("dual", false))
+	var slide_x: float = lerpf(-380.0, 0.0, ease_in)
+
+	# 어두운 시네마틱 암전 + 대각선 사선 배너
+	draw_rect(Rect2(0.0, 0.0, 1280.0, 720.0), Color(0.015, 0.012, 0.028, 0.48 * alpha))
+	var band: PackedVector2Array = PackedVector2Array([
+		Vector2(0.0, 224.0), Vector2(1280.0, 186.0),
+		Vector2(1280.0, 396.0), Vector2(0.0, 434.0)
+	])
+	draw_colored_polygon(band, Color(0.04, 0.025, 0.06, 0.94 * alpha))
+	# 메타포 스타일 선명한 사선 스트라이프 액센트
+	var accent_strip: PackedVector2Array = PackedVector2Array([
+		Vector2(0.0, 214.0), Vector2(1280.0, 176.0),
+		Vector2(1280.0, 186.0), Vector2(0.0, 224.0)
+	])
+	draw_colored_polygon(accent_strip, Color(1.0, 0.84, 0.30, 0.96 * alpha) if is_dual else Color(hcol.r, hcol.g, hcol.b, 0.95 * alpha))
+	var bot_strip: PackedVector2Array = PackedVector2Array([
+		Vector2(0.0, 434.0), Vector2(1280.0, 396.0),
+		Vector2(1280.0, 405.0), Vector2(0.0, 443.0)
+	])
+	draw_colored_polygon(bot_strip, Color(1.0, 0.30, 0.22, 0.94 * alpha))
+
+	# 슬라이드 인 영웅 고해상도 초상화
+	var htex: Texture2D = link_cutin.get("hero_tex", null) as Texture2D
+	if htex != null:
+		var pr: Rect2 = Rect2(104.0 + slide_x, 198.0, 210.0, 228.0)
+		draw_rect(pr.grow(4.0), Color(1.0, 0.88, 0.38, 0.95 * alpha))
+		draw_texture_rect(htex, pr, false, Color(1.0, 1.0, 1.0, alpha))
+
+	# 오의 타이틀 & 영웅 콜아웃
+	var tx_c: float = 352.0 - slide_x * 0.45
+	var sub_c: String = "DUAL CHAIN BURST · 도란 협공 오의!" if is_dual else "GRANBLUE LINK BURST · 5연타 오의 해방!"
+	draw_string(font, Vector2(tx_c, 268.0), sub_c, HORIZONTAL_ALIGNMENT_LEFT, 860.0, 15, Color(1.0, 0.86, 0.38, alpha))
+	var ttl_c: String = str(link_cutin.get("title", "✦ LINK BURST"))
+	draw_string_outline(tfont, Vector2(tx_c, 326.0), ttl_c, HORIZONTAL_ALIGNMENT_LEFT, 880.0, 32, 5, Color(0.02, 0.01, 0.03, 0.96 * alpha))
+	draw_string(tfont, Vector2(tx_c, 326.0), ttl_c, HORIZONTAL_ALIGNMENT_LEFT, 880.0, 32, Color(1.0, 0.96, 0.82, alpha))
+	draw_string(font, Vector2(tx_c, 366.0), str(link_cutin.get("hero_name", "영웅")) + "  ·  모든 불씨를 한 점에 집중한다!", HORIZONTAL_ALIGNMENT_LEFT, 840.0, 14, Color(hcol.r, hcol.g, hcol.b, alpha))
 
 func _draw_lord_boss_bar(tfont: Font, font: Font) -> void:
 	if not bool(lord_mode.get("active", false)):
@@ -363,13 +429,30 @@ func _draw_top_left_bars(font: Font) -> void:
 		draw_rect(xp_r, Color(0.08, 0.05, 0.10, 0.85))
 		draw_rect(Rect2(xp_r.position, Vector2(xp_r.size.x * xp_ratio, 3.0)), Color(0.86, 0.44, 0.28, 0.92))
 
-	# 5) 카잔식 스킬 포인트(SP) 보유 알림 배지 (전투 중 팝업 없이 [U] 또는 화톳불에서 원할 때 습득!)
+	# 5) 인왕 3 전투 태세 배지 ([Z] 강공/질풍) + 카잔식 SP 알림 + V Rising 혈액 정수 버프 바
+	var st_pill: Rect2 = Rect2(bx + 174.0, 56.0, 134.0, 19.0)
+	var is_swift_h: bool = (combat_stance == 1)
+	var st_c: Color = Color(0.36, 0.94, 1.0) if is_swift_h else Color(1.0, 0.62, 0.24)
+	draw_rect(st_pill, Color(0.05, 0.045, 0.08, 0.90))
+	draw_rect(Rect2(st_pill.position.x, st_pill.position.y, 3.0, st_pill.size.y), st_c)
+	draw_rect(st_pill, Color(st_c.r, st_c.g, st_c.b, 0.82), false, 1.2)
+	var st_txt_h: String = "[Z] 💨 질풍 태세" if is_swift_h else "[Z] ⚔ 강공 태세"
+	draw_string(font, st_pill.position + Vector2(8.0, 13.5), st_txt_h, HORIZONTAL_ALIGNMENT_LEFT, st_pill.size.x - 10.0, 10, st_c)
+
+	var next_y_tl: float = 79.0
 	if sp_avail > 0:
 		var sp_p: float = 0.72 + sin(pulse_clock * 5.5) * 0.28
-		var sp_r: Rect2 = Rect2(bx, 79.0, 196.0, 21.0)
+		var sp_r: Rect2 = Rect2(bx, next_y_tl, 196.0, 21.0)
 		draw_rect(sp_r, Color(0.10, 0.04, 0.05, 0.86))
 		draw_rect(sp_r, Color(1.0, 0.78, 0.30, 0.65 + 0.35 * sp_p), false, 1.3)
 		draw_string(font, sp_r.position + Vector2(8.0, 14.5), "✦ SP %d 보유  ·  [U] 무술 습득" % sp_avail, HORIZONTAL_ALIGNMENT_LEFT, 184.0, 11, Color(1.0, 0.92, 0.56))
+		next_y_tl += 25.0
+	if blood_text != "" and blood_ratio > 0.0:
+		var bl_r: Rect2 = Rect2(bx, next_y_tl, 250.0, 21.0)
+		draw_rect(bl_r, Color(0.08, 0.025, 0.04, 0.90))
+		draw_rect(Rect2(bl_r.position.x + 2.0, bl_r.position.y + bl_r.size.y - 3.5, (bl_r.size.x - 4.0) * blood_ratio, 2.5), blood_col)
+		draw_rect(bl_r, Color(blood_col.r, blood_col.g, blood_col.b, 0.82), false, 1.2)
+		draw_string(font, bl_r.position + Vector2(8.0, 14.0), blood_text, HORIZONTAL_ALIGNMENT_LEFT, bl_r.size.x - 12.0, 10, Color(1.0, 0.94, 0.86))
 
 func _draw_bar_frame(rect: Rect2, border_col: Color) -> void:
 	draw_rect(Rect2(rect.position + Vector2(0.0, 1.5), rect.size), Color(0.0, 0.0, 0.0, 0.62))
@@ -914,8 +997,21 @@ func _draw_khazan_spirit_orbs(font: Font) -> void:
 		elif is_cur:
 			draw_circle(oc, 8.5 * partial, Color(0.88, 0.28, 0.24, 0.65))
 		draw_arc(oc, 12.0, 0.0, TAU, 20, Color(1.0, 0.78, 0.34, 0.95) if filled else Color(0.45, 0.38, 0.34, 0.78), 1.6)
-	var hint_s: String = "[C]일섬(1) · [V]팬텀(3) · [F/E]브루탈"
+	var hint_s: String = "[C]일섬(1) · [V]팬텀(3) · [F/E]간파·브루탈"
 	draw_string(font, Vector2(base_x - 10.0, base_y + 24.0), hint_s, HORIZONTAL_ALIGNMENT_LEFT, 230.0, 10, Color(1.0, 0.84, 0.42) if full_orbs >= 3 else Color(0.76, 0.74, 0.78))
+
+	# 그랑블루 판타지: 리링크 스타일 LINK % 오의 게이지 ([G] 링크 버스트!)
+	var link_r: Rect2 = Rect2(base_x + 174.0, base_y - 12.0, 152.0, 22.0)
+	var link_rat: float = clampf(link_gauge / 100.0, 0.0, 1.0)
+	var link_rdy: bool = link_gauge >= 100.0
+	var lp_p: float = 0.80 + sin(pulse_clock * 10.0) * 0.20 if link_rdy else 1.0
+	draw_rect(link_r, Color(0.05, 0.04, 0.08, 0.92))
+	if link_rat > 0.01:
+		var lf_col: Color = Color(1.0, 0.84, 0.26, 0.96 * lp_p) if link_rdy else Color(0.32, 0.78, 1.0, 0.88)
+		draw_rect(Rect2(link_r.position + Vector2(2.0, 2.0), Vector2((link_r.size.x - 4.0) * link_rat, link_r.size.y - 4.0)), lf_col)
+	draw_rect(link_r, Color(1.0, 0.92, 0.44, 0.98 * lp_p) if link_rdy else Color(0.56, 0.50, 0.36, 0.82), false, 1.8 if link_rdy else 1.3)
+	var l_txt: String = ("✦ [G] 합동 버스트!" if link_dual else "✦ [G] LINK BURST!") if link_rdy else ("LINK %d%%  [G]" % int(roundf(link_gauge)))
+	draw_string(font, link_r.position + Vector2(0.0, 15.0), l_txt, HORIZONTAL_ALIGNMENT_CENTER, link_r.size.x, 11, Color(0.08, 0.05, 0.02) if link_rdy else Color(0.92, 0.95, 1.0))
 
 	# 전투 중 상황별 스마트 키 프롬프트 (브루탈 / 버스트 카운터 / 팬텀 광폭화 준비!)
 	if context_prompt != "":
