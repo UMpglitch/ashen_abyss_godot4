@@ -3874,8 +3874,9 @@ func _update_dungeon(dt: float) -> void:
 		if hit_pillar:
 			continue
 		if epp.distance_to(player_pos) < PLAYER_R + float(ep["r"]):
-			_damage_player(int(ep["atk"]), false)
+			var ep_atk: int = int(ep["atk"])
 			enemy_projs.remove_at(i)
+			_damage_player(ep_atk, false)
 		elif float(ep["life"]) <= 0.0:
 			enemy_projs.remove_at(i)
 
@@ -5314,7 +5315,7 @@ func _hit_enemy(idx: int, dmg: float, is_crit: bool, heavy_break: bool = false) 
 				cam_zoom_punch = maxf(cam_zoom_punch, 0.08)
 				_spawn_star_flare(epos, Color(1.0, 0.86, 0.30), 72.0, 0.40)
 				_spawn_steam_plume(epos, 8)
-				_show_area_banner("💥 부위 파괴!  [%s]" % p_lbl, "보스 2.4초 대경직 · 공격력 -15% · 전설 소재 [%s] 즉시 획득!" % b_mat, Color(1.0, 0.84, 0.28), 2.5)
+				_show_area_banner("💥 부위 파괴!  [%s]" % p_lbl, "보스 2.4초 대경직 · 공격력 -15%% · 전설 소재 [%s] 즉시 획득!" % b_mat, Color(1.0, 0.84, 0.28), 2.5)
 	else:
 		var kb_force: float = 340.0 if heavy_break else (270.0 if is_crit else 190.0)
 		en["vel"] = (en.get("vel", Vector2.ZERO) as Vector2) + kb_dir * kb_force
@@ -8581,9 +8582,11 @@ func _draw_prologue(font: Font) -> void:
 	# 사선 칼날 와이프 전환 (슬라이드 시작 0.38초간 화면을 대각선으로 가르고 열림!)
 	if prologue_clock < 0.38:
 		var wp_t: float = 1.0 - (prologue_clock / 0.38)
-		var cut_x: float = lerpf(1420.0, -140.0, 1.0 - wp_t)
+		var cut_x: float = lerpf(1278.0, -140.0, 1.0 - wp_t)
+		var cut_x_top: float = minf(cut_x, 1278.0)
+		var cut_x_bot: float = minf(cut_x - 220.0, 1278.0)
 		var wipe_poly: PackedVector2Array = PackedVector2Array([
-			Vector2(cut_x, 0.0), Vector2(1280.0, 0.0), Vector2(1280.0, 720.0), Vector2(cut_x - 220.0, 720.0)
+			Vector2(cut_x_top, 0.0), Vector2(1280.0, 0.0), Vector2(1280.0, 720.0), Vector2(cut_x_bot, 720.0)
 		])
 		draw_colored_polygon(wipe_poly, Color(0.025, 0.015, 0.035, 0.94 * wp_t))
 		draw_line(Vector2(cut_x, 0.0), Vector2(cut_x - 220.0, 720.0), Color(1.0, 0.34, 0.20, 0.95 * wp_t), 5.0)
