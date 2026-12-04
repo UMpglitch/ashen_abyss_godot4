@@ -498,6 +498,7 @@ var vfx_textures: Dictionary = {}
 var vfx_flames: Array[Texture2D] = []
 var vfx_flames_gold: Array[Texture2D] = []
 var lighting_pipe: LightingPipelineMod = null
+var mega_cutin_state: Dictionary = {}
 
 # UI 노드
 var title_ui: CanvasLayer = null
@@ -954,7 +955,7 @@ func _load_art_assets() -> void:
 		var vfg_i: Image = _read_img_file("res://assets/art/vfx/vfx_flame_gold_%d.png" % fi_v)
 		if vfg_i != null and not vfg_i.is_empty():
 			vfx_flames_gold.append(ImageTexture.create_from_image(vfg_i))
-	for vk_s: String in ["wing_gold", "wing_crimson", "magic_circle", "dragon_egg", "spike_down", "spike_up"]:
+	for vk_s: String in ["wing_gold", "wing_crimson", "magic_circle", "dragon_egg", "spike_down", "spike_up", "mega_stone"]:
 		var vt_i: Image = _read_img_file("res://assets/art/vfx/vfx_%s.png" % vk_s)
 		if vt_i != null and not vt_i.is_empty():
 			vfx_textures[vk_s] = ImageTexture.create_from_image(vt_i)
@@ -1279,6 +1280,8 @@ func _build_ui() -> void:
 	hud_overlay = HUD_OVERLAY_SCRIPT.new() as Control
 	hud_overlay.set("vfx_flames", vfx_flames)
 	hud_overlay.set("vfx_flames_gold", vfx_flames_gold)
+	if vfx_textures.has("mega_stone"):
+		hud_overlay.set("icon_mega_stone", vfx_textures["mega_stone"] as Texture2D)
 	ui_layer.add_child(hud_overlay)
 
 	boss_bar_bg = ColorRect.new()
@@ -3228,6 +3231,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			if mev.pressed and (mev.button_index == MOUSE_BUTTON_LEFT or mev.button_index == MOUSE_BUTTON_RIGHT):
 				_mash_clash_push()
 			return
+		if mev.pressed and active_menu == "" and mev.button_index == MOUSE_BUTTON_LEFT:
+			# HUD 전용 'Ω 성화 공명석' 메달 버튼 클릭 즉시 발동!
+			if (mode == Mode.TAVERN or mode == Mode.DUNGEON) and mev.position.distance_to(Vector2(534.0, 668.0)) <= 28.0:
+				_activate_phantom_mode()
+				return
 		if mev.pressed and active_menu == "" and mev.button_index == MOUSE_BUTTON_MIDDLE:
 			_toggle_combat_stance()
 			return
@@ -3307,6 +3315,10 @@ func _process(delta: float) -> void:
 	anim_clock += delta
 	_update_post_processing(delta)
 	_update_dynamic_lighting(delta)
+	if not mega_cutin_state.is_empty():
+		mega_cutin_state["t"] = float(mega_cutin_state["t"]) + delta
+		if float(mega_cutin_state["t"]) >= float(mega_cutin_state["dur"]):
+			mega_cutin_state = {}
 	if screen_wipe_t > 0.0:
 		screen_wipe_t = maxf(0.0, screen_wipe_t - delta)
 	if room_fade_alpha > 0.0:
@@ -4340,10 +4352,12 @@ func _update_dungeon(dt: float) -> void:
 					_play_sfx("boss_roar")
 					shake_power = maxf(shake_power, 9.5)
 					_spawn_mega_burst(epos, Color(1.0, 0.24, 0.18), false)
+					var bidx_mc: int = int(e.get("boss_idx", 0))
+					var btex_mc: Texture2D = boss_textures[bidx_mc] if (bidx_mc >= 0 and bidx_mc < boss_textures.size()) else null
+					_trigger_mega_cutin("Ω " + str(e["name"]) + " — 심연 메가 폭주!", "BOSS MEGA EVOLUTION · 체급 확대 · 메가 필살기 해금!", Color(1.0, 0.28, 0.22), btex_mc, true)
 					_spawn_fx(epos, Color(1.0, 0.30, 0.18), 185.0)
 					_spawn_star_flare(epos, Color(1.0, 0.65, 0.22), 68.0, 0.40)
 					_trigger_boss_phase2_skill(e)
-					_show_area_banner("Ω %s — 심연 메가 각성!" % str(e["name"]), "MEGA EVOLUTION · 체급 확대 · 초월 스킬 폭주!", Color(1.0, 0.26, 0.20), 3.4)
 				e["spec_cd"] = float(e["spec_cd"]) - dt
 				if float(e["spec_cd"]) <= 0.0:
 					e["atk_anim"] = 0.48
@@ -5488,7 +5502,145 @@ func _trigger_boss_phase2_skill(b: Dictionary) -> void:
 				var mt_p: Vector2 = player_pos + Vector2(randf_range(-140.0, 140.0), randf_range(-100.0, 100.0))
 				enemy_meteors.append({"target": mt_p, "start": mt_p + Vector2(200.0, -370.0), "t": -float(mi) * 0.30, "dur": 0.82, "r": 96.0, "dmg": batk * 1.25, "kind": "fire", "col": Color(1.0, 0.40, 0.12)})
 
+func _cast_mega_q_skill(hid: String, mdmg: float, wcol: Color) -> void:
+	# 7영웅별 Ω 메가 변신 전용 진화 [Q] 비기!
+	_play_sfx("brutal")
+	shake_power = maxf(shake_power, 8.6)
+	cam_zoom_punch = maxf(cam_zoom_punch, 0.085)
+	_trigger_impact_juice(0.95, Color(1.0, 0.86, 0.32), 0.24)
+	var hit_cnt_m: int = 0
+	var aoe_c: Vector2 = player_pos + aim_dir * 96.0
+	var aoe_r: float = 175.0
+	match hid:
+		"paladin": # Ω 트리플 심판의 성광 (삼각 진형 3연속 태양 광기둥 + 8방위 황금 검기 + HP 10% 회복)
+			GameState.heal_hp(roundf(GameState.max_hp * 0.10))
+			for pi_m: int in range(3):
+				var pang: float = aim_dir.angle() + float(pi_m - 1) * 0.42
+				var ppos_m: Vector2 = player_pos + Vector2.RIGHT.rotated(pang) * 112.0
+				_spawn_light_pillar(ppos_m, 84.0, Color(1.0, 0.92, 0.42), 0.56)
+				_spawn_starburst(ppos_m, Color(1.0, 0.90, 0.36), 54.0, 0.26)
+			for k8: int in range(8):
+				var d8: Vector2 = Vector2.RIGHT.rotated(float(k8) * (TAU / 8.0))
+				projectiles.append({"pos": player_pos + d8 * 24.0, "vel": d8 * 540.0, "dmg": mdmg * 0.48, "crit": true, "col": Color(1.0, 0.90, 0.38), "r": 11.0, "life": 1.1, "elem": "holy", "pierce": 2})
+			_show_toast("Ω [메가 비기] 트리플 심판의 성광! 3중 태양 광기둥 + 8방위 검기!", 2.4)
+		"berserker": # Ω 지옥 용암 대폭풍 (3중 화염 용권풍 + 8발 용암 분출 + 분화구 + 30% 흡혈)
+			aoe_c = player_pos
+			aoe_r = 200.0
+			_spawn_counter_shield(Color(1.0, 0.34, 0.12), "fire", 96.0, 4.2, mdmg * 0.45)
+			_spawn_slash_ring(player_pos, 185.0, 0.0, true, Color(1.0, 0.28, 0.12), 0.40)
+			_spawn_slash_ring(player_pos, 136.0, PI * 0.6, true, Color(1.0, 0.84, 0.28), 0.34)
+			for k8b: int in range(8):
+				var d8b: Vector2 = Vector2.RIGHT.rotated(float(k8b) * (TAU / 8.0))
+				projectiles.append({"pos": player_pos + d8b * 26.0, "vel": d8b * 460.0, "dmg": mdmg * 0.46, "crit": true, "col": Color(1.0, 0.42, 0.14), "r": 12.0, "life": 1.0, "elem": "fire"})
+			if battle_scars.size() < 48:
+				battle_scars.append({"pos": player_pos, "dir": Vector2.RIGHT, "r": 56.0, "kind": "crater"})
+			_show_toast("Ω [메가 비기] 지옥 용암 대폭풍! 초대형 3중 용권풍 + 30% 흡혈!", 2.4)
+		"cleric": # Ω 대천사의 천벌 성역 (십자 5연속 황금 광기둥 + 적 탄막 전소거 + HP 35% 치유)
+			aoe_c = player_pos
+			aoe_r = 210.0
+			GameState.heal_hp(roundf(GameState.max_hp * 0.35))
+			enemy_projs.clear()
+			for c_off: Vector2 in [Vector2.ZERO, Vector2(98.0, 0.0), Vector2(-98.0, 0.0), Vector2(0.0, 82.0), Vector2(0.0, -82.0)]:
+				_spawn_light_pillar(player_pos + c_off, 72.0, Color(1.0, 0.95, 0.54), 0.56)
+			_spawn_floor_zone(player_pos, "sanctuary", 168.0, 6.0, Color(1.0, 0.94, 0.48), 0.0)
+			_show_toast("Ω [메가 비기] 대천사의 천벌 성역! 5중 천벌 광기둥 + 탄막 소거 + HP 35% 회복!", 2.4)
+		"elf": # Ω 천공 폭풍 9연사 (분신 2체 + 9발 관통 황금 화살 + 연쇄 낙뢰 3연격)
+			_spawn_decoy(player_pos + Vector2(0.0, -34.0), "elf", Color(0.50, 1.0, 0.68), 4.6)
+			_spawn_decoy(player_pos + Vector2(0.0, 34.0), "elf", Color(1.0, 0.90, 0.42), 4.6)
+			for k9: int in range(-4, 5):
+				var d9: Vector2 = aim_dir.rotated(float(k9) * 0.11)
+				projectiles.append({"pos": player_pos + d9 * 22.0, "vel": d9 * 760.0, "dmg": mdmg * 0.56, "crit": true, "col": Color(1.0, 0.92, 0.42), "r": 11.0, "life": 1.45, "elem": "wind", "arrow": true, "pierce": 3})
+			for en_e9: Dictionary in enemies:
+				if (en_e9["pos"] as Vector2).distance_to(player_pos) <= 280.0:
+					_spawn_lightning_bolt(player_pos, en_e9["pos"] as Vector2, Color(0.62, 1.0, 0.72), 0.34)
+			_show_toast("Ω [메가 비기] 천공 폭풍 9연사! 쌍분신 + 9발 관통 광휘 화살!", 2.4)
+			return
+		"mage": # Ω 오원소 종말 메테오 (3연속 시차 화염·서리·번개 융합 메테오 + 전장 연쇄 벼락!)
+			for mi3: int in range(3):
+				var mt3: Vector2 = player_pos + aim_dir * (85.0 + float(mi3) * 65.0) + Vector2(0.0, (float(mi3) - 1.0) * 34.0)
+				meteors.append({"target": mt3, "start": mt3 + Vector2(-190.0, -360.0), "t": -float(mi3) * 0.14, "dur": 0.42, "r": 145.0, "dmg": mdmg * 0.85, "dps": mdmg * 0.22, "kind": "ice" if mi3 == 1 else "fire"})
+			for en_m3: Dictionary in enemies:
+				if (en_m3["pos"] as Vector2).distance_to(player_pos) <= 320.0:
+					_spawn_lightning_bolt(player_pos, en_m3["pos"] as Vector2, Color(1.0, 0.94, 0.36), 0.36)
+			_show_toast("Ω [메가 비기] 오원소 종말 메테오! 3연속 화염·서리 메테오 + 전장 낙뢰!", 2.4)
+			return
+		"druid": # Ω 원시 신수 합동 강림 (리바이어던 해일 5발 + 불사조 메테오 + 비취 용권풍 동시 해방!)
+			aoe_c = player_pos
+			aoe_r = 195.0
+			_spawn_slash_ring(player_pos, 180.0, 0.0, true, Color(0.35, 0.98, 0.62), 0.38)
+			var dtgt: Vector2 = player_pos + aim_dir * 115.0
+			meteors.append({"target": dtgt, "start": dtgt + Vector2(-170.0, -340.0), "t": 0.0, "dur": 0.42, "r": 140.0, "dmg": mdmg * 0.95, "dps": 0.0, "kind": "fire"})
+			for kd5: int in range(-2, 3):
+				var dd5: Vector2 = aim_dir.rotated(float(kd5) * 0.16)
+				projectiles.append({"pos": player_pos + dd5 * 22.0, "vel": dd5 * 560.0, "dmg": mdmg * 0.52, "crit": true, "col": Color(0.28, 0.84, 1.0), "r": 11.5, "life": 1.4, "elem": "water", "pierce": 2})
+			_show_toast("Ω [메가 비기] 원시 신수 합동 강림! 해일 + 태양 메테오 + 비취 용권풍!", 2.5)
+		"necromancer": # Ω 심연 사신 대수확 (12방위 영혼 탄막 + 3연속 영혼 기둥 + 확장 저주 성역)
+			aoe_c = player_pos
+			aoe_r = 210.0
+			_spawn_floor_zone(player_pos, "soul_curse", 175.0, 5.5, Color(0.76, 0.30, 1.0), mdmg * 0.28)
+			for np_i: int in range(3):
+				var npos_m: Vector2 = player_pos + aim_dir.rotated(float(np_i - 1) * 0.48) * 104.0
+				_spawn_light_pillar(npos_m, 72.0, Color(0.76, 0.34, 1.0), 0.52)
+			for k12: int in range(12):
+				var d12: Vector2 = Vector2.RIGHT.rotated(float(k12) * (TAU / 12.0))
+				projectiles.append({"pos": player_pos + d12 * 20.0, "vel": d12 * 520.0, "dmg": mdmg * 0.46, "crit": true, "col": Color(0.84, 0.38, 1.0), "r": 10.5, "life": 1.35, "elem": "dark", "pierce": 1})
+			_show_toast("Ω [메가 비기] 심연 사신 대수확! 12방위 사신 탄막 + 3중 영혼 심판!", 2.4)
+
+	_damage_room_props_in_radius(aoe_c, aoe_r)
+	for i: int in range(enemies.size() - 1, -1, -1):
+		if (enemies[i]["pos"] as Vector2).distance_to(aoe_c) < aoe_r + float(enemies[i]["r"]):
+			_hit_enemy(i, mdmg, true, true)
+			hit_cnt_m += 1
+	if mode == Mode.TAVERN and dummy_pos.distance_to(aoe_c) < aoe_r + 24.0:
+		_hit_training_dummy(mdmg, true, true)
+	if hid == "berserker" and hit_cnt_m > 0:
+		GameState.heal_hp(roundf(minf(GameState.max_hp * 0.32, mdmg * 0.30 * float(hit_cnt_m))))
+
+func _boss_mega_ultimate(b: Dictionary, to_p: Vector2) -> void:
+	# 보스 Ω 메가 진화 전용 필살기 (ST1~ST5 각 보스 고유 메가 패턴!)
+	var bidx: int = int(b.get("boss_idx", 0))
+	var bpos: Vector2 = b["pos"] as Vector2
+	var batk: float = float(b["atk"])
+	var dir_m: Vector2 = to_p.normalized() if to_p.length() > 1.0 else Vector2.LEFT
+	_play_sfx("boss_roar")
+	shake_power = maxf(shake_power, 8.8)
+	_spawn_mega_burst(bpos, Color(1.0, 0.24, 0.18), false)
+	match bidx:
+		0: # ST1 그롬: Ω 대지 분쇄 메가 도끼폭풍
+			for gi_m: int in range(4):
+				var ga_m: float = float(gi_m) * (PI * 0.5) + anim_clock
+				telegraphs.append({"pos": player_pos + Vector2(cos(ga_m) * 95.0, sin(ga_m) * 75.0), "r": 66.0, "t": 0.65 + float(gi_m) * 0.12, "dmg": batk * 1.25, "col": Color(1.0, 0.36, 0.16)})
+			_show_toast("Ω [메가 필살기] 그롬의 대지 분쇄 도끼폭풍!", 2.4)
+		1: # ST2 리치 로드: Ω 영혼 붕괴 메가 파멸진
+			doom_rings.append({"pos": bpos, "r": 24.0, "max_r": 420.0, "spd": 265.0, "col": Color(0.76, 0.34, 1.0), "hit": false})
+			for li_m: int in range(3):
+				telegraphs.append({"pos": player_pos + Vector2(randf_range(-110.0, 110.0), randf_range(-80.0, 80.0)), "r": 62.0, "t": 0.72 + float(li_m) * 0.14, "dmg": batk * 1.20, "col": Color(0.72, 0.28, 1.0)})
+			_show_toast("Ω [메가 필살기] 리치 로드의 영혼 붕괴 파멸진!", 2.4)
+		2: # ST3 다크로드: Ω 흑요석 심판 쌍발 레이저 + 6연발 검기
+			boss_dual_lasers.append({"origin": bpos, "base_ang": dir_m.angle(), "spread": 0.62, "t": 0.0, "tele": 0.90, "fire_dur": 0.36, "fired": false, "dmg": batk * 1.30, "col": Color(1.0, 0.22, 0.24)})
+			for dk6: int in range(6):
+				var dd6: Vector2 = dir_m.rotated(float(dk6 - 2.5) * 0.18)
+				enemy_projs.append({"pos": bpos + dd6 * 24.0, "vel": dd6 * 320.0, "atk": batk, "col": Color(1.0, 0.26, 0.28), "r": 9.5, "life": 2.8, "elem": "dark"})
+			_show_toast("Ω [메가 필살기] 다크로드의 흑요석 심판 레이저!", 2.4)
+		3: # ST4 서리 와이번: Ω 절대영도 빙하 폭격
+			for wi4: int in range(4):
+				var wt4: Vector2 = player_pos + Vector2(randf_range(-130.0, 130.0), randf_range(-95.0, 95.0))
+				enemy_meteors.append({"target": wt4, "start": wt4 + Vector2(180.0, -340.0), "t": -float(wi4) * 0.18, "dur": 0.78, "r": 88.0, "dmg": batk * 1.25, "kind": "ice", "col": Color(0.42, 0.92, 1.0)})
+			_show_toast("Ω [메가 필살기] 서리 와이번의 절대영도 빙하 폭격!", 2.4)
+		_: # ST5 적룡왕 이그니스: Ω 종말의 적룡 초신성!
+			boss_dual_lasers.append({"origin": bpos, "base_ang": dir_m.angle(), "spread": 0.66, "t": 0.0, "tele": 0.95, "fire_dur": 0.40, "fired": false, "dmg": batk * 1.40, "col": Color(1.0, 0.34, 0.12)})
+			for ig4: int in range(4):
+				var it4: Vector2 = player_pos + Vector2(randf_range(-160.0, 160.0), randf_range(-110.0, 110.0))
+				enemy_meteors.append({"target": it4, "start": it4 + Vector2(200.0, -360.0), "t": -float(ig4) * 0.20, "dur": 0.80, "r": 98.0, "dmg": batk * 1.35, "kind": "fire", "col": Color(1.0, 0.34, 0.12)})
+			_show_toast("Ω [메가 필살기] 고대 적룡왕 이그니스 — 종말의 초신성!", 2.8)
+
 func _boss_signature(b: Dictionary, to_p: Vector2) -> void:
+	if bool(b.get("mega_evolved", false)):
+		var mc_cnt: int = int(b.get("mega_ult_cnt", 0)) + 1
+		b["mega_ult_cnt"] = mc_cnt
+		if mc_cnt % 2 == 1:
+			_boss_mega_ultimate(b, to_p)
+			return
 	var bidx: int = int(b.get("boss_idx", 0))
 	var bpos: Vector2 = b["pos"] as Vector2
 	var batk: float = float(b["atk"])
@@ -5877,6 +6029,11 @@ func _cast_q_skill() -> void:
 				enemy_projs.clear()
 				_start_clash("beam", bi, wcol, b_col_c)
 				return
+
+	# 메가 변신/불씨 점화 중 [Q] -> 7영웅별 전용 'Ω 메가 진화 비기' 자동 해방!
+	if phantom_timer > 0.0:
+		_cast_mega_q_skill(hid, dmg * (1.50 if true_seventh_active else 1.32), wcol)
+		return
 
 	if hid == "mage":
 		var target_c: Vector2 = player_pos + aim_dir * 105.0
@@ -7045,32 +7202,34 @@ func _activate_phantom_mode() -> void:
 	cam_zoom_punch = 0.12 if is_true_seventh else 0.09
 	_spawn_light_pillar(player_pos, 128.0 if is_true_seventh else 92.0, Color(1.0, 0.88, 0.34) if is_true_seventh else wcol, 0.65)
 	_spawn_mega_burst(player_pos, Color(1.0, 0.88, 0.32) if is_true_seventh else wcol, true)
+	var mega_titles: Dictionary = {
+		"paladin": "Ω 태양의 대성기사 · 레온",
+		"berserker": "Ω 용암 심장의 군주 · 토린",
+		"cleric": "Ω 대천사 성녀 · 세라",
+		"elf": "Ω 천공 폭풍의 신궁 · 카일",
+		"mage": "Ω 오원소 대현자 · 리아",
+		"druid": "Ω 원시 신수왕 · 노아",
+		"necromancer": "Ω 심연의 사신여왕 · 릴리스"
+	}
+	var ph_perks: Dictionary = {
+		"paladin": "황금 성광 파동 · [Q] 트리플 심판의 성광 해방 · 처치 시 +1.4초 연장",
+		"berserker": "저체력 최대 +65% · [Q] 용암 대폭풍 해방 · 처치 시 +1.4초 연장",
+		"cleric": "천벌 낙뢰 + 치유 · [Q] 오성 천벌성역 해방 · 처치 시 +1.4초 연장",
+		"elf": "초고속 회피 · [Q] 쌍둥이 분신 9연발 해방 · 처치 시 +1.4초 연장",
+		"mage": "Q 쿨 가속 · [Q] 삼중 원소 메테오 해방 · 처치 시 +1.4초 연장",
+		"druid": "이속 +35% · [Q] 신수 삼위일체 해방 · 처치 시 +1.4초 연장",
+		"necromancer": "추적 영혼불 · [Q] 사신 영혼 대폭발 해방 · 처치 시 +1.4초 연장"
+	}
+	var m_ptex: Texture2D = hero_portraits.get(hid, hero_textures.get(hid, null)) as Texture2D
+	_trigger_mega_cutin(
+		str(mega_titles.get(hid, "Ω 성화 초월 각성!")),
+		("7/7 진(眞) 각성 · 체력+30% · 공+55% · " + str(ph_perks.get(hid, "[Q] 메가 비기 해방!"))) if is_true_seventh else ("불씨 점화 각성 · " + str(ph_perks.get(hid, "[Q] 메가 비기 활성화!"))),
+		Color(1.0, 0.88, 0.32) if is_true_seventh else wcol, m_ptex, false
+	)
 	_spawn_slash_ring(player_pos, 260.0 if is_true_seventh else 195.0, 0.0, true, Color(1.0, 0.84, 0.28) if is_true_seventh else Color(1.0, 0.62, 0.20), 0.44)
 	_spawn_slash_ring(player_pos, 185.0 if is_true_seventh else 145.0, PI * 0.5, true, wcol, 0.36)
 	_spawn_star_flare(player_pos, Color(1.0, 0.96, 0.66), 92.0 if is_true_seventh else 72.0, 0.40)
 	_trigger_impact_juice(1.20 if is_true_seventh else 0.95, Color(1.0, 0.80, 0.28) if is_true_seventh else Color(1.0, 0.56, 0.20), 0.34 if is_true_seventh else 0.28)
-	var ph_titles: Dictionary = {
-		"paladin": "⚔ 여명의 불씨 점화!",
-		"berserker": "🔥 용암 심장 불씨 폭주!",
-		"cleric": "✦ 대천사 성화 강림!",
-		"elf": "🍃 폭풍의 불씨 각성!",
-		"mage": "✨ 오원소 성운 점화!",
-		"druid": "🐺 원시 군주 불씨 해방!",
-		"necromancer": "💀 사신 불씨 수확!"
-	}
-	var ph_perks: Dictionary = {
-		"paladin": "매 공격 황금 성광 파동 · 처치 시 +1.4초 연장 · [V] 초신성 폭발",
-		"berserker": "저체력 공격 최대 +65%% · 타격 흡혈 · 처치 시 +1.4초 연장",
-		"cleric": "1.4초마다 천벌 낙뢰 + 지속 치유 · 처치 시 +1.4초 연장",
-		"elf": "초고속 잔상 회피(0.18s) · 추가 관통 화살 · 처치 시 연장",
-		"mage": "Q 비기 쿨 2배 가속 · 랜덤 원소 연쇄탄 · 처치 시 연장",
-		"druid": "이속 +35%% · 3타 대지 가시 충격파 · 처치 시 +1.4초 연장",
-		"necromancer": "처치 시 추적 영혼불 2발 사출 + 흡혈 · 처치 시 +1.4초 연장"
-	}
-	if is_true_seventh:
-		_show_area_banner("✦ 진(眞) 일곱 번째 불씨 강림!!", "7/7 완전 점화 · 체력 +30% · 링크 +40% · 공+55% · 초신성 1.6배!", Color(1.0, 0.88, 0.32), 3.4)
-	else:
-		_show_area_banner(str(ph_titles.get(hid, "🔥 불씨 점화!")), str(ph_perks.get(hid, "처치 시 연소 연장 · [V] 즉시 초신성 폭발!")), wcol, 2.8)
 
 func _trigger_ember_supernova() -> void:
 	# 각성 종료 또는 [V] 재입력 시 발동하는 마무리 광역 대폭발 (처치 수 & 진 각성 여부에 비례해 위력 폭증!)
@@ -7298,6 +7457,10 @@ func _grant_boss_lacrima_on_defeat() -> void:
 			_show_toast("군주와의 사투에서 투혼의 라크리마 흡수! (+%d XP · +%dG) 선술집에서 재정비하세요." % [lac_xp, lac_g], 4.8)
 			return
 	_show_toast("영웅이 쓰러졌습니다... 귀환의 불씨가 당신을 선술집으로 이끕니다.", 3.5)
+
+func _trigger_mega_cutin(title: String, sub: String, col: Color, tex: Texture2D, is_boss: bool) -> void:
+	area_banner_timer = 0.0
+	mega_cutin_state = {"t": 0.0, "dur": 1.45, "title": title, "sub": sub, "col": col, "tex": tex, "is_boss": is_boss}
 
 func _spawn_mega_burst(pos: Vector2, col: Color, is_hero_mega: bool) -> void:
 	# 메가진화 시그니처 시퀀스: 공명 구체 수축(0.32s) -> 껍질 파쇄 대폭발 + Ω 문장 섬광(0.68s)!
@@ -10637,6 +10800,16 @@ func _update_hud(dt: float) -> void:
 	if blood_timer > 0.0 and blood_type != "":
 		blood_hud_lbl = "🩸 %s (%.0fs)" % [_get_blood_essence_label(), blood_timer]
 
+	var mega_cutin_d: Dictionary = {}
+	if not mega_cutin_state.is_empty():
+		mega_cutin_d = {
+			"prog": clampf(float(mega_cutin_state["t"]) / maxf(0.1, float(mega_cutin_state["dur"])), 0.0, 1.0),
+			"title": str(mega_cutin_state.get("title", "")),
+			"sub": str(mega_cutin_state.get("sub", "")),
+			"col": mega_cutin_state.get("col", Color(1.0, 0.86, 0.32)) as Color,
+			"tex": mega_cutin_state.get("tex", null),
+			"is_boss": bool(mega_cutin_state.get("is_boss", false))
+		}
 	hud_overlay.call("update_state", {
 		"hp": int(roundf(float(h["hp"]))),
 		"max_hp": int(roundf(float(h["max_hp"]))),
@@ -10647,6 +10820,7 @@ func _update_hud(dt: float) -> void:
 		"link_gauge": link_gauge,
 		"link_dual": _is_doran_active_in_room(),
 		"link_cutin": link_cutin_d,
+		"mega_cutin": mega_cutin_d,
 		"stamina_ratio": stamina / maxf(1.0, max_stamina),
 		"holy_ratio": holy_gauge / 100.0,
 		"xp_ratio": clampf(float(GameState.xp) / maxf(1.0, float(GameState.xp_to_next)), 0.0, 1.0),

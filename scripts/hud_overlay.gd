@@ -60,6 +60,8 @@ var diablo_map_env: String = ""
 var diablo_map_lore: String = ""
 var vfx_flames: Array[Texture2D] = []
 var vfx_flames_gold: Array[Texture2D] = []
+var icon_mega_stone: Texture2D = null
+var mega_cutin: Dictionary = {}
 var can_fast_travel: bool = false
 var boss_intro: Dictionary = {}
 var lord_mode: Dictionary = {}
@@ -191,6 +193,11 @@ func update_state(data: Dictionary, dt: float) -> void:
 		link_cutin = lc_v as Dictionary
 	else:
 		link_cutin = {}
+	var mc_v: Variant = data.get("mega_cutin", {})
+	if mc_v is Dictionary:
+		mega_cutin = mc_v as Dictionary
+	else:
+		mega_cutin = {}
 	auto_slots.clear()
 	var as_v: Variant = data.get("auto_slots", [])
 	if as_v is Array:
@@ -213,6 +220,7 @@ func _draw() -> void:
 	_draw_shrine_buff_bar(font)
 	_draw_bottom_left_slots(font)
 	_draw_khazan_spirit_orbs(font)
+	_draw_mega_cutin(tfont, font)
 	_draw_top_right_badges(font)
 	_draw_combo_counter(font)
 	_draw_diablo_automap(font)
@@ -1180,8 +1188,38 @@ func _draw_khazan_spirit_orbs(font: Font) -> void:
 	draw_string_outline(font, Vector2(base_x - 10.0, base_y + 20.0), hint_s, HORIZONTAL_ALIGNMENT_LEFT, 236.0, 10, 3, Color(0.02, 0.01, 0.02, 0.94))
 	draw_string(font, Vector2(base_x - 10.0, base_y + 20.0), hint_s, HORIZONTAL_ALIGNMENT_LEFT, 236.0, 10, Color(1.0, 0.90, 0.42) if full_embers >= 7 else (Color(1.0, 0.78, 0.36) if full_embers >= 4 else Color(0.82, 0.78, 0.76)))
 
-	# 우측 사선 검날형 링크 오의 게이지 ([G] — 딱딱한 직사각형 제거!)
-	var link_pos: Vector2 = Vector2(514.0, 660.0)
+	# 전용 'Ω 성화 공명석(메가 스톤)' 원형 발동 메달 (클릭 또는 [V] 즉시 발동!)
+	var ms_c: Vector2 = Vector2(534.0, 668.0)
+	var ms_r: float = 24.0
+	var mega_ready: bool = (spirit_gauge >= 7.0 and phantom_ratio <= 0.0)
+	var ignite_ready: bool = (spirit_gauge >= 4.0 and phantom_ratio <= 0.0)
+	var slash_ready: bool = (spirit_gauge >= 2.0 and phantom_ratio <= 0.0)
+	var is_mega_on: bool = (phantom_ratio > 0.0)
+	var ms_pulse: float = 0.84 + sin(pulse_clock * (12.0 if mega_ready or is_mega_on else 5.0)) * 0.16
+	if mega_ready or is_mega_on:
+		draw_circle(ms_c, (ms_r + 12.0) * ms_pulse, Color(1.0, 0.78, 0.24, 0.24))
+		draw_circle(ms_c, (ms_r + 6.0) * ms_pulse, Color(0.92, 0.36, 1.0, 0.22))
+		for sp_m: int in range(4):
+			var sma: float = pulse_clock * 2.8 + float(sp_m) * (PI * 0.5)
+			var smp: Vector2 = ms_c + Vector2(cos(sma), sin(sma)) * (ms_r + 6.0)
+			draw_circle(smp, 2.6, Color(1.0, 0.96, 0.74, 0.96))
+	elif ignite_ready:
+		draw_circle(ms_c, ms_r + 6.0, Color(1.0, 0.48, 0.16, 0.20))
+	draw_circle(ms_c, ms_r, Color(0.05, 0.03, 0.08, 0.96))
+	if icon_mega_stone != null:
+		var ms_tint: Color = Color(1.18, 1.12, 1.0, 1.0) if (mega_ready or is_mega_on) else (Color(1.0, 0.92, 0.85, 0.92) if ignite_ready else (Color(0.84, 0.80, 0.86, 0.78) if slash_ready else Color(0.46, 0.44, 0.52, 0.65)))
+		draw_texture_rect(icon_mega_stone, Rect2(ms_c - Vector2(21.0, 21.0), Vector2(42.0, 42.0)), false, ms_tint)
+	var ms_arc_rat: float = phantom_ratio if is_mega_on else clampf(spirit_gauge / 7.0, 0.0, 1.0)
+	var ms_arc_col: Color = Color(1.0, 0.90, 0.34, 0.98) if (mega_ready or is_mega_on) else (Color(1.0, 0.56, 0.18, 0.92) if ignite_ready else Color(0.68, 0.56, 0.38, 0.78))
+	draw_arc(ms_c, ms_r, 0.0, TAU, 32, Color(0.26, 0.22, 0.30, 0.78), 2.0)
+	if ms_arc_rat > 0.01:
+		draw_arc(ms_c, ms_r, -PI * 0.5, -PI * 0.5 + TAU * ms_arc_rat, 32, ms_arc_col, 2.8)
+	var ms_lbl: String = "초신성[V]" if is_mega_on else ("Ω초월[V]" if mega_ready else ("각성[V]" if ignite_ready else ("일섬[V]" if slash_ready else "Ω [V]")))
+	draw_string_outline(font, Vector2(ms_c.x - 32.0, 704.0), ms_lbl, HORIZONTAL_ALIGNMENT_CENTER, 64.0, 10, 3, Color(0.02, 0.01, 0.02, 0.95))
+	draw_string(font, Vector2(ms_c.x - 32.0, 704.0), ms_lbl, HORIZONTAL_ALIGNMENT_CENTER, 64.0, 10, Color(1.0, 0.94, 0.44) if (mega_ready or is_mega_on) else (Color(1.0, 0.76, 0.36) if ignite_ready else Color(0.84, 0.80, 0.78)))
+
+	# 우측 사선 검날형 링크 오의 게이지 ([G] / [E] 스마트 통합!)
+	var link_pos: Vector2 = Vector2(578.0, 660.0)
 	var link_rat: float = clampf(link_gauge / 100.0, 0.0, 1.0)
 	var link_rdy: bool = link_gauge >= 100.0
 	var lp_p: float = 0.82 + sin(pulse_clock * 10.0) * 0.18 if link_rdy else 1.0
@@ -1199,6 +1237,48 @@ func _draw_khazan_spirit_orbs(font: Font) -> void:
 	# 전투 중 상황별 스마트 키 프롬프트
 	if context_prompt != "":
 		var cp_p: float = 0.78 + sin(pulse_clock * 11.0) * 0.22
-		var cp_pos: Vector2 = Vector2(440.0, 578.0)
+		var cp_pos: Vector2 = Vector2(440.0, 560.0)
 		_draw_tapered_bar(cp_pos, 400.0, 32.0, 16.0, 1.0, Color(0.05, 0.03, 0.06, 0.88 * cp_p), Color(0.06, 0.035, 0.075, 0.84 * cp_p), Color(context_col.r, context_col.g, context_col.b, 0.14), Color(context_col.r, context_col.g, context_col.b, 0.96 * cp_p))
 		draw_string(font, cp_pos + Vector2(0.0, 21.0), context_prompt, HORIZONTAL_ALIGNMENT_CENTER, 390.0, 14, Color(1.0, 0.96, 0.84))
+
+func _draw_mega_cutin(tfont: Font, font: Font) -> void:
+	if mega_cutin.is_empty():
+		return
+	var prog: float = clampf(float(mega_cutin.get("prog", 0.0)), 0.0, 1.0)
+	var ease_in: float = 1.0 - pow(1.0 - clampf(prog / 0.20, 0.0, 1.0), 3.0)
+	var fade_out: float = clampf((1.0 - prog) / 0.24, 0.0, 1.0)
+	var a: float = minf(ease_in, fade_out)
+	if a <= 0.02:
+		return
+	var col: Color = mega_cutin.get("col", Color(1.0, 0.84, 0.30)) as Color
+	var is_boss_m: bool = bool(mega_cutin.get("is_boss", false))
+	var slide_x: float = lerpf(420.0 if is_boss_m else -420.0, 0.0, ease_in)
+	var y_mid: float = 198.0
+	var band_poly: PackedVector2Array = PackedVector2Array([
+		Vector2(slide_x - 40.0, y_mid - 42.0), Vector2(1320.0 + slide_x, y_mid - 58.0),
+		Vector2(1320.0 + slide_x, y_mid + 34.0), Vector2(slide_x - 40.0, y_mid + 50.0)
+	])
+	draw_colored_polygon(band_poly, Color(0.09, 0.018, 0.036, 0.90 * a) if is_boss_m else Color(0.045, 0.036, 0.078, 0.90 * a))
+	for sli: int in range(3):
+		var sy_off: float = float(sli - 1) * 24.0
+		draw_line(Vector2(slide_x - 20.0, y_mid + sy_off + 6.0), Vector2(1300.0 + slide_x, y_mid + sy_off - 10.0), Color(col.r, col.g, col.b, (0.14 if sli == 1 else 0.08) * a), 2.0 if sli == 1 else 1.2)
+	draw_line(band_poly[0], band_poly[1], Color(col.r, col.g, col.b, 0.98 * a), 3.4)
+	draw_line(band_poly[3], band_poly[2], Color(1.0, 0.95, 0.72, 0.94 * a), 2.4)
+	var ptex: Texture2D = mega_cutin.get("tex", null) as Texture2D
+	var px_c: float = (935.0 if is_boss_m else 198.0) + slide_x
+	if ptex != null:
+		draw_rect(Rect2(px_c - 4.0, y_mid - 47.0, 98.0, 98.0), Color(0.02, 0.015, 0.03, 0.95 * a))
+		draw_texture_rect(ptex, Rect2(px_c, y_mid - 43.0, 90.0, 90.0), false, Color(1.0, 1.0, 1.0, a))
+		draw_rect(Rect2(px_c - 4.0, y_mid - 47.0, 98.0, 98.0), Color(col.r, col.g, col.b, 0.98 * a), false, 2.5)
+	if icon_mega_stone != null:
+		var sx_c: float = px_c + (108.0 if not is_boss_m else -62.0)
+		draw_circle(Vector2(sx_c + 26.0, y_mid - 2.0), 30.0, Color(col.r, col.g, col.b, 0.24 * a))
+		draw_texture_rect(icon_mega_stone, Rect2(sx_c, y_mid - 28.0, 52.0, 52.0), false, Color(1.0, 1.0, 1.0, a))
+	var tx_c: float = (372.0 if not is_boss_m else 210.0) + slide_x
+	var al_c: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT if not is_boss_m else HORIZONTAL_ALIGNMENT_RIGHT
+	var title_m: String = str(mega_cutin.get("title", "Ω 성화 초월 각성!"))
+	var sub_m: String = str(mega_cutin.get("sub", "MEGA EVOLUTION · 전용 메가 비기 해방!"))
+	draw_string_outline(tfont, Vector2(tx_c, y_mid - 2.0), title_m, al_c, 640.0, 28, 5, Color(0.02, 0.01, 0.02, 0.98 * a))
+	draw_string(tfont, Vector2(tx_c, y_mid - 2.0), title_m, al_c, 640.0, 28, Color(1.0, 0.92, 0.44, a) if not is_boss_m else Color(1.0, 0.46, 0.34, a))
+	draw_string_outline(font, Vector2(tx_c, y_mid + 26.0), sub_m, al_c, 640.0, 13, 3, Color(0.02, 0.01, 0.02, 0.95 * a))
+	draw_string(font, Vector2(tx_c, y_mid + 26.0), sub_m, al_c, 640.0, 13, Color(1.0, 0.97, 0.86, a))
