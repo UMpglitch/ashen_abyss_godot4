@@ -2,36 +2,36 @@ class_name SfxBank
 extends RefCounted
 
 const SFX_DIR: String = "res://assets/audio/sfx/"
+const MIX_RATE: int = 44100
 
 static func build_streams() -> Dictionary:
 	var streams: Dictionary = {
-		"slash": _make_wave(0.10, 520.0, 105.0, 0.36, true),
-		"hit": _make_heavy_boom(0.11, 240.0, 52.0, 0.54),
-		"crit": _make_heavy_boom(0.19, 540.0, 85.0, 0.62),
-		"brutal": _make_heavy_boom(0.36, 380.0, 38.0, 0.68),
-		"warn": _make_metal_clash(0.14, 1680.0, 0.36),
-		"roll": _make_wave(0.11, 240.0, 84.0, 0.28, true),
-		"just_dodge": _make_two_tone_chime(0.24, 587.33, 1174.66, 0.38),
-		"magic": _make_wave(0.15, 290.0, 740.0, 0.32, false),
-		"fairy": _make_two_tone_chime(0.30, 783.99, 1318.51, 0.34),
-		"gem_pick": _make_two_tone_chime(0.14, 1318.51, 1975.53, 0.24),
-		"portal": _make_wave(0.24, 340.0, 820.0, 0.32, false),
-		"carve": _make_wave(0.16, 440.0, 680.0, 0.32, false),
-		"forge_hit": _make_metal_clash(0.26, 920.0, 0.46),
-		"forge_done": _make_metal_clash(0.42, 740.0, 0.48),
-		"boss_roar": _make_heavy_boom(0.42, 165.0, 38.0, 0.52),
-		"trap": _make_wave(0.22, 260.0, 95.0, 0.42, true),
-		"shop_open": _make_two_tone_chime(0.34, 659.25, 987.77, 0.28),
-		"coin_buy": _make_two_tone_chime(0.24, 1174.66, 1760.0, 0.30),
-		"shop_deny": _make_wave(0.18, 210.0, 140.0, 0.30, false),
-		"paper_open": _make_wave(0.14, 520.0, 260.0, 0.20, true),
-		"ui_hover": _make_wave(0.04, 620.0, 780.0, 0.09, false),
-		"guard_up": _make_wave(0.09, 320.0, 480.0, 0.22, false),
-		"guard_block": _make_metal_clash(0.16, 520.0, 0.42),
-		"parry": _make_metal_clash(0.38, 1280.0, 0.52)
+		"slash": _make_steel_slash(0.14, 920.0, 190.0, 0.50),
+		"hit": _make_heavy_boom(0.15, 220.0, 48.0, 0.68, false),
+		"crit": _make_heavy_boom(0.24, 480.0, 62.0, 0.78, true),
+		"brutal": _make_heavy_boom(0.46, 340.0, 34.0, 0.86, true),
+		"warn": _make_metal_clash(0.16, 1740.0, 0.42),
+		"roll": _make_steel_slash(0.13, 380.0, 110.0, 0.34),
+		"just_dodge": _make_harmonic_chime(0.28, 587.33, 880.0, 1174.66, 0.44),
+		"magic": _make_arcane_whoosh(0.22, 310.0, 860.0, 0.40),
+		"fairy": _make_harmonic_chime(0.38, 659.25, 987.77, 1318.51, 0.40),
+		"gem_pick": _make_harmonic_chime(0.16, 1046.50, 1567.98, 2093.0, 0.28),
+		"portal": _make_arcane_whoosh(0.32, 260.0, 740.0, 0.42),
+		"carve": _make_steel_slash(0.18, 640.0, 320.0, 0.38),
+		"forge_hit": _make_metal_clash(0.32, 860.0, 0.56),
+		"forge_done": _make_metal_clash(0.52, 680.0, 0.62),
+		"boss_roar": _make_heavy_boom(0.56, 148.0, 32.0, 0.72, false),
+		"trap": _make_heavy_boom(0.24, 290.0, 74.0, 0.54, false),
+		"shop_open": _make_harmonic_chime(0.34, 523.25, 783.99, 1046.50, 0.32),
+		"coin_buy": _make_harmonic_chime(0.26, 1174.66, 1479.98, 1760.0, 0.34),
+		"shop_deny": _make_heavy_boom(0.16, 190.0, 115.0, 0.36, false),
+		"paper_open": _make_steel_slash(0.13, 620.0, 280.0, 0.24),
+		"ui_hover": _make_harmonic_chime(0.05, 740.0, 1110.0, 0.0, 0.14),
+		"guard_up": _make_metal_clash(0.11, 560.0, 0.30),
+		"guard_block": _make_metal_clash(0.20, 480.0, 0.54),
+		"parry": _make_metal_clash(0.46, 1320.0, 0.66)
 	}
 	# Steam 출시용 실녹음 Foley 효과음 자동 로더:
-	# res://assets/audio/sfx/<key>.wav (또는 .ogg / .mp3) 파일이 있으면 합성음을 자동 교체!
 	var exts: Array[String] = [".wav", ".ogg", ".mp3"]
 	for key_v: Variant in streams.keys():
 		var key: String = str(key_v)
@@ -44,105 +44,130 @@ static func build_streams() -> Dictionary:
 					break
 	return streams
 
-static func _make_metal_clash(dur: float, base_f: float, vol: float) -> AudioStreamWAV:
-	# 카잔·세키로식 금속 배음("깡—!") 패링·강철 충돌 파형 합성
-	var rate: int = 22050
-	var count: int = int(dur * float(rate))
+static func _pack_pcm16(samples: PackedFloat32Array) -> AudioStreamWAV:
+	var count: int = samples.size()
 	var data: PackedByteArray = PackedByteArray()
-	data.resize(count)
+	data.resize(count * 2)
+	for i: int in range(count):
+		var s: int = int(clampf(samples[i], -1.0, 1.0) * 32767.0)
+		data[i * 2] = s & 0xFF
+		data[i * 2 + 1] = (s >> 8) & 0xFF
+	var wav: AudioStreamWAV = AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = MIX_RATE
+	wav.stereo = false
+	wav.data = data
+	return wav
+
+static func _make_steel_slash(dur: float, f0: float, f1: float, vol: float) -> AudioStreamWAV:
+	# 다층 강철 검격: 밴드패스 바람 가르기 + 칼날 고역 쉬머 + 묵직한 저중역 컷!
+	var count: int = int(dur * float(MIX_RATE))
+	var out: PackedFloat32Array = PackedFloat32Array()
+	out.resize(count)
+	var ph: float = 0.0
+	var edge_ph: float = 0.0
+	var lp1: float = 0.0
+	var lp2: float = 0.0
+	for i: int in range(count):
+		var t: float = float(i) / float(maxi(1, count))
+		var atk_env: float = clampf(t * 28.0, 0.0, 1.0)
+		var env: float = atk_env * exp(-t * 7.8) * vol
+		var freq: float = lerpf(f0, f1, pow(t, 0.55))
+		ph += TAU * freq / float(MIX_RATE)
+		edge_ph += TAU * (freq * 3.15) / float(MIX_RATE)
+		var raw_n: float = randf_range(-1.0, 1.0)
+		var cut_a: float = clampf(lerpf(0.32, 0.07, t), 0.03, 0.45)
+		lp1 += (raw_n - lp1) * cut_a
+		lp2 += (lp1 - lp2) * (cut_a * 0.55)
+		var whoosh: float = (lp1 - lp2) * 1.85
+		var blade: float = sin(ph) * 0.28 + sin(edge_ph) * 0.14 * exp(-t * 14.0)
+		out[i] = tanh((whoosh + blade) * 1.45) * env
+	return _pack_pcm16(out)
+
+static func _make_metal_clash(dur: float, base_f: float, vol: float) -> AudioStreamWAV:
+	# 세키로·카잔식 고공명 강철 패링("깡—!") + 쇳소리 잔향 & 임팩트 펀치!
+	var count: int = int(dur * float(MIX_RATE))
+	var out: PackedFloat32Array = PackedFloat32Array()
+	out.resize(count)
+	var p1: float = 0.0
+	var p2: float = 0.0
+	var p3: float = 0.0
+	var p4: float = 0.0
+	var sub_p: float = 0.0
+	for i: int in range(count):
+		var t: float = float(i) / float(maxi(1, count))
+		p1 += TAU * base_f / float(MIX_RATE)
+		p2 += TAU * (base_f * 2.756) / float(MIX_RATE)
+		p3 += TAU * (base_f * 5.404) / float(MIX_RATE)
+		p4 += TAU * (base_f * 1.012) / float(MIX_RATE)
+		sub_p += TAU * maxf(68.0, base_f * 0.14) / float(MIX_RATE)
+		var ring: float = (sin(p1) * 0.36 + sin(p4) * 0.26) * exp(-t * 4.8)
+		ring += sin(p2) * 0.24 * exp(-t * 7.6) + sin(p3) * 0.14 * exp(-t * 12.0)
+		var punch: float = sin(sub_p) * exp(-t * 22.0) * 0.45
+		var spark: float = randf_range(-1.0, 1.0) * exp(-t * 58.0) * 0.85
+		out[i] = tanh((ring + punch + spark) * 1.35) * vol
+	return _pack_pcm16(out)
+
+static func _make_heavy_boom(dur: float, f0: float, f1: float, vol: float, add_steel: bool) -> AudioStreamWAV:
+	# 시네마틱 타격/치명타/브루탈/보스 포효: 45Hz 서브베이스 + 중역 펀치 + 크런치 + (선택)강철 파열음!
+	var count: int = int(dur * float(MIX_RATE))
+	var out: PackedFloat32Array = PackedFloat32Array()
+	out.resize(count)
+	var ph: float = 0.0
+	var sub_p: float = 0.0
+	var st_p: float = 0.0
+	var lp_n: float = 0.0
+	for i: int in range(count):
+		var t: float = float(i) / float(maxi(1, count))
+		var freq: float = lerpf(f0, f1, pow(t, 0.45))
+		ph += TAU * freq / float(MIX_RATE)
+		sub_p += TAU * maxf(32.0, freq * 0.46) / float(MIX_RATE)
+		st_p += TAU * 1480.0 / float(MIX_RATE)
+		var body: float = sin(ph) * 0.50 + sin(sub_p) * 0.58
+		lp_n += (randf_range(-1.0, 1.0) - lp_n) * 0.26
+		var crunch: float = lp_n * exp(-t * 20.0) * 0.72
+		var steel: float = (sin(st_p) * 0.24 + sin(st_p * 2.4) * 0.14) * exp(-t * 11.0) if add_steel else 0.0
+		var env: float = clampf(t * 90.0, 0.0, 1.0) * exp(-t * 4.9) * vol
+		out[i] = tanh((body + crunch + steel) * 1.55) * env
+	return _pack_pcm16(out)
+
+static func _make_arcane_whoosh(dur: float, f0: float, f1: float, vol: float) -> AudioStreamWAV:
+	var count: int = int(dur * float(MIX_RATE))
+	var out: PackedFloat32Array = PackedFloat32Array()
+	out.resize(count)
+	var ph: float = 0.0
+	var ph2: float = 0.0
+	var lp: float = 0.0
+	for i: int in range(count):
+		var t: float = float(i) / float(maxi(1, count))
+		var freq: float = lerpf(f0, f1, t)
+		ph += TAU * freq / float(MIX_RATE)
+		ph2 += TAU * (freq * 1.505) / float(MIX_RATE)
+		lp += (randf_range(-1.0, 1.0) - lp) * 0.14
+		var env: float = sin(t * PI) * exp(-t * 2.4) * vol
+		out[i] = tanh((sin(ph) * 0.46 + sin(ph2) * 0.30 + lp * 0.48) * 1.25) * env
+	return _pack_pcm16(out)
+
+static func _make_harmonic_chime(dur: float, f1: float, f2: float, f3: float, vol: float) -> AudioStreamWAV:
+	var count: int = int(dur * float(MIX_RATE))
+	var out: PackedFloat32Array = PackedFloat32Array()
+	out.resize(count)
+	var s2: int = int(float(count) * 0.22)
+	var s3: int = int(float(count) * 0.44)
 	var p1: float = 0.0
 	var p2: float = 0.0
 	var p3: float = 0.0
 	for i: int in range(count):
 		var t: float = float(i) / float(maxi(1, count))
-		p1 += TAU * base_f / float(rate)
-		p2 += TAU * (base_f * 2.76) / float(rate)
-		p3 += TAU * (base_f * 5.40) / float(rate)
-		var ring: float = sin(p1) * 0.52 + sin(p2) * 0.30 + sin(p3) * 0.18
-		var crack: float = randf_range(-1.0, 1.0) * exp(-t * 48.0) * 0.75
-		var env: float = exp(-t * 7.2) * vol
-		var v: int = int(clampf((ring + crack) * env, -1.0, 1.0) * 127.0)
-		data[i] = v & 0xFF
-	var wav: AudioStreamWAV = AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_8_BITS
-	wav.mix_rate = rate
-	wav.stereo = false
-	wav.data = data
-	return wav
-
-static func _make_heavy_boom(dur: float, f0: float, f1: float, vol: float) -> AudioStreamWAV:
-	# 저역 서브베이스 + 임팩트 노이즈가 깔리는 묵직한 타격/브루탈/포효 합성
-	var rate: int = 22050
-	var count: int = int(dur * float(rate))
-	var data: PackedByteArray = PackedByteArray()
-	data.resize(count)
-	var phase: float = 0.0
-	var sub_p: float = 0.0
-	for i: int in range(count):
-		var t: float = float(i) / float(maxi(1, count))
-		var freq: float = lerpf(f0, f1, pow(t, 0.55))
-		phase += TAU * freq / float(rate)
-		sub_p += TAU * maxf(36.0, freq * 0.48) / float(rate)
-		var body: float = sin(phase) * 0.55 + sin(sub_p) * 0.45
-		var snap: float = randf_range(-1.0, 1.0) * exp(-t * 24.0) * 0.55
-		var env: float = exp(-t * 5.5) * vol
-		var v: int = int(clampf(tanh((body + snap) * 1.4) * env, -1.0, 1.0) * 127.0)
-		data[i] = v & 0xFF
-	var wav: AudioStreamWAV = AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_8_BITS
-	wav.mix_rate = rate
-	wav.stereo = false
-	wav.data = data
-	return wav
-
-static func _make_wave(dur: float, f0: float, f1: float, vol: float, noisy: bool) -> AudioStreamWAV:
-	var rate: int = 22050
-	var count: int = int(dur * float(rate))
-	var data: PackedByteArray = PackedByteArray()
-	data.resize(count)
-	var phase: float = 0.0
-	for i: int in range(count):
-		var t: float = float(i) / float(maxi(1, count))
-		var freq: float = lerpf(f0, f1, t)
-		phase += TAU * freq / float(rate)
-		var env: float = (1.0 - t) * vol
-		var s: float = sin(phase)
-		if noisy:
-			s = s * 0.55 + randf_range(-1.0, 1.0) * 0.45
-		var v: int = int(clampf(s * env, -1.0, 1.0) * 127.0)
-		data[i] = v & 0xFF
-	var wav: AudioStreamWAV = AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_8_BITS
-	wav.mix_rate = rate
-	wav.stereo = false
-	wav.data = data
-	return wav
-
-static func _make_two_tone_chime(dur: float, f1: float, f2: float, vol: float) -> AudioStreamWAV:
-	var rate: int = 22050
-	var count: int = int(dur * float(rate))
-	var split: int = int(float(count) * 0.38)
-	var data: PackedByteArray = PackedByteArray()
-	data.resize(count)
-	var p1: float = 0.0
-	var p2: float = 0.0
-	for i: int in range(count):
-		var t: float = float(i) / float(maxi(1, count))
-		p1 += TAU * f1 / float(rate)
-		var sig: float = sin(p1) * 0.65 + sin(p1 * 2.0) * 0.25 + sin(p1 * 3.0) * 0.10
-		var env1: float = exp(-t * 6.5)
-		var total: float = sig * env1 * 0.75
-		if i >= split:
-			var t2: float = float(i - split) / float(maxi(1, count - split))
-			p2 += TAU * f2 / float(rate)
-			var sig2: float = sin(p2) * 0.68 + sin(p2 * 2.0) * 0.22 + sin(p2 * 3.0) * 0.10
-			var env2: float = exp(-t2 * 5.2)
-			total += sig2 * env2 * 0.90
-		var v: int = int(clampf(total * vol, -1.0, 1.0) * 127.0)
-		data[i] = v & 0xFF
-	var wav: AudioStreamWAV = AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_8_BITS
-	wav.mix_rate = rate
-	wav.stereo = false
-	wav.data = data
-	return wav
+		p1 += TAU * f1 / float(MIX_RATE)
+		var sig: float = (sin(p1) * 0.62 + sin(p1 * 2.0) * 0.24 + sin(p1 * 3.0) * 0.08) * exp(-t * 6.0) * 0.65
+		if f2 > 1.0 and i >= s2:
+			var t2: float = float(i - s2) / float(maxi(1, count - s2))
+			p2 += TAU * f2 / float(MIX_RATE)
+			sig += (sin(p2) * 0.64 + sin(p2 * 2.0) * 0.22) * exp(-t2 * 5.2) * 0.60
+		if f3 > 1.0 and i >= s3:
+			var t3: float = float(i - s3) / float(maxi(1, count - s3))
+			p3 += TAU * f3 / float(MIX_RATE)
+			sig += (sin(p3) * 0.66 + sin(p3 * 2.0) * 0.20) * exp(-t3 * 4.5) * 0.65
+		out[i] = clampf(sig * vol, -1.0, 1.0)
+	return _pack_pcm16(out)
