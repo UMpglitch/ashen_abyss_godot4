@@ -1507,11 +1507,11 @@ func _on_sample_demo_pressed() -> void:
 	GameState._reset_state_in_memory()
 	GameState.select_hero("paladin")
 	var sp_prog: Dictionary = GameState.get_prog("paladin")
-	sp_prog["level"] = 5
-	sp_prog["sp"] = 6
-	sp_prog["bonus_hp"] = 50.0
-	sp_prog["bonus_atk"] = 11.0
-	sp_prog["bonus_def"] = 6.0
+	sp_prog["level"] = 3
+	sp_prog["sp"] = 4
+	sp_prog["bonus_hp"] = 20.0
+	sp_prog["bonus_atk"] = 4.0
+	sp_prog["bonus_def"] = 2.0
 	GameState.gold = 950
 	GameState.populate_sample_lineage_gear()
 	GameState.potions = GameState.max_potions
@@ -1884,11 +1884,11 @@ func _generate_dungeon() -> void:
 			"requires_secret": bool(d.get("secret", false)),
 			"cleared": is_safe,
 			"visited": (r_idx == 0),
-			"has_chest": (rtype == "altar" or rtype == "secret" or (rtype == "combat" and randf() < 0.45)),
-			"chest_opened": false, "chest_is_mimic": (rtype != "secret" and randf() < 0.32),
-			"has_book": (rtype == "secret" or (rtype == "elite" and randf() < 0.65)),
-			"book_opened": false, "book_is_mimic": (rtype != "secret" and randf() < 0.32),
-			"has_shrine": ((rtype == "combat" or rtype == "elite" or rtype == "rescue") and randf() < 0.58),
+			"has_chest": (rtype == "secret" or (rtype == "altar" and randf() < 0.45) or (rtype == "combat" and randf() < 0.18)),
+			"chest_opened": false, "chest_is_mimic": (rtype != "secret" and randf() < 0.28),
+			"has_book": ((rtype == "secret" and randf() < 0.55) or (rtype == "elite" and randf() < 0.22)),
+			"book_opened": false, "book_is_mimic": (rtype != "secret" and randf() < 0.28),
+			"has_shrine": ((rtype == "combat" or rtype == "elite" or rtype == "rescue") and randf() < 0.28),
 			"shrine_used": false,
 			"shrine_kind": s_kind,
 			"shrine_pos": Vector2(ROOM_W * 0.50, ROOM_H * 0.24),
@@ -2224,30 +2224,52 @@ func _spawn_enemy(kind: String, pos: Vector2, mult: float, make_elite: bool = fa
 	var r: float = 18.0
 	var draw_sz: float = 54.0
 	var e_name: String = "스켈레톤"
+	# 스테이지별 고유 몬스터 생태계 (ST1~ST5마다 이름·외형 색감·속성 투사체 완전 차별화!)
+	var st_i_m: int = clampi(current_stage_idx, 0, 4)
+	var st_names_skel: Array[String] = ["부패한 해골 보초", "묘지 망령 기사", "잿빛 중갑 해골", "설산 빙골병", "고대 용골 기사"]
+	var st_names_war: Array[String] = ["고블린 약탈병", "저주받은 구울 전사", "흑요석 근위병", "동토의 얼음전사", "용혈 근위대"]
+	var st_names_mage: Array[String] = ["고블린 주술사", "네크로맨서 시종", "화염 교단 술사", "빙결 서리술사", "적룡 화염술사"]
+	var st_names_chg: Array[String] = ["숲 멧돼지 돌격수", "원혼 돌진수", "용암 뿔마수", "서리 늑대돌격수", "지옥 불꽃 마수"]
+	var st_tints: Array[Color] = [
+		Color(1.0, 1.0, 1.0, 1.0),
+		Color(0.80, 0.76, 1.22, 1.0),
+		Color(1.24, 0.80, 0.66, 1.0),
+		Color(0.72, 0.96, 1.28, 1.0),
+		Color(1.30, 0.70, 0.62, 1.0)
+	]
+	var st_pcols: Array[Color] = [
+		Color(0.42, 0.95, 0.45),
+		Color(0.76, 0.32, 1.0),
+		Color(1.0, 0.44, 0.14),
+		Color(0.36, 0.88, 1.0),
+		Color(1.0, 0.24, 0.18)
+	]
+	var biome_tint: Color = st_tints[st_i_m]
+	var biome_pcol: Color = st_pcols[st_i_m]
+
 	match kind:
 		"skeleton":
-			hp_val = 48.0 * mult; atk_val = 11.0 * mult; spd_val = 118.0; r = 16.0; draw_sz = 46.0; e_name = "해골 병사"
+			hp_val = 58.0 * mult; atk_val = 12.0 * mult; spd_val = 118.0; r = 16.0; draw_sz = 48.0; e_name = st_names_skel[st_i_m]
 		"warrior":
-			hp_val = 72.0 * mult; atk_val = 15.0 * mult; spd_val = 94.0; r = 20.0; draw_sz = 58.0; e_name = "고블린 전사"
+			hp_val = 84.0 * mult; atk_val = 16.0 * mult; spd_val = 96.0; r = 20.0; draw_sz = 58.0; e_name = st_names_war[st_i_m]
 		"mage":
-			hp_val = 54.0 * mult; atk_val = 16.0 * mult; spd_val = 82.0; r = 18.0; draw_sz = 54.0; e_name = "어둠 술사"
+			hp_val = 64.0 * mult; atk_val = 17.0 * mult; spd_val = 84.0; r = 18.0; draw_sz = 54.0; e_name = st_names_mage[st_i_m]
 		"charger":
-			hp_val = 108.0 * mult; atk_val = 21.0 * mult; spd_val = 132.0; r = 28.0; draw_sz = 88.0
-			e_name = str(STAGE_INFO[current_stage_idx]["mob_animal"])
+			hp_val = 126.0 * mult; atk_val = 22.0 * mult; spd_val = 132.0; r = 28.0; draw_sz = 88.0; e_name = st_names_chg[st_i_m]
 		"mimic":
-			hp_val = 140.0 * mult; atk_val = 22.0 * mult; spd_val = 118.0; r = 23.0; draw_sz = 66.0; e_name = "탐욕의 미믹"
+			hp_val = 175.0 * mult; atk_val = 24.0 * mult; spd_val = 118.0; r = 23.0; draw_sz = 66.0; e_name = "탐욕의 미믹"
 		"book_monster":
-			hp_val = 115.0 * mult; atk_val = 19.0 * mult; spd_val = 92.0; r = 21.0; draw_sz = 60.0; e_name = "금기의 마도서"
+			hp_val = 140.0 * mult; atk_val = 20.0 * mult; spd_val = 92.0; r = 21.0; draw_sz = 60.0; e_name = "금기의 마도서"
 		"goblin":
-			hp_val = 95.0 * mult; atk_val = 0.0; spd_val = 145.0; r = 16.0; draw_sz = 48.0; e_name = "보물 고블린"
+			hp_val = 135.0 * mult; atk_val = 0.0; spd_val = 145.0; r = 16.0; draw_sz = 48.0; e_name = "보물 고블린"
 
 	var affix_key: String = ""
 	var affix_col: Color = Color(1.0, 0.84, 0.34)
 	if make_elite and kind != "goblin":
 		var affixes: Array[String] = ["fire", "frost", "frenzy", "vamp"]
 		affix_key = affixes[randi() % affixes.size()]
-		hp_val *= 1.55
-		atk_val *= 1.18
+		hp_val *= 1.85
+		atk_val *= 1.22
 		r *= 1.12
 		draw_sz *= 1.18
 		match affix_key:
@@ -2265,18 +2287,19 @@ func _spawn_enemy(kind: String, pos: Vector2, mult: float, make_elite: bool = fa
 				e_name = "🩸[흡혈] " + e_name
 				affix_col = Color(0.84, 0.32, 0.96)
 
-	# 2D 카잔급 난이도 보정 (체력 ×1.55 · 공격력 ×1.58 · 기동성 ×1.18)
-	var ng_hp_m: float = GameState.get_ng_enemy_hp_mult() * 1.55
-	var ng_atk_m: float = GameState.get_ng_enemy_atk_mult() * 1.58
+	# 묵직한 디아블로·소울라이크 전투 템포 (잡몹·정예 3초 컷 방지: 체력 ×2.75!)
+	var ng_hp_m: float = GameState.get_ng_enemy_hp_mult() * 2.75
+	var ng_atk_m: float = GameState.get_ng_enemy_atk_mult() * 1.62
 	hp_val = roundf(hp_val * ng_hp_m)
 	atk_val = roundf(atk_val * ng_atk_m)
-	spd_val *= 1.18
+	spd_val *= 1.16
 
 	var has_post: bool = (kind == "charger" or kind == "mimic" or affix_key != "")
-	var post_max: float = roundf(hp_val * 0.68) if has_post else 0.0
+	var post_max: float = roundf(hp_val * 0.65) if has_post else 0.0
 	enemies.append({
 		"uid": randi(),
 		"kind": kind, "name": e_name, "affix": affix_key, "affix_col": affix_col,
+		"biome_tint": biome_tint, "proj_col": biome_pcol,
 		"pos": pos, "vel": Vector2.ZERO, "hp": hp_val, "max_hp": hp_val,
 		"posture": post_max, "max_posture": post_max, "exhausted": 0.0,
 		"atk": atk_val, "spd": spd_val, "r": r, "draw": draw_sz, "is_boss": false,
@@ -3967,8 +3990,9 @@ func _update_dungeon(dt: float) -> void:
 							_damage_player(int(float(e["atk"]) * 1.20), false)
 				elif wtype == "mage_cast":
 					e["squash"] = Vector2(0.84, 1.20)
-					enemy_projs.append({"pos": epos + wdir * 16.0, "vel": wdir * 320.0, "atk": float(e["atk"]), "col": Color(0.85, 0.3, 1.0), "r": 7.5, "life": 3.0, "elem": "dark"})
-					_spawn_star_flare(epos + wdir * 16.0, Color(0.88, 0.42, 1.0), 20.0, 0.16)
+					var m_pcol: Color = e.get("proj_col", Color(0.85, 0.3, 1.0)) as Color
+					enemy_projs.append({"pos": epos + wdir * 16.0, "vel": wdir * 320.0, "atk": float(e["atk"]), "col": m_pcol, "r": 7.5, "life": 3.0, "elem": "dark"})
+					_spawn_star_flare(epos + wdir * 16.0, m_pcol, 20.0, 0.16)
 					e["cd"] = 1.38
 				elif wtype == "boss_atk":
 					e["squash"] = Vector2(1.24, 0.80)
@@ -4418,24 +4442,29 @@ func _update_dungeon(dt: float) -> void:
 				_activate_dungeon_portal(p)
 				break
 
-func _spawn_loot_drop(pos: Vector2, force_relic: bool = false) -> void:
+func _spawn_loot_drop(pos: Vector2, force_relic: bool = false, source: String = "mob") -> void:
+	# 디아블로 / POE 스타일 희소 드랍 & 전 클래스 랜덤 장비(악세사리는 공용)!
 	var drop_p: Vector2 = pos + Vector2(randf_range(-28.0, 28.0), randf_range(-20.0, 20.0))
 	drop_p.x = clampf(drop_p.x, 82.0, ROOM_W - 82.0)
 	drop_p.y = clampf(drop_p.y, 92.0, ROOM_H - 92.0)
-	if force_relic or randf() < 0.45:
-		var rel: Dictionary = RELIC_DROPS[randi() % RELIC_DROPS.size()]
+	if force_relic or randf() < 0.26:
+		var g_item: Dictionary = GameState.roll_diablo_gear_drop(current_stage_idx + 1, source)
+		var g_rar: String = str(g_item.get("rarity", "일반"))
+		var g_col: Color = _get_gear_rarity_color(g_rar)
+		var req_tag: String = GameState.get_gear_req_short(g_item)
 		loot_drops.append({
-			"pos": drop_p, "kind": "relic", "name": str(rel["name"]), "rarity": str(rel["rarity"]),
-			"col": rel["col"] as Color, "data": rel, "life": 45.0, "phase": randf_range(0.0, TAU)
+			"pos": drop_p, "kind": "gear",
+			"name": "[%s] %s" % [req_tag, str(g_item.get("name", "장비"))],
+			"rarity": g_rar, "col": g_col, "data": g_item, "life": 50.0, "phase": randf_range(0.0, TAU)
 		})
 	else:
 		var roll_o: float = randf()
-		if roll_o < 0.45:
-			loot_drops.append({"pos": drop_p, "kind": "heal_orb", "name": "생명의 영혼구 (+25% HP)", "rarity": "보급", "col": Color(0.38, 0.96, 0.56), "data": {}, "life": 35.0, "phase": randf_range(0.0, TAU)})
-		elif roll_o < 0.80:
-			loot_drops.append({"pos": drop_p, "kind": "spirit_orb", "name": "불씨 결정 (+2 불씨)", "rarity": "보급", "col": Color(1.0, 0.52, 0.20), "data": {}, "life": 35.0, "phase": randf_range(0.0, TAU)})
+		if roll_o < 0.48:
+			loot_drops.append({"pos": drop_p, "kind": "heal_orb", "name": "생명의 영혼구 (+18% HP)", "rarity": "보급", "col": Color(0.38, 0.96, 0.56), "data": {}, "life": 32.0, "phase": randf_range(0.0, TAU)})
+		elif roll_o < 0.86:
+			loot_drops.append({"pos": drop_p, "kind": "spirit_orb", "name": "불씨 결정 (+1.5 불씨)", "rarity": "보급", "col": Color(1.0, 0.52, 0.20), "data": {}, "life": 32.0, "phase": randf_range(0.0, TAU)})
 		else:
-			loot_drops.append({"pos": drop_p, "kind": "potion_drop", "name": "고대 비약 (+1 포션)", "rarity": "희귀", "col": Color(0.42, 0.86, 1.0), "data": {}, "life": 35.0, "phase": randf_range(0.0, TAU)})
+			loot_drops.append({"pos": drop_p, "kind": "potion_drop", "name": "고대 비약 (+1 포션)", "rarity": "희귀", "col": Color(0.42, 0.86, 1.0), "data": {}, "life": 32.0, "phase": randf_range(0.0, TAU)})
 
 func _update_loot_drops(dt: float) -> void:
 	for i: int in range(loot_drops.size() - 1, -1, -1):
@@ -4447,12 +4476,21 @@ func _update_loot_drops(dt: float) -> void:
 			var lcol: Color = ld["col"] as Color
 			_spawn_light_pillar(lpos, 48.0, lcol, 0.42)
 			_spawn_star_flare(lpos, lcol, 34.0, 0.26)
-			if lkind == "relic":
+			if lkind == "gear":
+				var gdata: Dictionary = ld["data"] as Dictionary
+				if GameState.inventory_items.size() < 16:
+					GameState.inventory_items.append(gdata)
+					GameState.save_game()
+					_play_sfx("forge_done" if str(gdata.get("rarity", "")) == "전설" else "fairy")
+					var req_lbl: String = GameState.get_gear_req_short(gdata)
+					dmg_texts.append({"pos": player_pos + Vector2(-46.0, -36.0), "txt": "✦ [%s] %s" % [req_lbl, str(gdata["name"])], "col": lcol, "life": 1.45})
+					_show_toast("✦ [%s · %s] 장비 획득: %s  ([I] 가방 입고)" % [str(gdata["rarity"]), GameState.get_gear_req_label(gdata), str(gdata["name"])], 4.2)
+				else:
+					GameState.add_gold(35)
+					_play_sfx("coin_buy")
+					_show_toast("가방이 가득 차 [%s]을(를) 35G로 분해했습니다." % str(gdata.get("name", "장비")), 2.6)
+			elif lkind == "relic":
 				var rdata: Dictionary = ld["data"] as Dictionary
-				GameState.collect_relic(
-					str(rdata["name"]), float(rdata["atk"]), float(rdata["hp"]), float(rdata["def"]),
-					float(rdata["crit"]), float(rdata["spd"]), str(rdata["res"]), int(rdata["res_v"])
-				)
 				var dropped_eq: Dictionary = GameState.add_gear_drop_from_relic(
 					str(rdata["name"]), str(rdata["rarity"]),
 					float(rdata["atk"]), float(rdata["hp"]), float(rdata["def"]), float(rdata["crit"])
@@ -4460,16 +4498,16 @@ func _update_loot_drops(dt: float) -> void:
 				_play_sfx("fairy")
 				dmg_texts.append({"pos": player_pos + Vector2(-42.0, -36.0), "txt": "✦ %s 획득!" % str(rdata["name"]), "col": lcol, "life": 1.35})
 				var bag_hint: String = "  ([I] 장비창 가방 입고!)" if not dropped_eq.is_empty() else ""
-				_show_toast("✦ [%s] 장비·유물 획득: %s (%s)%s" % [str(rdata["rarity"]), str(rdata["name"]), str(rdata["desc"]), bag_hint], 4.2)
+				_show_toast("✦ [%s] 장비 획득: %s%s" % [str(rdata["rarity"]), str(rdata["name"]), bag_hint], 4.0)
 			elif lkind == "heal_orb":
-				var h_amt: float = roundf(GameState.max_hp * 0.25)
+				var h_amt: float = roundf(GameState.max_hp * 0.18)
 				GameState.heal_hp(h_amt)
 				_play_sfx("gem_pick")
 				dmg_texts.append({"pos": player_pos + Vector2(0.0, -30.0), "txt": "+%d HP" % int(h_amt), "col": lcol, "life": 0.90})
 			elif lkind == "spirit_orb":
-				_add_spirit(2.0)
+				_add_spirit(1.5)
 				_play_sfx("gem_pick")
-				dmg_texts.append({"pos": player_pos + Vector2(0.0, -30.0), "txt": "🔥 불씨 +2", "col": lcol, "life": 0.90})
+				dmg_texts.append({"pos": player_pos + Vector2(0.0, -30.0), "txt": "🔥 불씨 +1.5", "col": lcol, "life": 0.90})
 			else:
 				GameState.potions = mini(GameState.max_potions + 1, GameState.potions + 1)
 				_play_sfx("fairy")
@@ -5809,10 +5847,15 @@ func _hit_enemy(idx: int, dmg: float, is_crit: bool, heavy_break: bool = false) 
 		dmg_texts.append({"pos": epos + Vector2(randf_range(-12.0, 12.0), -38.0), "txt": "처치!", "col": Color(1.0, 0.88, 0.42), "life": 0.65})
 		if affix_k == "fire":
 			enemy_zones.append({"pos": epos, "kind": "boss_lava", "r": 62.0, "life": 2.6, "col": Color(1.0, 0.38, 0.12), "dps": maxf(4.0, float(en["atk"]) * 0.22), "tick": 0.4})
-		if is_boss or affix_k != "" or kind == "goblin":
-			_spawn_loot_drop(epos, true)
-		elif randf() < 0.12 + float(GameState.ng_plus_level) * 0.08:
-			_spawn_loot_drop(epos, false)
+		if is_boss:
+			_spawn_loot_drop(epos, true, "boss")
+		elif kind == "goblin":
+			_spawn_loot_drop(epos, true, "elite")
+		elif affix_k != "":
+			if randf() < 0.34:
+				_spawn_loot_drop(epos, true, "elite")
+		elif randf() < 0.065 + float(GameState.ng_plus_level) * 0.02:
+			_spawn_loot_drop(epos, false, "mob")
 		if is_boss or affix_k != "":
 			_absorb_blood_essence(en)
 			_add_link_gauge(22.0 if is_boss else 14.0)
@@ -6767,10 +6810,14 @@ func _interact() -> void:
 				_show_toast("기만당한 탐욕! 보물상자가 날카로운 이빨을 드러냅니다!")
 			else:
 				_play_sfx("fairy")
-				var g_gain: int = 65 + current_stage_idx * 25
+				var g_gain: int = 55 + current_stage_idx * 22
 				GameState.add_gold(g_gain)
-				_spawn_loot_drop((room["chest_pos"] as Vector2) + Vector2(0.0, 26.0), true)
-				_show_toast("고대 보물상자 개봉! +%dG와 유물 빛기둥이 떨어졌습니다!" % g_gain)
+				var chest_got_gear: bool = randf() < 0.45
+				_spawn_loot_drop((room["chest_pos"] as Vector2) + Vector2(0.0, 26.0), chest_got_gear, "chest")
+				if chest_got_gear:
+					_show_toast("고대 보물상자 개봉! +%dG와 장비 빛기둥이 떨어졌습니다!" % g_gain)
+				else:
+					_show_toast("고대 보물상자 개봉! +%dG와 보급품이 떨어졌습니다." % g_gain)
 			return
 		if bool(room["has_book"]) and not bool(room["book_opened"]) and player_pos.distance_to(room["book_pos"] as Vector2) < 72.0:
 			room["book_opened"] = true
@@ -8660,17 +8707,25 @@ func _draw_equip_canvas() -> void:
 			var br_col: Color = _get_gear_rarity_color(str(bit.get("rarity", "일반")))
 			var b_ik: String = str(bit.get("icon", "eq_ring"))
 			var b_enc: int = int(bit.get("enchant", 0))
+			var b_usable: bool = GameState.can_hero_equip_item(bit)
+			var b_req_short: String = GameState.get_gear_req_short(bit)
+			var b_is_acc: bool = str(bit.get("req_hero", "all")) == "all"
 			c.draw_rect(Rect2(br.position + Vector2(2.0, 2.0), br.size - Vector2(4.0, 4.0)), Color(br_col.r * 0.16, br_col.g * 0.16, br_col.b * 0.22, 0.42))
 			if equip_icons.has(b_ik):
-				c.draw_texture_rect(equip_icons[b_ik] as Texture2D, Rect2(br.position + Vector2(4.0, 4.0), br.size - Vector2(8.0, 8.0)), false)
-			c.draw_rect(br, Color(br_col.r, br_col.g, br_col.b, 0.84), false, 1.6)
+				var ic_mod: Color = Color(1.0, 1.0, 1.0, 1.0) if b_usable else Color(0.68, 0.50, 0.52, 0.78)
+				c.draw_texture_rect(equip_icons[b_ik] as Texture2D, Rect2(br.position + Vector2(4.0, 4.0), br.size - Vector2(8.0, 8.0)), false, ic_mod)
+			if not b_usable:
+				c.draw_rect(Rect2(br.position + Vector2(2.0, 2.0), br.size - Vector2(4.0, 4.0)), Color(0.28, 0.04, 0.06, 0.34))
+			var border_c: Color = Color(br_col.r, br_col.g, br_col.b, 0.86) if b_usable else Color(0.76, 0.28, 0.30, 0.72)
+			c.draw_rect(br, border_c, false, 1.6)
 			if b_enc > 0:
 				var beb: Rect2 = Rect2(br.end.x - 24.0, br.position.y + 2.0, 22.0, 14.0)
 				c.draw_rect(beb, Color(0.04, 0.04, 0.08, 0.92))
 				c.draw_string(font, Vector2(beb.position.x, beb.position.y + 11.0), "+%d" % b_enc, HORIZONTAL_ALIGNMENT_CENTER, beb.size.x, 10, Color(1.0, 0.92, 0.42))
-			var bslot_s: String = str(bit.get("slot", ""))
-			var bslot_lbl: String = "반지" if bslot_s == "ring" else str(GameState.EQUIP_SLOT_NAMES.get(bslot_s, bslot_s))
-			c.draw_string(font, Vector2(br.position.x + 2.0, br.end.y - 3.0), bslot_lbl, HORIZONTAL_ALIGNMENT_LEFT, br.size.x - 4.0, 9, Color(0.90, 0.92, 0.98, 0.84))
+			var tag_bg_r: Rect2 = Rect2(br.position.x + 2.0, br.end.y - 14.0, br.size.x - 4.0, 12.0)
+			c.draw_rect(tag_bg_r, Color(0.04, 0.04, 0.07, 0.82) if b_usable else Color(0.24, 0.05, 0.07, 0.88))
+			var tag_col: Color = Color(0.62, 0.94, 1.0) if b_is_acc else (Color(0.86, 0.96, 0.78) if b_usable else Color(1.0, 0.54, 0.50))
+			c.draw_string(font, Vector2(br.position.x + 2.0, br.end.y - 4.0), b_req_short if b_usable else ("🔒" + b_req_short), HORIZONTAL_ALIGNMENT_CENTER, br.size.x - 4.0, 9, tag_col)
 		else:
 			c.draw_rect(br, Color(0.28, 0.27, 0.34, 0.48), false, 1.0)
 		if is_bsel:
@@ -8702,8 +8757,13 @@ func _draw_equip_canvas() -> void:
 		var slot_tag: String = str(sel_item.get("slot", ""))
 		var slot_kr: String = "반지" if slot_tag == "ring" else str(GameState.EQUIP_SLOT_NAMES.get(slot_tag, slot_tag))
 		var loc_tag: String = "가방 보유" if sel_is_bag else "현재 장착 중"
-		c.draw_string(tfont, Vector2(842.0, 424.0), disp_n, HORIZONTAL_ALIGNMENT_LEFT, 336.0, 16, ir_col)
-		c.draw_string(font, Vector2(842.0, 444.0), "[%s · %s]   ·   %s" % [str(sel_item.get("rarity", "일반")), slot_kr, loc_tag], HORIZONTAL_ALIGNMENT_LEFT, 336.0, 11, Color(0.78, 0.80, 0.88))
+		var sel_usable: bool = GameState.can_hero_equip_item(sel_item)
+		var sel_req_lbl: String = GameState.get_gear_req_label(sel_item)
+		var sel_is_acc: bool = str(sel_item.get("req_hero", "all")) == "all"
+		var req_col: Color = Color(0.56, 0.92, 1.0) if sel_is_acc else (Color(0.52, 0.96, 0.66) if sel_usable else Color(1.0, 0.44, 0.42))
+		c.draw_string(tfont, Vector2(842.0, 422.0), disp_n, HORIZONTAL_ALIGNMENT_LEFT, 336.0, 15, ir_col)
+		c.draw_string(font, Vector2(842.0, 440.0), "[%s · %s] · %s" % [str(sel_item.get("rarity", "일반")), slot_kr, loc_tag], HORIZONTAL_ALIGNMENT_LEFT, 336.0, 11, Color(0.78, 0.80, 0.88))
+		c.draw_string(font, Vector2(842.0, 456.0), "착용 조건: %s" % sel_req_lbl, HORIZONTAL_ALIGNMENT_LEFT, 336.0, 11, req_col)
 
 		# 유효 능력치 요약
 		var eff: Dictionary = GameState.get_gear_effective_stats(sel_item)
@@ -8754,11 +8814,16 @@ func _draw_equip_canvas() -> void:
 			c.draw_string(font, Vector2(784.0, 550.0), diff_s, HORIZONTAL_ALIGNMENT_LEFT, 386.0, 12, diff_col)
 			c.draw_string(font, Vector2(784.0, 570.0), str(sel_item.get("desc", "")), HORIZONTAL_ALIGNMENT_LEFT, 386.0, 11, Color(0.70, 0.72, 0.80))
 
-			# 장착 버튼
+			# 장착 버튼 (클래스 제한 반영)
 			var btn_eq: Rect2 = Rect2(780.0, 606.0, 394.0, 42.0)
-			c.draw_rect(btn_eq, Color(0.24, 0.18, 0.06, 0.98) if equip_btn_hover == "equip" else Color(0.14, 0.11, 0.05, 0.95))
-			c.draw_rect(btn_eq, Color(1.0, 0.86, 0.34, 0.98), false, 1.8)
-			c.draw_string(tfont, Vector2(btn_eq.position.x, btn_eq.position.y + 27.0), "⚔  이 장비 즉시 장착하기  [Enter]", HORIZONTAL_ALIGNMENT_CENTER, btn_eq.size.x, 15, Color(1.0, 0.95, 0.62))
+			if sel_usable:
+				c.draw_rect(btn_eq, Color(0.24, 0.18, 0.06, 0.98) if equip_btn_hover == "equip" else Color(0.14, 0.11, 0.05, 0.95))
+				c.draw_rect(btn_eq, Color(1.0, 0.86, 0.34, 0.98), false, 1.8)
+				c.draw_string(tfont, Vector2(btn_eq.position.x, btn_eq.position.y + 27.0), "⚔  이 장비 즉시 장착하기  [Enter]", HORIZONTAL_ALIGNMENT_CENTER, btn_eq.size.x, 15, Color(1.0, 0.95, 0.62))
+			else:
+				c.draw_rect(btn_eq, Color(0.16, 0.06, 0.08, 0.92))
+				c.draw_rect(btn_eq, Color(0.78, 0.30, 0.32, 0.82), false, 1.6)
+				c.draw_string(font, Vector2(btn_eq.position.x, btn_eq.position.y + 26.0), "🔒 %s  ·  [H] 영웅 교체 후 장착 가능" % sel_req_lbl, HORIZONTAL_ALIGNMENT_CENTER, btn_eq.size.x, 12, Color(1.0, 0.62, 0.58))
 		else:
 			c.draw_string(font, Vector2(784.0, 550.0), str(sel_item.get("desc", "")), HORIZONTAL_ALIGNMENT_LEFT, 386.0, 11, Color(0.76, 0.78, 0.86))
 			var enc_cur: int = int(sel_item.get("enchant", 0))
@@ -12823,7 +12888,8 @@ func _draw_enemy(en: Dictionary, font: Font) -> void:
 	elif not is_flying_dragon and evel_d.length() > 14.0:
 		tilt += sin(wp) * (0.09 if not is_boss_e else 0.04)
 
-	var tint: Color = Color(2.0, 2.0, 2.0, 1.0) if flash > 0.2 else (Color(1.35, 0.88, 0.82, 1.0) if windup_t > 0.0 else Color.WHITE)
+	var biome_c: Color = en.get("biome_tint", Color.WHITE) as Color if not is_boss_e else Color.WHITE
+	var tint: Color = Color(2.0, 2.0, 2.0, 1.0) if flash > 0.2 else (Color(1.35 * biome_c.r, 0.88 * biome_c.g, 0.82 * biome_c.b, 1.0) if windup_t > 0.0 else biome_c)
 	var sh_sc: float = clampf(1.0 - lift * 0.015, 0.65, 1.0)
 	_draw_ellipse_shadow(pos + Vector2(0.0, sz * 0.32), float(en["r"]) * 1.12 * sh_sc, float(en["r"]) * 0.52 * sh_sc, 0.48)
 

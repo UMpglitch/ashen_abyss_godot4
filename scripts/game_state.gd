@@ -80,35 +80,35 @@ const STAGES: Array[Dictionary] = [
 		"id": 1, "name": "황혼의 고블린 숲", "bgm": "stage1",
 		"floor": "#1a261c", "wall": "#0e1710", "accent": "#4ade80",
 		"boss_name": "고블린 대군주 그롬", "boss_title": "숲의 약탈왕",
-		"boss_hp": 650.0, "boss_color": "#65a30d",
+		"boss_hp": 1750.0, "boss_color": "#65a30d",
 		"normal_mat": "그롬의 부러진 대도끼 조각", "rare_mat": "고블린 왕의 피빛 인장"
 	},
 	{
 		"id": 2, "name": "안개 낀 저주받은 묘지", "bgm": "stage2",
 		"floor": "#1d1b2b", "wall": "#100e1a", "accent": "#a78bfa",
 		"boss_name": "마안군주 리치 로드", "boss_title": "망자의 지배자",
-		"boss_hp": 820.0, "boss_color": "#9333ea",
+		"boss_hp": 2450.0, "boss_color": "#9333ea",
 		"normal_mat": "저주받은 영혼석", "rare_mat": "비홀더의 진안"
 	},
 	{
 		"id": 3, "name": "불타는 흑요석 성채", "bgm": "stage3",
 		"floor": "#291818", "wall": "#170c0c", "accent": "#f97316",
 		"boss_name": "저주받은 흑기사 다크로드", "boss_title": "잿빛 기사단장",
-		"boss_hp": 1150.0, "boss_color": "#dc2626",
+		"boss_hp": 3350.0, "boss_color": "#dc2626",
 		"normal_mat": "흑요석 갑주 파편", "rare_mat": "다크로드의 타락한 심장"
 	},
 	{
 		"id": 4, "name": "설산의 얼어붙은 신전", "bgm": "stage4",
 		"floor": "#182430", "wall": "#0c141d", "accent": "#38bdf8",
 		"boss_name": "빙결룡 프로스트 와이번", "boss_title": "만년설의 폭군",
-		"boss_hp": 1650.0, "boss_color": "#0284c7",
+		"boss_hp": 4300.0, "boss_color": "#0284c7",
 		"normal_mat": "만년빙 비늘", "rare_mat": "프로스트 와이번의 얼음 심장"
 	},
 	{
 		"id": 5, "name": "화산 심장부 적룡의 둥지", "bgm": "stage5",
 		"floor": "#2b1310", "wall": "#160806", "accent": "#ef4444",
 		"boss_name": "고대 적룡왕 이그니스", "boss_title": "잿빛 심연의 봉인",
-		"boss_hp": 2400.0, "boss_color": "#b91c1c",
+		"boss_hp": 5800.0, "boss_color": "#b91c1c",
 		"normal_mat": "고대 적룡의 비늘", "rare_mat": "이그니스의 역린"
 	}
 ]
@@ -192,7 +192,12 @@ const EQUIP_SLOT_NAMES: Dictionary = {
 	"cloak": "망토", "ring1": "반지 1", "gloves": "장갑", "shield": "방패",
 	"weapon": "무기", "ring2": "반지 2", "boots": "부츠"
 }
+const HERO_CLASS_SHORT: Dictionary = {
+	"paladin": "성기사", "berserker": "광전사", "cleric": "성직자",
+	"elf": "궁수", "mage": "마법사", "druid": "드루이드", "necromancer": "네크로", "all": "공용"
+}
 var equipped_gear: Dictionary = {}
+var hero_equipped_gear: Dictionary = {}
 var inventory_items: Array[Dictionary] = []
 var gear_uid_seq: int = 100
 
@@ -232,6 +237,7 @@ func _reset_state_in_memory() -> void:
 	veil_boss_kills = 0
 	lord_defenses = 0
 	equipped_gear.clear()
+	hero_equipped_gear.clear()
 	inventory_items.clear()
 	gear_uid_seq = 100
 	_init_starter_gear()
@@ -332,7 +338,12 @@ func is_hero_unlocked(id: String) -> bool:
 func select_hero(id: String) -> bool:
 	if not HEROES.has(id):
 		return false
+	if current_hero_id != "" and HEROES.has(current_hero_id):
+		hero_equipped_gear[current_hero_id] = equipped_gear.duplicate(true)
 	current_hero_id = id
+	if not hero_equipped_gear.has(id) or not (hero_equipped_gear[id] is Dictionary):
+		hero_equipped_gear[id] = _build_class_starter_gear(id)
+	equipped_gear = (hero_equipped_gear[id] as Dictionary).duplicate(true)
 	druid_form = 0
 	recalc_stats(true)
 	save_game()
@@ -1001,6 +1012,7 @@ func save_game() -> void:
 		"veil_boss_kills": veil_boss_kills,
 		"lord_defenses": lord_defenses,
 		"equipped_gear": equipped_gear,
+		"hero_equipped_gear": hero_equipped_gear,
 		"inventory_items": inventory_items,
 		"gear_uid_seq": gear_uid_seq
 	}
@@ -1101,9 +1113,15 @@ func load_game() -> bool:
 	veil_boss_kills = maxi(0, int(data.get("veil_boss_kills", 0)))
 	lord_defenses = maxi(0, int(data.get("lord_defenses", 0)))
 	gear_uid_seq = maxi(100, int(data.get("gear_uid_seq", 100)))
+	var heg_v: Variant = data.get("hero_equipped_gear", {})
+	if heg_v is Dictionary:
+		hero_equipped_gear = (heg_v as Dictionary).duplicate(true)
 	var eg_v: Variant = data.get("equipped_gear", {})
 	if eg_v is Dictionary and not (eg_v as Dictionary).is_empty():
 		equipped_gear = (eg_v as Dictionary).duplicate(true)
+		hero_equipped_gear[current_hero_id] = equipped_gear.duplicate(true)
+	elif hero_equipped_gear.has(current_hero_id) and hero_equipped_gear[current_hero_id] is Dictionary:
+		equipped_gear = (hero_equipped_gear[current_hero_id] as Dictionary).duplicate(true)
 	var inv_v: Variant = data.get("inventory_items", [])
 	if inv_v is Array:
 		inventory_items.clear()
@@ -1114,49 +1132,123 @@ func load_game() -> bool:
 	recalc_stats(true)
 	return true
 
-func _make_gear(gid: String, gname: String, slot: String, icon_k: String, rarity: String, enchant: int, g_atk: float, g_def: float, g_hp: float, g_spd: float, g_crit: float, desc: String, r_heat: int = 0, r_cold: int = 0, r_curse: int = 0) -> Dictionary:
+func _is_accessory_slot(slot: String) -> bool:
+	return slot == "amulet" or slot == "ring" or slot == "ring1" or slot == "ring2" or slot == "belt"
+
+func _make_gear(gid: String, gname: String, slot: String, icon_k: String, rarity: String, enchant: int, g_atk: float, g_def: float, g_hp: float, g_spd: float, g_crit: float, desc: String, r_heat: int = 0, r_cold: int = 0, r_curse: int = 0, req_hero: String = "all") -> Dictionary:
 	gear_uid_seq += 1
+	var final_req: String = "all" if _is_accessory_slot(slot) else req_hero
 	return {
 		"uid": gear_uid_seq, "id": gid, "name": gname, "slot": slot, "icon": icon_k,
-		"rarity": rarity, "enchant": enchant,
+		"rarity": rarity, "enchant": enchant, "req_hero": final_req,
 		"atk": g_atk, "def": g_def, "hp": g_hp, "spd": g_spd, "crit": g_crit,
 		"res_heat": r_heat, "res_cold": r_cold, "res_curse": r_curse, "desc": desc
 	}
 
+func can_hero_equip_item(it: Dictionary, hid: String = "") -> bool:
+	var h_chk: String = current_hero_id if hid == "" else hid
+	var sl: String = str(it.get("slot", "weapon"))
+	if _is_accessory_slot(sl):
+		return true
+	var req: String = str(it.get("req_hero", "all"))
+	return req == "all" or req == "" or req == h_chk
+
+func get_gear_req_short(it: Dictionary) -> String:
+	var sl: String = str(it.get("slot", "weapon"))
+	if _is_accessory_slot(sl):
+		return "공용"
+	var req: String = str(it.get("req_hero", "all"))
+	return str(HERO_CLASS_SHORT.get(req, "공용"))
+
+func get_gear_req_label(it: Dictionary) -> String:
+	var sl: String = str(it.get("slot", "weapon"))
+	if _is_accessory_slot(sl):
+		return "전 클래스 공용 (악세사리)"
+	var req: String = str(it.get("req_hero", "all"))
+	if req == "all" or req == "" or not HEROES.has(req):
+		return "전 클래스 공용"
+	return "%s 전용" % str((HEROES[req] as Dictionary).get("name", req))
+
+func _build_class_starter_gear(hid: String) -> Dictionary:
+	# 7인 영웅 클래스별 고유 기본 장비 (디아블로/POE식 점진 성장 시작점!)
+	match hid:
+		"berserker":
+			return {
+				"weapon": _make_gear("st_ber_w", "광전사의 무쇠 쌍도끼", "weapon", "eq_weapon", "일반", 0, 4.0, 0.0, 0.0, 0.0, 0.02, "드워프 광전사 전용 무쇠 쌍도끼.", 0, 0, 0, "berserker"),
+				"helm": _make_gear("st_ber_h", "야만 뿔 철투구", "helm", "eq_helm", "일반", 0, 0.0, 1.0, 10.0, 0.0, 0.0, "드워프 광전사 전용 뿔 투구.", 0, 0, 0, "berserker"),
+				"armor": _make_gear("st_ber_a", "거친 사슬 전투갑", "armor", "eq_armor", "일반", 0, 0.0, 2.0, 14.0, 0.0, 0.0, "드워프 광전사 전용 사슬 갑옷.", 0, 0, 0, "berserker")
+			}
+		"cleric":
+			return {
+				"weapon": _make_gear("st_cle_w", "수습 사제의 철제 메이스", "weapon", "eq_weapon", "일반", 0, 3.0, 0.0, 4.0, 0.0, 0.01, "전투 성직자 전용 축복의 메이스.", 0, 0, 0, "cleric"),
+				"armor": _make_gear("st_cle_a", "여명 성직자 법의", "armor", "eq_armor", "일반", 0, 0.0, 2.0, 14.0, 0.0, 0.0, "전투 성직자 전용 신성 법의.", 0, 0, 8, "cleric"),
+				"shield": _make_gear("st_cle_s", "신성 원형 방패", "shield", "eq_shield", "일반", 0, 0.0, 2.0, 10.0, 0.0, 0.0, "전투 성직자 전용 소형 방패.", 0, 0, 0, "cleric")
+			}
+		"elf":
+			return {
+				"weapon": _make_gear("st_elf_w", "숲 정찰병의 물푸레 활", "weapon", "eq_weapon", "일반", 0, 4.0, 0.0, 0.0, 4.0, 0.02, "엘프 궁수 전용 경량 장궁.", 0, 0, 0, "elf"),
+				"cloak": _make_gear("st_elf_c", "나뭇잎 위장 망토", "cloak", "eq_cloak", "일반", 0, 0.0, 1.0, 8.0, 6.0, 0.01, "엘프 궁수 전용 정찰 망토.", 0, 0, 0, "elf"),
+				"boots": _make_gear("st_elf_b", "바람걸음 가죽 부츠", "boots", "eq_boots", "일반", 0, 0.0, 1.0, 6.0, 8.0, 0.0, "엘프 궁수 전용 사냥 부츠.", 0, 0, 0, "elf")
+			}
+		"mage":
+			return {
+				"weapon": _make_gear("st_mag_w", "견습 마도사의 수정 지팡이", "weapon", "eq_weapon", "일반", 0, 4.0, 0.0, 0.0, 0.0, 0.02, "대마법사 전용 비전 지팡이.", 0, 0, 0, "mage"),
+				"helm": _make_gear("st_mag_h", "별빛 고깔 모자", "helm", "eq_helm", "일반", 0, 1.0, 1.0, 6.0, 0.0, 0.01, "대마법사 전용 마법 모자.", 0, 0, 8, "mage"),
+				"armor": _make_gear("st_mag_a", "비전 견습 로브", "armor", "eq_armor", "일반", 0, 1.0, 1.0, 10.0, 0.0, 0.0, "대마법사 전용 마력 로브.", 6, 6, 0, "mage")
+			}
+		"druid":
+			return {
+				"weapon": _make_gear("st_dru_w", "참나무 룬 지팡이", "weapon", "eq_weapon", "일반", 0, 3.0, 0.0, 6.0, 0.0, 0.01, "대드루이드 전용 자연 룬지팡이.", 0, 0, 0, "druid"),
+				"armor": _make_gear("st_dru_a", "이끼 엮은 가죽 갑옷", "armor", "eq_armor", "일반", 0, 0.0, 2.0, 12.0, 4.0, 0.0, "대드루이드 전용 숲 가죽갑옷.", 0, 8, 0, "druid"),
+				"cloak": _make_gear("st_dru_c", "야수의 모피 망토", "cloak", "eq_cloak", "일반", 0, 0.0, 1.0, 10.0, 4.0, 0.0, "대드루이드 전용 모피 망토.", 0, 8, 0, "druid")
+			}
+		"necromancer":
+			return {
+				"weapon": _make_gear("st_nec_w", "창백한 망자의 낫", "weapon", "eq_weapon", "일반", 0, 4.0, 0.0, 0.0, 0.0, 0.02, "네크로맨서 전용 영혼 수확 낫.", 0, 0, 10, "necromancer"),
+				"helm": _make_gear("st_nec_h", "사령술사의 검은 두건", "helm", "eq_helm", "일반", 0, 1.0, 1.0, 6.0, 0.0, 0.01, "네크로맨서 전용 저주 두건.", 0, 0, 12, "necromancer"),
+				"armor": _make_gear("st_nec_a", "뼈 장식 흑요 로브", "armor", "eq_armor", "일반", 0, 1.0, 1.0, 10.0, 0.0, 0.0, "네크로맨서 전용 사령 로브.", 0, 0, 12, "necromancer")
+			}
+		_:
+			return {
+				"weapon": _make_gear("st_pal_w", "여명 기사단의 철검", "weapon", "eq_weapon", "일반", 0, 3.0, 0.0, 0.0, 0.0, 0.01, "성기사 전용 기사단 제식 장검.", 0, 0, 0, "paladin"),
+				"helm": _make_gear("st_pal_h", "수습 기사 철투구", "helm", "eq_helm", "일반", 0, 0.0, 1.0, 8.0, 0.0, 0.0, "성기사 전용 강철 투구.", 0, 0, 0, "paladin"),
+				"armor": _make_gear("st_pal_a", "흑철 수습 경갑", "armor", "eq_armor", "일반", 0, 0.0, 2.0, 14.0, 0.0, 0.0, "성기사 전용 흑철 판금 경갑.", 0, 0, 0, "paladin"),
+				"shield": _make_gear("st_pal_s", "기사단 원형 방패", "shield", "eq_shield", "일반", 0, 0.0, 2.0, 10.0, 0.0, 0.0, "성기사 전용 방패.", 0, 0, 0, "paladin")
+			}
+
 func _init_starter_gear() -> void:
-	equipped_gear = {
-		"weapon": _make_gear("starter_sword", "여명 기사단의 장검", "weapon", "eq_weapon", "일반", 0, 5.0, 0.0, 0.0, 0.0, 0.02, "균형 잡힌 기사단 제식 장검. 주문서로 강화할 수 있습니다."),
-		"helm": _make_gear("starter_helm", "수습 해골 투구", "helm", "eq_helm", "일반", 0, 0.0, 2.0, 12.0, 0.0, 0.0, "전통적인 뼈 세공 투구. 방어력(AC)을 올려줍니다."),
-		"armor": _make_gear("starter_armor", "흑철 경갑", "armor", "eq_armor", "일반", 0, 0.0, 4.0, 20.0, 0.0, 0.0, "심연의 습기를 막아주는 단단한 흑철 갑옷."),
-		"boots": _make_gear("starter_boots", "모험가의 가죽 부츠", "boots", "eq_boots", "일반", 0, 0.0, 1.0, 8.0, 8.0, 0.0, "가볍고 튼튼한 정찰용 부츠.")
-	}
+	hero_equipped_gear.clear()
+	for hid_s: String in HERO_ORDER:
+		hero_equipped_gear[hid_s] = _build_class_starter_gear(hid_s)
+	equipped_gear = (hero_equipped_gear[current_hero_id] as Dictionary).duplicate(true)
 	inventory_items = [
-		_make_gear("starter_cloak", "은빛 보호 망토", "cloak", "eq_cloak", "희귀", 0, 0.0, 3.0, 14.0, 6.0, 0.0, "화염과 냉기를 막아주는 은빛 망토.", 15, 15, 0),
-		_make_gear("starter_shield", "가시 황금 방패", "shield", "eq_shield", "희귀", 0, 2.0, 5.0, 22.0, 0.0, 0.0, "적의 강타를 흘려내는 원형 가시 방패."),
-		_make_gear("starter_ring", "푸른 마력의 반지", "ring", "eq_ring", "희귀", 0, 4.0, 1.0, 10.0, 0.0, 0.04, "고대 마력이 깃든 푸른 룬 반지.", 0, 0, 15)
+		_make_gear("starter_ring", "낡은 청동 반지", "ring", "eq_ring", "일반", 0, 2.0, 0.0, 6.0, 0.0, 0.01, "전 클래스 공용으로 착용 가능한 기본 반지.", 0, 0, 5, "all")
 	]
 
 func populate_sample_lineage_gear() -> void:
+	# 샘플 모드: 디아블로식 점진 성장 감각 + 클래스 전용/타클래스 드랍/전클래스 공용 악세사리 모두 체험!
 	equipped_gear = {
-		"weapon": _make_gear("samp_sword", "적룡의 불꽃 장검", "weapon", "eq_weapon", "전설", 6, 16.0, 0.0, 15.0, 0.0, 0.06, "용왕의 불씨가 깃든 전설의 명검. +6 강화 완료!", 20, 0, 0),
-		"helm": _make_gear("samp_helm", "군주의 해골 투구", "helm", "eq_helm", "영웅", 4, 2.0, 5.0, 28.0, 0.0, 0.02, "심연의 기운을 견디는 정예 해골 투구.", 0, 0, 20),
-		"armor": _make_gear("samp_armor", "흑요석 용린 갑옷", "armor", "eq_armor", "전설", 4, 0.0, 9.0, 48.0, 0.0, 0.0, "고대 용의 비늘을 엮어 만든 최상급 갑옷.", 25, 15, 0),
-		"cloak": _make_gear("samp_cloak", "은백색 수호 망토", "cloak", "eq_cloak", "영웅", 4, 0.0, 4.0, 22.0, 12.0, 0.0, "모든 원소 저항력을 높여주는 성기사단 망토.", 20, 20, 20),
-		"shield": _make_gear("samp_shield", "태양 가시 방패", "shield", "eq_shield", "영웅", 4, 3.0, 7.0, 30.0, 0.0, 0.0, "패링의 위력을 높여주는 황금 가시 방패."),
-		"gloves": _make_gear("samp_gloves", "강철 검성의 건틀릿", "gloves", "eq_gloves", "희귀", 3, 5.0, 3.0, 14.0, 0.0, 0.04, "무기 숙련도와 치명타를 높이는 강철 장갑."),
-		"ring1": _make_gear("samp_ring1", "푸른 마력의 반지", "ring", "eq_ring", "영웅", 3, 7.0, 1.0, 16.0, 0.0, 0.05, "강력한 비전 마력이 흐르는 푸른 반지.", 0, 15, 15),
-		"boots": _make_gear("samp_boots", "질풍의 철제 부츠", "boots", "eq_boots", "희귀", 3, 0.0, 3.0, 16.0, 16.0, 0.0, "기동력을 극대화하는 경량 철제 부츠.")
+		"weapon": _make_gear("samp_sword", "성기사의 불꽃 장검", "weapon", "eq_weapon", "영웅", 3, 8.0, 0.0, 8.0, 0.0, 0.03, "성기사 전용 정예 장검. 주문서로 점진 강화 가능!", 10, 0, 0, "paladin"),
+		"helm": _make_gear("samp_helm", "기사단 강철 투구", "helm", "eq_helm", "희귀", 2, 0.0, 3.0, 16.0, 0.0, 0.01, "성기사 전용 정예 투구.", 0, 0, 10, "paladin"),
+		"armor": _make_gear("samp_armor", "흑요석 성기사 판금갑", "armor", "eq_armor", "영웅", 2, 0.0, 4.0, 24.0, 0.0, 0.0, "성기사 전용 판금 갑옷.", 15, 10, 0, "paladin"),
+		"cloak": _make_gear("samp_cloak", "여명 기사 망토", "cloak", "eq_cloak", "희귀", 1, 0.0, 2.0, 12.0, 6.0, 0.0, "성기사 전용 수호 망토.", 10, 10, 10, "paladin"),
+		"shield": _make_gear("samp_shield", "태양 가시 방패", "shield", "eq_shield", "희귀", 2, 1.0, 3.0, 16.0, 0.0, 0.0, "성기사 전용 원형 가시 방패.", 0, 0, 0, "paladin"),
+		"gloves": _make_gear("samp_gloves", "강철 기사 건틀릿", "gloves", "eq_gloves", "일반", 1, 2.0, 1.0, 8.0, 0.0, 0.02, "성기사 전용 강철 건틀릿.", 0, 0, 0, "paladin"),
+		"ring1": _make_gear("samp_ring1", "푸른 마력의 반지", "ring", "eq_ring", "희귀", 1, 3.0, 1.0, 10.0, 0.0, 0.02, "전 클래스 공용 악세사리 반지.", 0, 10, 10, "all"),
+		"boots": _make_gear("samp_boots", "기사단 철제 부츠", "boots", "eq_boots", "일반", 1, 0.0, 1.0, 8.0, 8.0, 0.0, "성기사 전용 철제 부츠.", 0, 0, 0, "paladin")
 	}
+	hero_equipped_gear[current_hero_id] = equipped_gear.duplicate(true)
 	inventory_items = [
-		_make_gear("bag_amulet", "일곱 번째 불씨 목걸이", "amulet", "eq_amulet", "전설", 2, 10.0, 2.0, 32.0, 0.0, 0.06, "불씨의 축복이 응축된 진홍 보석 목걸이.", 25, 0, 20),
-		_make_gear("bag_belt", "용왕의 황금 허리띠", "belt", "eq_belt", "영웅", 2, 6.0, 4.0, 40.0, 0.0, 0.02, "체력과 공격력을 크게 늘려주는 황금 버클 허리띠."),
-		_make_gear("bag_ring2", "서리 군주의 반지", "ring", "eq_ring", "영웅", 2, 6.0, 2.0, 18.0, 8.0, 0.04, "만년빙의 힘이 담긴 쌍반지용 냉기 반지.", 0, 30, 0),
-		_make_gear("bag_sword2", "빙결 성기사의 은검", "weapon", "eq_weapon", "영웅", 5, 14.0, 2.0, 10.0, 6.0, 0.07, "빠른 연격과 치명타에 특화된 설산의 명검.", 0, 25, 0),
-		_make_gear("bag_helm2", "불멸의 강철 투구", "helm", "eq_helm", "희귀", 2, 0.0, 6.0, 34.0, 0.0, 0.0, "방어력에 극도로 특화된 중장 투구.")
+		_make_gear("bag_amulet", "불씨의 진홍 목걸이", "amulet", "eq_amulet", "영웅", 0, 5.0, 1.0, 18.0, 0.0, 0.03, "전 클래스 누구나 착용 가능한 악세사리 목걸이!", 15, 0, 10, "all"),
+		_make_gear("bag_belt", "강철 전사의 허리띠", "belt", "eq_belt", "희귀", 0, 2.0, 2.0, 18.0, 0.0, 0.01, "전 클래스 공용 악세사리 허리띠.", 0, 0, 0, "all"),
+		_make_gear("bag_mage_w", "성운 대마법사의 지팡이", "weapon", "eq_weapon", "전설", 0, 11.0, 0.0, 12.0, 0.0, 0.05, "대마법사 리아 전용 전설 무기! (타 클래스 드랍 예시)", 15, 15, 0, "mage"),
+		_make_gear("bag_ber_a", "용혈 광전사의 전투갑", "armor", "eq_armor", "영웅", 0, 2.0, 4.0, 28.0, 0.0, 0.02, "드워프 광전사 토린 전용 영웅 갑옷! (타 클래스 드랍 예시)", 20, 0, 0, "berserker"),
+		_make_gear("bag_pal_w2", "서리 성기사의 은검", "weapon", "eq_weapon", "희귀", 1, 6.0, 1.0, 6.0, 4.0, 0.03, "성기사 레온 전용 설산의 은검.", 0, 15, 0, "paladin")
 	]
 	recalc_stats(true)
 
 func get_gear_effective_stats(it: Dictionary) -> Dictionary:
+	# 디아블로/POE식 점진적 강화 곡선 (+1당 과도한 폭증 방지 -> 천천히 체감되는 성장!)
 	var enc: int = maxi(0, int(it.get("enchant", 0)))
 	var sl: String = str(it.get("slot", "weapon"))
 	var e_atk: float = float(it.get("atk", 0.0))
@@ -1165,15 +1257,15 @@ func get_gear_effective_stats(it: Dictionary) -> Dictionary:
 	var e_spd: float = float(it.get("spd", 0.0))
 	var e_crit: float = float(it.get("crit", 0.0))
 	if sl == "weapon":
-		e_atk += float(enc) * 3.0
-		e_crit += float(enc) * 0.01
-	elif sl == "ring" or sl == "ring1" or sl == "ring2" or sl == "amulet":
-		e_atk += float(enc) * 2.0
-		e_hp += float(enc) * 6.0
-		e_crit += float(enc) * 0.01
+		e_atk += float(enc) * 1.5
+		e_crit += float(enc) * 0.005
+	elif _is_accessory_slot(sl):
+		e_atk += float(enc) * 1.0
+		e_hp += float(enc) * 4.0
+		e_crit += float(enc) * 0.005
 	else:
-		e_def += float(enc) * 2.0
-		e_hp += float(enc) * 10.0
+		e_def += float(enc) * 1.0
+		e_hp += float(enc) * 5.0
 	return {"atk": e_atk, "def": e_def, "hp": e_hp, "spd": e_spd, "crit": e_crit}
 
 func get_gear_display_name(it: Dictionary) -> String:
@@ -1184,6 +1276,8 @@ func equip_inventory_item(inv_idx: int) -> Dictionary:
 	if inv_idx < 0 or inv_idx >= inventory_items.size():
 		return {"ok": false, "msg": "잘못된 아이템입니다."}
 	var item: Dictionary = inventory_items[inv_idx]
+	if not can_hero_equip_item(item, current_hero_id):
+		return {"ok": false, "msg": "⚠ [%s] 장비입니다! (선술집에서 영웅 교체 후 장착 가능)" % get_gear_req_label(item)}
 	var raw_slot: String = str(item.get("slot", "weapon"))
 	var target_slot: String = raw_slot
 	if raw_slot == "ring":
@@ -1197,6 +1291,7 @@ func equip_inventory_item(inv_idx: int) -> Dictionary:
 	if equipped_gear.has(target_slot) and equipped_gear[target_slot] is Dictionary:
 		inventory_items.append(equipped_gear[target_slot] as Dictionary)
 	equipped_gear[target_slot] = item
+	hero_equipped_gear[current_hero_id] = equipped_gear.duplicate(true)
 	recalc_stats(false)
 	save_game()
 	return {"ok": true, "slot": target_slot, "msg": "⚔ [%s] 장착 완료!" % get_gear_display_name(item)}
@@ -1208,6 +1303,7 @@ func unequip_slot(slot_key: String) -> Dictionary:
 		return {"ok": false, "msg": "가방이 가득 찼습니다! (최대 16칸)"}
 	var item: Dictionary = equipped_gear[slot_key] as Dictionary
 	equipped_gear.erase(slot_key)
+	hero_equipped_gear[current_hero_id] = equipped_gear.duplicate(true)
 	inventory_items.append(item)
 	recalc_stats(false)
 	save_game()
@@ -1220,30 +1316,133 @@ func enchant_equipped_slot(slot_key: String) -> Dictionary:
 	var enc: int = int(item.get("enchant", 0))
 	if enc >= 9:
 		return {"ok": false, "msg": "이미 최고 강화(+9)에 도달한 신화 장비입니다!"}
-	var cost: int = 80 + enc * 65
+	var cost: int = 90 + enc * 75
 	if gold < cost:
 		return {"ok": false, "msg": "강화 주문서 골드가 부족합니다! (필요: %dG / 보유: %dG)" % [cost, gold]}
 	gold -= cost
-	var rate: float = 1.0 if enc < 4 else (0.78 if enc < 6 else (0.58 if enc < 8 else 0.42))
+	var rate: float = 1.0 if enc < 4 else (0.72 if enc < 6 else (0.50 if enc < 8 else 0.34))
 	var ok_roll: bool = randf() <= rate
 	if ok_roll:
 		item["enchant"] = enc + 1
+		hero_equipped_gear[current_hero_id] = equipped_gear.duplicate(true)
 		recalc_stats(false)
 		save_game()
 		return {"ok": true, "success": true, "msg": "✦ 강화 대성공!! [%s] 달성!" % get_gear_display_name(item)}
 	save_game()
 	return {"ok": true, "success": false, "msg": "주문서 빛이 흩어졌습니다... (장비 보호 유지 · 현재 +%d)" % enc}
 
-func add_gear_drop_from_relic(r_name: String, rarity: String, g_atk: float, g_hp: float, g_def: float, g_crit: float) -> Dictionary:
+func roll_diablo_gear_drop(stage_num: int, source: String = "mob") -> Dictionary:
+	# 디아블로 / POE 스타일 크로스 클래스 랜덤 장비 생성기:
+	# 1) 높은 등급일수록 극도로 희귀한 드랍 피라미드
+	# 2) 무기/방어구는 7클래스 중 완전 랜덤 클래스 전용 (현재 영웅 편향 ZERO!)
+	# 3) 악세사리(목걸이/반지/허리띠)는 전 클래스 공용!
+	var r_roll: float = randf()
+	var rarity: String = "일반"
+	if source == "boss":
+		rarity = "전설" if r_roll < 0.09 else ("영웅" if r_roll < 0.35 else ("희귀" if r_roll < 0.80 else "일반"))
+	elif source == "elite":
+		rarity = "전설" if r_roll < 0.05 else ("영웅" if r_roll < 0.21 else ("희귀" if r_roll < 0.60 else "일반"))
+	else:
+		rarity = "전설" if r_roll < 0.025 else ("영웅" if r_roll < 0.12 else ("희귀" if r_roll < 0.40 else "일반"))
+
+	var is_acc: bool = randf() < 0.28
+	var slot: String = "ring"
+	var icon_k: String = "eq_ring"
+	var req_h: String = "all"
+	if is_acc:
+		var acc_slots: Array[String] = ["ring", "amulet", "belt"]
+		slot = acc_slots[randi() % acc_slots.size()]
+		icon_k = "eq_" + slot
+		req_h = "all"
+	else:
+		var gear_slots: Array[String] = ["weapon", "helm", "armor", "cloak", "shield", "gloves", "boots"]
+		slot = gear_slots[randi() % gear_slots.size()]
+		icon_k = "eq_" + slot
+		req_h = HERO_ORDER[randi() % HERO_ORDER.size()]
+
+	var r_mult: float = 1.0 if rarity == "일반" else (1.55 if rarity == "희귀" else (2.25 if rarity == "영웅" else 3.15))
+	var st_bonus: float = float(maxi(0, stage_num - 1)) * 0.22
+	var tier_sc: float = r_mult * (1.0 + st_bonus)
+
+	var g_atk: float = 0.0
+	var g_def: float = 0.0
+	var g_hp: float = 0.0
+	var g_spd: float = 0.0
+	var g_crit: float = 0.0
+	var r_heat: int = 0
+	var r_cold: int = 0
+	var r_curse: int = 0
+	match slot:
+		"weapon":
+			g_atk = roundf(randf_range(3.0, 4.5) * tier_sc)
+			g_crit = snappedf(0.01 * r_mult, 0.01)
+		"armor":
+			g_def = roundf(randf_range(1.6, 2.5) * tier_sc)
+			g_hp = roundf(randf_range(10.0, 15.0) * tier_sc)
+		"helm":
+			g_def = roundf(randf_range(1.0, 1.8) * tier_sc)
+			g_hp = roundf(randf_range(7.0, 11.0) * tier_sc)
+		"shield":
+			g_def = roundf(randf_range(1.5, 2.3) * tier_sc)
+			g_hp = roundf(randf_range(8.0, 12.0) * tier_sc)
+		"cloak":
+			g_def = roundf(randf_range(1.0, 1.6) * tier_sc)
+			g_spd = roundf(randf_range(3.0, 6.0) * r_mult)
+			r_heat = int(roundf(5.0 * r_mult))
+			r_cold = int(roundf(5.0 * r_mult))
+		"gloves":
+			g_atk = roundf(randf_range(1.5, 2.6) * tier_sc)
+			g_crit = snappedf(0.01 * r_mult, 0.01)
+		"boots":
+			g_def = roundf(randf_range(0.8, 1.4) * tier_sc)
+			g_spd = roundf(randf_range(5.0, 8.0) * r_mult)
+		"amulet":
+			g_atk = roundf(randf_range(1.8, 3.0) * tier_sc)
+			g_hp = roundf(randf_range(8.0, 13.0) * tier_sc)
+			r_curse = int(roundf(6.0 * r_mult))
+		"belt":
+			g_def = roundf(randf_range(1.0, 1.8) * tier_sc)
+			g_hp = roundf(randf_range(10.0, 16.0) * tier_sc)
+		_:
+			g_atk = roundf(randf_range(1.6, 2.6) * tier_sc)
+			g_crit = snappedf(0.01 * r_mult, 0.01)
+
+	var prefix_map: Dictionary = {
+		"일반": ["낡은", "수습", "철제", "무쇠"],
+		"희귀": ["정예", "서리", "화염", "비전"],
+		"영웅": ["군주의", "흑요석", "성광의", "심연의"],
+		"전설": ["고대 적룡의", "일곱 번째 불씨의", "불멸 군주의"]
+	}
+	var p_arr: Array = prefix_map.get(rarity, ["철제"]) as Array
+	var pref: String = str(p_arr[randi() % p_arr.size()])
+	var base_n: String = str(EQUIP_SLOT_NAMES.get(slot, "장비"))
+	if slot == "weapon":
+		var w_map: Dictionary = {
+			"paladin": "성검", "berserker": "쌍도끼", "cleric": "성광 메이스",
+			"elf": "장궁", "mage": "비전 지팡이", "druid": "룬 지팡이", "necromancer": "망자의 낫"
+		}
+		base_n = str(w_map.get(req_h, "무기"))
+	elif slot == "armor":
+		var a_map: Dictionary = {
+			"paladin": "판금갑옷", "berserker": "야만 전투갑", "cleric": "신성 법의",
+			"elf": "정찰 경갑", "mage": "마도사 로브", "druid": "자연 가죽갑", "necromancer": "사령 로브"
+		}
+		base_n = str(a_map.get(req_h, "갑옷"))
+	var cls_tag: String = str(HERO_CLASS_SHORT.get(req_h, ""))
+	var full_name: String = ("%s %s %s" % [pref, cls_tag, base_n]) if (not is_acc and cls_tag != "") else ("%s %s" % [pref, base_n])
+	var desc_s: String = "전 클래스 공용 악세사리입니다." if is_acc else ("%s 전용 [%s] 등급 장비입니다." % [str((HEROES[req_h] as Dictionary).get("name", req_h)), rarity])
+	return _make_gear("drop_" + str(gear_uid_seq), full_name, slot, icon_k, rarity, 0, g_atk, g_def, g_hp, g_spd, g_crit, desc_s, r_heat, r_cold, r_curse, req_h)
+
+func add_gear_drop_from_relic(r_name: String, rarity: String, g_atk: float, g_hp: float, g_def: float, g_crit: float, req_h: String = "") -> Dictionary:
 	if inventory_items.size() >= 16:
 		return {}
 	var slot: String = "ring"
 	var icon_k: String = "eq_ring"
-	if r_name.find("검") >= 0 or r_name.find("도끼") >= 0 or r_name.find("창") >= 0 or r_name.find("활") >= 0 or r_name.find("지팡이") >= 0:
+	if r_name.find("검") >= 0 or r_name.find("도끼") >= 0 or r_name.find("창") >= 0 or r_name.find("활") >= 0 or r_name.find("지팡이") >= 0 or r_name.find("낫") >= 0 or r_name.find("메이스") >= 0:
 		slot = "weapon"; icon_k = "eq_weapon"
 	elif r_name.find("투구") >= 0 or r_name.find("왕관") >= 0 or r_name.find("두건") >= 0:
 		slot = "helm"; icon_k = "eq_helm"
-	elif r_name.find("갑") >= 0 or r_name.find("흉갑") >= 0 or r_name.find("비늘") >= 0:
+	elif r_name.find("갑") >= 0 or r_name.find("흉갑") >= 0 or r_name.find("비늘") >= 0 or r_name.find("로브") >= 0 or r_name.find("법의") >= 0:
 		slot = "armor"; icon_k = "eq_armor"
 	elif r_name.find("망토") >= 0 or r_name.find("외투") >= 0:
 		slot = "cloak"; icon_k = "eq_cloak"
@@ -1257,7 +1456,7 @@ func add_gear_drop_from_relic(r_name: String, rarity: String, g_atk: float, g_hp
 		slot = "amulet"; icon_k = "eq_amulet"
 	elif r_name.find("허리띠") >= 0 or r_name.find("벨트") >= 0:
 		slot = "belt"; icon_k = "eq_belt"
-	var enc_roll: int = 2 if rarity == "전설" else (1 if rarity == "영웅" else 0)
-	var item: Dictionary = _make_gear("drop_" + str(gear_uid_seq), r_name, slot, icon_k, rarity, enc_roll, maxf(0.0, g_atk), maxf(0.0, g_def), maxf(0.0, g_hp), 0.0, maxf(0.0, g_crit), "심연에서 획득한 [%s] 등급 장비입니다. [I] 장비창에서 장착할 수 있습니다." % rarity)
+	var final_req: String = "all" if _is_accessory_slot(slot) else (req_h if req_h != "" else HERO_ORDER[randi() % HERO_ORDER.size()])
+	var item: Dictionary = _make_gear("drop_" + str(gear_uid_seq), r_name, slot, icon_k, rarity, 0, maxf(0.0, g_atk * 0.55), maxf(0.0, g_def * 0.55), maxf(0.0, g_hp * 0.55), 0.0, maxf(0.0, g_crit * 0.6), "심연에서 획득한 [%s] 등급 장비입니다." % rarity, 0, 0, 0, final_req)
 	inventory_items.append(item)
 	return item

@@ -379,217 +379,250 @@ func _draw_screen_wipe() -> void:
 	draw_line(Vector2(sx_w, 0.0), Vector2(sx_w - 260.0, 720.0), Color(wipe_col.r, wipe_col.g, wipe_col.b, 0.92 * wipe_t), 18.0 * wipe_t)
 	draw_line(Vector2(sx_w, 0.0), Vector2(sx_w - 260.0, 720.0), Color(1.0, 0.96, 0.82, 0.96 * wipe_t), 4.0 * wipe_t)
 
+func _draw_tapered_bar(pos: Vector2, w: float, h: float, slant: float, fill_ratio: float, bg_col: Color, fill_col: Color, hi_col: Color, border_col: Color, trail_ratio: float = -1.0, trail_col: Color = Color(0.95, 0.72, 0.24, 0.90)) -> void:
+	# 딱딱한 90° 직사각형 탈피 -> 검날처럼 우측 끝이 사선으로 깎인 유기적 다크 판타지 게이지 바!
+	var sl: float = minf(slant, w * 0.25)
+	var bg_pts: PackedVector2Array = PackedVector2Array([
+		pos, Vector2(pos.x + w, pos.y), Vector2(pos.x + w - sl, pos.y + h), Vector2(pos.x, pos.y + h)
+	])
+	var sh_pts: PackedVector2Array = PackedVector2Array([
+		pos + Vector2(0.0, 2.0), Vector2(pos.x + w, pos.y + 2.0),
+		Vector2(pos.x + w - sl, pos.y + h + 2.0), Vector2(pos.x, pos.y + h + 2.0)
+	])
+	draw_colored_polygon(sh_pts, Color(0.0, 0.0, 0.0, 0.52))
+	draw_colored_polygon(bg_pts, bg_col)
+	if trail_ratio > fill_ratio and trail_ratio > 0.01:
+		var tw: float = maxf(2.0, (w - 3.0) * clampf(trail_ratio, 0.0, 1.0))
+		var tsl: float = sl * clampf(trail_ratio, 0.0, 1.0)
+		var t_pts: PackedVector2Array = PackedVector2Array([
+			pos + Vector2(1.5, 1.5), Vector2(pos.x + 1.5 + tw, pos.y + 1.5),
+			Vector2(pos.x + 1.5 + maxf(1.0, tw - tsl), pos.y + h - 1.5), Vector2(pos.x + 1.5, pos.y + h - 1.5)
+		])
+		draw_colored_polygon(t_pts, trail_col)
+	if fill_ratio > 0.005:
+		var fw: float = maxf(2.0, (w - 3.0) * clampf(fill_ratio, 0.0, 1.0))
+		var fsl: float = sl * clampf(fill_ratio, 0.0, 1.0)
+		var f_pts: PackedVector2Array = PackedVector2Array([
+			pos + Vector2(1.5, 1.5), Vector2(pos.x + 1.5 + fw, pos.y + 1.5),
+			Vector2(pos.x + 1.5 + maxf(1.0, fw - fsl), pos.y + h - 1.5), Vector2(pos.x + 1.5, pos.y + h - 1.5)
+		])
+		draw_colored_polygon(f_pts, fill_col)
+		var hi_h: float = maxf(2.0, h * 0.34)
+		var h_pts: PackedVector2Array = PackedVector2Array([
+			pos + Vector2(1.5, 1.5), Vector2(pos.x + 1.5 + fw, pos.y + 1.5),
+			Vector2(pos.x + 1.5 + maxf(1.0, fw - fsl * 0.35), pos.y + 1.5 + hi_h), Vector2(pos.x + 1.5, pos.y + 1.5 + hi_h)
+		])
+		draw_colored_polygon(h_pts, hi_col)
+	draw_polyline(PackedVector2Array([bg_pts[0], bg_pts[1], bg_pts[2], bg_pts[3], bg_pts[0]]), border_col, 1.35)
+
 func _draw_top_left_bars(font: Font) -> void:
-	# 1) 통합 다크 판타지 영웅 크레스트 플레이트 (박스 난잡함 제거 — 하나의 정돈된 UI 유닛!)
-	var plate: Rect2 = Rect2(14.0, 12.0, 310.0, 68.0)
-	draw_rect(Rect2(plate.position + Vector2(0.0, 2.0), plate.size), Color(0.0, 0.0, 0.0, 0.56))
-	draw_rect(plate, Color(0.042, 0.036, 0.062, 0.86))
-	draw_line(plate.position, Vector2(plate.end.x, plate.position.y), Color(0.86, 0.68, 0.32, 0.85), 1.6)
-	draw_line(Vector2(plate.position.x, plate.end.y), plate.end, Color(0.56, 0.46, 0.28, 0.45), 1.0)
-	draw_line(plate.position, Vector2(plate.position.x, plate.end.y), Color(0.86, 0.68, 0.32, 0.65), 1.4)
-
-	# 좌측 레벨 다이아몬드 문장
+	# 엘든 링 × 하데스 스타일: 외곽 사각 박스 완전 제거! 원형 황금 문장 + 사선 검날형 게이지 바!
 	var cx: float = 38.0
-	var cy: float = 46.0
-	var crest: PackedVector2Array = PackedVector2Array([
-		Vector2(cx, cy - 18.0), Vector2(cx + 18.0, cy), Vector2(cx, cy + 18.0), Vector2(cx - 18.0, cy)
-	])
-	draw_colored_polygon(crest, Color(0.08, 0.06, 0.11, 0.96))
-	draw_polyline(PackedVector2Array([crest[0], crest[1], crest[2], crest[3], crest[0]]), Color(0.90, 0.72, 0.32, 0.98), 1.8)
-	var inner: PackedVector2Array = PackedVector2Array([
-		Vector2(cx, cy - 12.5), Vector2(cx + 12.5, cy), Vector2(cx, cy + 12.5), Vector2(cx - 12.5, cy)
-	])
-	draw_polyline(PackedVector2Array([inner[0], inner[1], inner[2], inner[3], inner[0]]), Color(hero_accent.r, hero_accent.g, hero_accent.b, 0.55), 1.0)
-	draw_string(font, Vector2(cx - 14.0, cy + 4.5), str(hero_level), HORIZONTAL_ALIGNMENT_CENTER, 28.0, 13, Color(1.0, 0.94, 0.72))
+	var cy: float = 42.0
+	# 문장 뒤 은은한 암전 후광 (사각 박스 없음!)
+	draw_circle(Vector2(cx, cy), 30.0, Color(0.015, 0.012, 0.024, 0.56))
+	draw_circle(Vector2(cx, cy), 20.5, Color(0.055, 0.042, 0.078, 0.96))
+	draw_arc(Vector2(cx, cy), 20.5, 0.0, TAU, 32, Color(0.90, 0.72, 0.34, 0.96), 2.0)
+	draw_arc(Vector2(cx, cy), 16.5, 0.0, TAU, 28, Color(hero_accent.r, hero_accent.g, hero_accent.b, 0.45), 1.1)
+	# 4방위 미세 황금 세공 점
+	for ang_c: float in [0.0, PI * 0.5, PI, PI * 1.5]:
+		draw_circle(Vector2(cx + cos(ang_c) * 20.5, cy + sin(ang_c) * 20.5), 2.1, Color(1.0, 0.88, 0.46, 0.96))
+	draw_string_outline(font, Vector2(cx - 14.0, cy + 5.0), str(hero_level), HORIZONTAL_ALIGNMENT_CENTER, 28.0, 14, 3, Color(0.02, 0.01, 0.02, 0.95))
+	draw_string(font, Vector2(cx - 14.0, cy + 5.0), str(hero_level), HORIZONTAL_ALIGNMENT_CENTER, 28.0, 14, Color(1.0, 0.94, 0.72))
 
-	# 상단 행: 영웅 이름 (좌) + 인라인 전투 태세 태그 (우 — 튀어나온 별도 박스 제거!)
+	# 상단 행: 영웅 이름 + 인라인 태세 표시 (외곽 박스 없이 선명한 아웃라인 타이포!)
 	var bx: float = 64.0
-	draw_string(font, Vector2(bx, 28.0), hero_name, HORIZONTAL_ALIGNMENT_LEFT, 150.0, 13, Color(0.98, 0.93, 0.78))
+	draw_string_outline(font, Vector2(bx, 24.0), hero_name, HORIZONTAL_ALIGNMENT_LEFT, 160.0, 13, 3, Color(0.02, 0.01, 0.02, 0.94))
+	draw_string(font, Vector2(bx, 24.0), hero_name, HORIZONTAL_ALIGNMENT_LEFT, 160.0, 13, Color(0.98, 0.93, 0.78))
 	var is_swift_h: bool = (combat_stance == 1)
-	var st_c: Color = Color(0.42, 0.94, 1.0) if is_swift_h else Color(1.0, 0.68, 0.28)
+	var st_c: Color = Color(0.45, 0.95, 1.0) if is_swift_h else Color(1.0, 0.70, 0.30)
 	var st_txt_h: String = "질풍 [Z]" if is_swift_h else "강공 [Z]"
-	draw_circle(Vector2(bx + 184.0, 23.5), 3.2, st_c)
-	draw_string(font, Vector2(bx + 191.0, 28.0), st_txt_h, HORIZONTAL_ALIGNMENT_LEFT, 66.0, 11, st_c)
+	draw_circle(Vector2(bx + 186.0, 19.5), 3.4, Color(st_c.r, st_c.g, st_c.b, 0.36))
+	draw_circle(Vector2(bx + 186.0, 19.5), 2.1, st_c)
+	draw_string_outline(font, Vector2(bx + 193.0, 24.0), st_txt_h, HORIZONTAL_ALIGNMENT_LEFT, 68.0, 11, 3, Color(0.02, 0.01, 0.02, 0.92))
+	draw_string(font, Vector2(bx + 193.0, 24.0), st_txt_h, HORIZONTAL_ALIGNMENT_LEFT, 68.0, 11, st_c)
 
-	# 2) 진홍색 HP 바 (광택 하이라이트 + 지연 데미지 잔상)
-	var hp_rect: Rect2 = Rect2(bx, 34.0, 248.0, 15.0)
-	_draw_bar_frame(hp_rect, Color(0.76, 0.58, 0.28, 0.88))
-	if hp_trail_ratio > hp_ratio:
-		draw_rect(Rect2(hp_rect.position + Vector2(2.0, 2.0), Vector2((hp_rect.size.x - 4.0) * hp_trail_ratio, hp_rect.size.y - 4.0)), Color(0.95, 0.72, 0.24, 0.90))
-	var hp_w: float = (hp_rect.size.x - 4.0) * hp_ratio
-	if hp_w > 0.5:
-		draw_rect(Rect2(hp_rect.position + Vector2(2.0, 2.0), Vector2(hp_w, hp_rect.size.y - 4.0)), Color(0.72, 0.12, 0.16, 1.0))
-		draw_rect(Rect2(hp_rect.position + Vector2(2.0, 2.0), Vector2(hp_w, 4.5)), Color(0.96, 0.32, 0.32, 0.85))
-	draw_string(font, Vector2(hp_rect.position.x + hp_rect.size.x - 74.0, hp_rect.position.y + 11.5), "%d / %d" % [hp_cur, hp_max], HORIZONTAL_ALIGNMENT_RIGHT, 70.0, 11, Color(1.0, 0.96, 0.92, 0.94))
+	# 1) 검날형 진홍 HP 바
+	_draw_tapered_bar(
+		Vector2(bx, 29.0), 258.0, 15.0, 11.0, hp_ratio,
+		Color(0.04, 0.025, 0.045, 0.88), Color(0.74, 0.12, 0.16, 0.98), Color(0.98, 0.36, 0.34, 0.72),
+		Color(0.86, 0.68, 0.32, 0.88), hp_trail_ratio
+	)
+	draw_string_outline(font, Vector2(bx + 174.0, 40.5), "%d / %d" % [hp_cur, hp_max], HORIZONTAL_ALIGNMENT_RIGHT, 70.0, 11, 2, Color(0.02, 0.01, 0.02, 0.92))
+	draw_string(font, Vector2(bx + 174.0, 40.5), "%d / %d" % [hp_cur, hp_max], HORIZONTAL_ALIGNMENT_RIGHT, 70.0, 11, Color(1.0, 0.96, 0.92, 0.96))
 
-	# 3) 에메랄드 스태미나 바 + 성광 게이지 + 슬림 XP 라인
-	var st_rect: Rect2 = Rect2(bx, 53.0, 178.0, 9.0)
-	var st_border: Color = Color(1.0, 0.92, 0.50, 0.98) if parry_active else (Color(0.55, 0.86, 1.0, 0.95) if is_guarding else Color(0.46, 0.42, 0.32, 0.78))
-	_draw_bar_frame(st_rect, st_border)
-	var st_w: float = (st_rect.size.x - 4.0) * stamina_ratio
-	if st_w > 0.5:
-		draw_rect(Rect2(st_rect.position + Vector2(2.0, 2.0), Vector2(st_w, st_rect.size.y - 4.0)), Color(0.16, 0.64, 0.36, 1.0))
-		draw_rect(Rect2(st_rect.position + Vector2(2.0, 2.0), Vector2(st_w, 2.2)), Color(0.46, 0.92, 0.58, 0.85))
-
-	# 성광 게이지 미니바 (스태미나 우측 정렬)
-	var holy_rect: Rect2 = Rect2(bx + 184.0, 53.0, 64.0, 9.0)
-	_draw_bar_frame(holy_rect, Color(0.68, 0.54, 0.26, 0.78))
-	var holy_w: float = (holy_rect.size.x - 4.0) * holy_ratio
-	if holy_w > 0.5:
-		var h_glow: float = 0.86 + sin(pulse_clock * 7.0) * 0.14 if holy_ratio > 0.7 else 1.0
-		draw_rect(Rect2(holy_rect.position + Vector2(2.0, 2.0), Vector2(holy_w, holy_rect.size.y - 4.0)), Color(1.0, 0.82 * h_glow, 0.28, 0.96))
-
-	# 하단 슬림 XP 헤어라인
-	var xp_r: Rect2 = Rect2(bx, 67.0, 248.0, 3.0)
-	draw_rect(xp_r, Color(0.08, 0.06, 0.12, 0.85))
+	# 2) 검날형 에메랄드 스태미나 바 + 성광 바
+	var st_border: Color = Color(1.0, 0.92, 0.48, 0.98) if parry_active else (Color(0.55, 0.88, 1.0, 0.95) if is_guarding else Color(0.52, 0.46, 0.32, 0.76))
+	_draw_tapered_bar(
+		Vector2(bx, 48.0), 184.0, 9.0, 7.0, stamina_ratio,
+		Color(0.035, 0.04, 0.05, 0.86), Color(0.16, 0.66, 0.36, 0.98), Color(0.48, 0.94, 0.60, 0.72), st_border
+	)
+	var h_glow: float = 0.86 + sin(pulse_clock * 7.0) * 0.14 if holy_ratio > 0.7 else 1.0
+	_draw_tapered_bar(
+		Vector2(bx + 186.0, 48.0), 58.0, 9.0, 7.0, holy_ratio,
+		Color(0.05, 0.04, 0.03, 0.86), Color(1.0, 0.82 * h_glow, 0.28, 0.96), Color(1.0, 0.96, 0.68, 0.68), Color(0.76, 0.60, 0.28, 0.78)
+	)
+	# 슬림 XP 불씨 선
+	draw_line(Vector2(bx, 61.5), Vector2(bx + 236.0, 61.5), Color(0.08, 0.06, 0.10, 0.72), 2.5)
 	if xp_ratio > 0.0:
-		draw_rect(Rect2(xp_r.position, Vector2(xp_r.size.x * xp_ratio, 3.0)), Color(0.92, 0.62, 0.28, 0.92))
+		draw_line(Vector2(bx, 61.5), Vector2(bx + 236.0 * xp_ratio, 61.5), Color(0.95, 0.66, 0.28, 0.94), 2.5)
 
-	# 4) 하단 미니멀 상태 칩 (필요 시에만 깔끔한 1줄 반투명 필로 표시!)
-	var next_y_tl: float = 84.0
+	# 3) 리본형 상태 칩 (사각 박스 없이 깔끔한 사선 리본!)
+	var next_y_tl: float = 69.0
 	if sp_avail > 0:
 		var sp_p: float = 0.72 + sin(pulse_clock * 5.0) * 0.28
-		var sp_r: Rect2 = Rect2(14.0, next_y_tl, 132.0, 19.0)
-		draw_rect(sp_r, Color(0.08, 0.05, 0.04, 0.78))
-		draw_line(sp_r.position, Vector2(sp_r.position.x, sp_r.end.y), Color(1.0, 0.82, 0.32, 0.72 + 0.28 * sp_p), 2.5)
-		draw_string(font, sp_r.position + Vector2(9.0, 13.5), "✦ SP %d  ·  [U] 수련" % sp_avail, HORIZONTAL_ALIGNMENT_LEFT, 120.0, 10, Color(1.0, 0.92, 0.56))
-		next_y_tl += 22.0
+		var sp_poly: PackedVector2Array = PackedVector2Array([
+			Vector2(bx, next_y_tl), Vector2(bx + 132.0, next_y_tl),
+			Vector2(bx + 122.0, next_y_tl + 18.0), Vector2(bx, next_y_tl + 18.0)
+		])
+		draw_colored_polygon(sp_poly, Color(0.07, 0.04, 0.03, 0.76))
+		draw_line(Vector2(bx, next_y_tl), Vector2(bx, next_y_tl + 18.0), Color(1.0, 0.84, 0.34, 0.72 + 0.28 * sp_p), 2.5)
+		draw_string(font, Vector2(bx + 8.0, next_y_tl + 13.0), "✦ SP %d · [U] 수련" % sp_avail, HORIZONTAL_ALIGNMENT_LEFT, 118.0, 10, Color(1.0, 0.92, 0.56))
+		next_y_tl += 21.0
 	if blood_text != "" and blood_ratio > 0.0:
-		var bl_r: Rect2 = Rect2(14.0, next_y_tl, 236.0, 19.0)
-		draw_rect(bl_r, Color(0.06, 0.025, 0.04, 0.80))
-		draw_rect(Rect2(bl_r.position.x, bl_r.end.y - 2.5, bl_r.size.x * blood_ratio, 2.5), blood_col)
-		draw_line(bl_r.position, Vector2(bl_r.position.x, bl_r.end.y), blood_col, 2.5)
-		draw_string(font, bl_r.position + Vector2(8.0, 13.0), blood_text, HORIZONTAL_ALIGNMENT_LEFT, bl_r.size.x - 10.0, 10, Color(1.0, 0.92, 0.86))
+		var bl_poly: PackedVector2Array = PackedVector2Array([
+			Vector2(bx, next_y_tl), Vector2(bx + 238.0, next_y_tl),
+			Vector2(bx + 228.0, next_y_tl + 18.0), Vector2(bx, next_y_tl + 18.0)
+		])
+		draw_colored_polygon(bl_poly, Color(0.06, 0.02, 0.035, 0.78))
+		draw_line(Vector2(bx, next_y_tl + 17.0), Vector2(bx + 228.0 * blood_ratio, next_y_tl + 17.0), blood_col, 2.2)
+		draw_line(Vector2(bx, next_y_tl), Vector2(bx, next_y_tl + 18.0), blood_col, 2.5)
+		draw_string(font, Vector2(bx + 8.0, next_y_tl + 12.5), blood_text, HORIZONTAL_ALIGNMENT_LEFT, 222.0, 10, Color(1.0, 0.92, 0.86))
 
 func _draw_bar_frame(rect: Rect2, border_col: Color) -> void:
 	draw_rect(Rect2(rect.position + Vector2(0.0, 1.0), rect.size), Color(0.0, 0.0, 0.0, 0.58))
 	draw_rect(rect, Color(0.045, 0.04, 0.068, 0.94))
 	draw_rect(rect, border_col, false, 1.2)
 
+func _draw_oct_socket(ctr: Vector2, rad: float, border_col: Color, glow: bool, is_royal: bool = false) -> void:
+	# 딱딱한 정사각형 대신 8각 모따기 고딕 메달 소켓 (디아블로 IV × 하데스 감성!)
+	var c_cut: float = rad * 0.42
+	var pts: PackedVector2Array = PackedVector2Array([
+		ctr + Vector2(-rad + c_cut, -rad), ctr + Vector2(rad - c_cut, -rad),
+		ctr + Vector2(rad, -rad + c_cut), ctr + Vector2(rad, rad - c_cut),
+		ctr + Vector2(rad - c_cut, rad), ctr + Vector2(-rad + c_cut, rad),
+		ctr + Vector2(-rad, rad - c_cut), ctr + Vector2(-rad, -rad + c_cut)
+	])
+	var sh_pts: PackedVector2Array = PackedVector2Array()
+	for p_s: Vector2 in pts:
+		sh_pts.append(p_s + Vector2(0.0, 3.0))
+	draw_colored_polygon(sh_pts, Color(0.0, 0.0, 0.0, 0.65))
+	if glow:
+		var ga: float = 0.20 + sin(pulse_clock * 5.2) * 0.10
+		draw_circle(ctr, rad * 1.28, Color(border_col.r, border_col.g, border_col.b, ga))
+	draw_colored_polygon(pts, Color(0.032, 0.026, 0.052, 0.94))
+	draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[4], pts[5], pts[6], pts[7], pts[0]]), border_col, 2.2 if is_royal else 1.8)
+	if is_royal:
+		# 로열 골드 Q 비기 4방위 다이아몬드 세공
+		for r_off: Vector2 in [Vector2(0.0, -rad - 2.0), Vector2(rad + 2.0, 0.0), Vector2(0.0, rad + 2.0), Vector2(-rad - 2.0, 0.0)]:
+			draw_circle(ctr + r_off, 2.6, Color(1.0, 0.92, 0.48, 0.96))
+
 func _draw_bottom_left_slots(font: Font) -> void:
-	# AAA 고딕 액션 독 (물약 · 가드 · 회피 · 비기 · 7불씨 등불 · 링크 게이지 일체형 브론즈 플레이트!)
-	var dock_r: Rect2 = Rect2(14.0, 628.0, 666.0, 78.0)
-	draw_rect(Rect2(dock_r.position + Vector2(0.0, 3.0), dock_r.size), Color(0.0, 0.0, 0.0, 0.68))
-	draw_rect(dock_r, Color(0.036, 0.030, 0.052, 0.90))
-	draw_rect(Rect2(dock_r.position.x, dock_r.position.y, dock_r.size.x, 14.0), Color(0.08, 0.065, 0.11, 0.36))
-	draw_rect(dock_r, Color(0.74, 0.58, 0.28, 0.78), false, 1.6)
-	draw_rect(Rect2(dock_r.position + Vector2(3.0, 3.0), dock_r.size - Vector2(6.0, 6.0)), Color(0.86, 0.72, 0.38, 0.20), false, 1.0)
-	# 독 4모서리 브론즈 마름모 리벳
-	for dcn: Vector2 in [dock_r.position, Vector2(dock_r.end.x, dock_r.position.y), Vector2(dock_r.position.x, dock_r.end.y), dock_r.end]:
-		draw_circle(dcn, 3.2, Color(0.92, 0.74, 0.34, 0.94))
+	# 외곽 네모 박스 완전 제거! 바닥에 은은한 암전 페이드 위로 둥근 물약 구슬 + 8각 스킬 메달 부유!
+	draw_rect(Rect2(0.0, 622.0, 700.0, 98.0), Color(0.015, 0.010, 0.022, 0.36))
+	draw_line(Vector2(18.0, 708.0), Vector2(656.0, 708.0), Color(0.76, 0.58, 0.28, 0.28), 1.0)
 
-	var base_y: float = 638.0
-	var slot_sz: float = 54.0
-	var gap: float = 11.0
-	var start_x: float = 24.0
-	var bronze_edge: Color = Color(0.76, 0.60, 0.30, 0.92)
+	var cy: float = 666.0
 
-	# 슬롯 0: 디아블로식 루비 생명의 물약 소켓 [R] (내부 일렁이는 붉은 액체 수위 + 원형 잔량 메달!)
-	var r0: Rect2 = Rect2(start_x, base_y, slot_sz, slot_sz)
-	var in0: Rect2 = Rect2(r0.position + Vector2(3.5, 3.5), r0.size - Vector2(7.0, 7.0))
-	var pot_col: Color = Color(0.92, 0.30, 0.32, 0.96) if potions > 0 else Color(0.36, 0.34, 0.42, 0.76)
-	_draw_slot_frame(r0, pot_col, potions > 0 and hp_ratio < 0.42)
+	# 슬롯 0: 디아블로 스타일 '원형 루비 생명 물약 구슬' [R] (네모 틀 ZERO!)
+	var c0: Vector2 = Vector2(46.0, cy)
+	var orb_r: float = 27.0
+	draw_circle(c0 + Vector2(0.0, 3.0), orb_r + 2.0, Color(0.0, 0.0, 0.0, 0.68))
+	if potions > 0 and hp_ratio < 0.42:
+		draw_circle(c0, orb_r + 6.0 + sin(pulse_clock * 7.0) * 2.5, Color(1.0, 0.22, 0.24, 0.26))
+	draw_circle(c0, orb_r, Color(0.055, 0.020, 0.036, 0.96))
 	if potions > 0:
-		var pot_rat: float = clampf(float(potions) / 3.0, 0.28, 1.0)
-		var liq_h: float = in0.size.y * pot_rat * (0.94 + sin(pulse_clock * 3.6) * 0.05)
-		draw_rect(Rect2(in0.position.x, in0.end.y - liq_h, in0.size.x, liq_h), Color(0.66, 0.08, 0.14, 0.44))
-		draw_line(Vector2(in0.position.x, in0.end.y - liq_h), Vector2(in0.end.x, in0.end.y - liq_h), Color(1.0, 0.52, 0.56, 0.65), 1.4)
+		# 구슬 내부 일렁이는 붉은 물약 액체
+		var pot_rat: float = clampf(float(potions) / 3.0, 0.32, 1.0)
+		var liq_r: float = orb_r - 3.0
+		var slosh: float = sin(pulse_clock * 3.4) * 1.5
+		var top_y: float = c0.y + liq_r - (liq_r * 2.0) * pot_rat + slosh
+		var liq_pts: PackedVector2Array = PackedVector2Array()
+		for ai: int in range(25):
+			var ang: float = lerpf(0.0, TAU, float(ai) / 24.0)
+			var vx: float = c0.x + cos(ang) * liq_r
+			var vy: float = maxf(top_y, c0.y + sin(ang) * liq_r)
+			liq_pts.append(Vector2(vx, vy))
+		if liq_pts.size() >= 3:
+			draw_colored_polygon(liq_pts, Color(0.72, 0.09, 0.16, 0.62))
 	if icon_potion != null:
-		draw_texture_rect(icon_potion, Rect2(in0.position + Vector2(2.0, 2.0), in0.size - Vector2(4.0, 4.0)), false, Color.WHITE if potions > 0 else Color(0.42, 0.40, 0.48, 0.80))
-	else:
-		draw_circle(r0.get_center() + Vector2(0.0, 3.0), 13.0, Color(0.88, 0.16, 0.22, 0.96) if potions > 0 else Color(0.22, 0.16, 0.20, 0.90))
-	# 우하단 원형 잔량 메달
-	var mc0: Vector2 = Vector2(r0.end.x - 9.0, r0.end.y - 9.0)
-	draw_circle(mc0, 9.5, Color(0.04, 0.025, 0.05, 0.96))
-	draw_arc(mc0, 9.5, 0.0, TAU, 18, Color(0.95, 0.72, 0.34, 0.92) if potions > 0 else Color(0.44, 0.42, 0.48, 0.78), 1.3)
+		draw_texture_rect(icon_potion, Rect2(c0 - Vector2(20.0, 20.0), Vector2(40.0, 40.0)), false, Color.WHITE if potions > 0 else Color(0.42, 0.40, 0.46, 0.78))
+	# 유리 구슬 반사 하이라이트 + 금빛 세공 원형 링
+	draw_arc(c0, orb_r - 3.5, -2.55, -1.45, 14, Color(1.0, 0.92, 0.94, 0.42), 2.2)
+	var p_rim: Color = Color(0.94, 0.36, 0.34, 0.96) if potions > 0 else Color(0.44, 0.40, 0.46, 0.80)
+	draw_arc(c0, orb_r, 0.0, TAU, 36, p_rim, 2.2)
+	draw_arc(c0, orb_r + 2.5, -0.5, PI + 0.5, 24, Color(0.86, 0.68, 0.32, 0.72), 1.4)
+	# 원형 잔량 진주 메달
+	var mc0: Vector2 = c0 + Vector2(18.0, 17.0)
+	draw_circle(mc0, 9.5, Color(0.04, 0.025, 0.05, 0.98))
+	draw_arc(mc0, 9.5, 0.0, TAU, 18, Color(0.96, 0.76, 0.34, 0.95) if potions > 0 else Color(0.44, 0.42, 0.48, 0.78), 1.4)
 	draw_string(font, mc0 + Vector2(-9.0, 4.0), str(potions), HORIZONTAL_ALIGNMENT_CENTER, 18.0, 11, Color(1.0, 0.95, 0.80) if potions > 0 else Color(0.55, 0.55, 0.60))
-	_draw_keycap(font, Vector2(r0.get_center().x, r0.end.y + 5.0), "R")
+	_draw_keycap(font, Vector2(c0.x, cy + 38.0), "R")
 
-	# 슬롯 1: 가드 · 직전 패링 [RMB]
-	var r1: Rect2 = Rect2(start_x + (slot_sz + gap) * 1.0, base_y, slot_sz, slot_sz)
-	var in1: Rect2 = Rect2(r1.position + Vector2(3.5, 3.5), r1.size - Vector2(7.0, 7.0))
+	# 슬롯 1: 8각 가드·직전 패링 메달 [RMB]
+	var c1: Vector2 = Vector2(114.0, cy)
 	var shield_glow: bool = is_guarding or parry_active or guard_flash > 0.1
-	var s_border: Color = Color(1.0, 0.92, 0.42, 1.0) if parry_active else (Color(0.96, 0.80, 0.38, 0.98) if is_guarding else bronze_edge)
-	_draw_slot_frame(r1, s_border, shield_glow)
+	var s_border: Color = Color(1.0, 0.92, 0.42, 1.0) if parry_active else (Color(0.96, 0.80, 0.38, 0.98) if is_guarding else Color(0.80, 0.64, 0.32, 0.92))
+	_draw_oct_socket(c1, 25.0, s_border, shield_glow, false)
 	if icon_guard != null:
 		var gtint: Color = Color(1.20, 1.14, 0.96) if parry_active else (Color(1.06, 1.02, 0.96) if is_guarding else Color(0.94, 0.92, 0.90))
-		draw_texture_rect(icon_guard, in1, false, gtint)
+		draw_texture_rect(icon_guard, Rect2(c1 - Vector2(19.0, 19.0), Vector2(38.0, 38.0)), false, gtint)
 	if parry_active or guard_flash > 0.1:
-		draw_rect(in1, Color(1.0, 0.92, 0.48, 0.24))
-	_draw_keycap(font, Vector2(r1.get_center().x, r1.end.y + 5.0), "RMB")
+		draw_circle(c1, 21.0, Color(1.0, 0.92, 0.48, 0.24))
+	_draw_keycap(font, Vector2(c1.x, cy + 38.0), "RMB")
 
-	# 슬롯 2: 영혼 회피 대시 [SHFT]
-	var r2: Rect2 = Rect2(start_x + (slot_sz + gap) * 2.0, base_y, slot_sz, slot_sz)
-	var in2: Rect2 = Rect2(r2.position + Vector2(3.5, 3.5), r2.size - Vector2(7.0, 7.0))
+	# 슬롯 2: 8각 영혼 회피 대시 메달 [SHFT]
+	var c2: Vector2 = Vector2(174.0, cy)
 	var dash_ready: bool = dash_cd <= 0.0
-	_draw_slot_frame(r2, Color(0.45, 0.82, 0.96, 0.90) if dash_ready else Color(0.36, 0.35, 0.42, 0.78), false)
+	_draw_oct_socket(c2, 25.0, Color(0.46, 0.84, 0.98, 0.92) if dash_ready else Color(0.38, 0.36, 0.44, 0.78), false, false)
 	if icon_dash != null:
-		draw_texture_rect(icon_dash, in2, false, Color.WHITE if dash_ready else Color(0.46, 0.46, 0.54, 0.82))
+		draw_texture_rect(icon_dash, Rect2(c2 - Vector2(19.0, 19.0), Vector2(38.0, 38.0)), false, Color.WHITE if dash_ready else Color(0.45, 0.45, 0.54, 0.78))
 	if not dash_ready:
 		var dr: float = clampf(dash_cd / dash_max_cd, 0.0, 1.0)
-		draw_rect(Rect2(in2.position + Vector2(0.0, in2.size.y * (1.0 - dr)), Vector2(in2.size.x, in2.size.y * dr)), Color(0.02, 0.02, 0.04, 0.74))
-	_draw_keycap(font, Vector2(r2.get_center().x, r2.end.y + 5.0), "SHFT")
+		draw_arc(c2, 20.0, -PI * 0.5, -PI * 0.5 + TAU * dr, 24, Color(0.42, 0.86, 1.0, 0.88), 3.2)
+	_draw_keycap(font, Vector2(c2.x, cy + 38.0), "SHFT")
 
-	# 슬롯 3: 영웅 고유 비기 [Q] (로열 골드 시그니처 소켓!)
-	var r3: Rect2 = Rect2(start_x + (slot_sz + gap) * 3.0, base_y - 2.0, slot_sz + 4.0, slot_sz + 4.0)
-	var in3: Rect2 = Rect2(r3.position + Vector2(4.0, 4.0), r3.size - Vector2(8.0, 8.0))
+	# 슬롯 3: 8각 로열 골드 영웅 고유 비기 [Q]
+	var c3: Vector2 = Vector2(238.0, cy - 1.0)
 	var q_ready: bool = q_cd <= 0.0
-	var q_border: Color = Color(1.0, 0.88, 0.38, 1.0) if q_ready else Color(0.40, 0.38, 0.44, 0.78)
-	_draw_slot_frame(r3, q_border, q_ready)
+	var q_border: Color = Color(1.0, 0.88, 0.38, 1.0) if q_ready else Color(0.42, 0.40, 0.46, 0.78)
+	_draw_oct_socket(c3, 27.0, q_border, q_ready, true)
 	if icon_q != null:
-		draw_texture_rect(icon_q, in3, false, Color.WHITE if q_ready else Color(0.42, 0.40, 0.48, 0.86))
+		draw_texture_rect(icon_q, Rect2(c3 - Vector2(20.0, 20.0), Vector2(40.0, 40.0)), false, Color.WHITE if q_ready else Color(0.42, 0.40, 0.48, 0.82))
 	else:
-		draw_circle(r3.get_center(), 12.0, hero_accent if q_ready else Color(0.4, 0.4, 0.4, 0.7))
+		draw_circle(c3, 12.0, hero_accent if q_ready else Color(0.4, 0.4, 0.4, 0.7))
 	if not q_ready:
 		var qr: float = clampf(q_cd / q_max_cd, 0.0, 1.0)
-		draw_rect(Rect2(in3.position + Vector2(0.0, in3.size.y * (1.0 - qr)), Vector2(in3.size.x, in3.size.y * qr)), Color(0.02, 0.02, 0.04, 0.76))
-		draw_string(font, r3.position + Vector2(0.0, 35.0), "%.1f" % q_cd, HORIZONTAL_ALIGNMENT_CENTER, r3.size.x, 14, Color(1.0, 0.94, 0.74))
-	_draw_keycap(font, Vector2(r3.get_center().x, r3.end.y + 3.0), "Q")
-
-	# 독 내부 스킬 구역 / 7불씨 화로 구역 세로 구분선
-	draw_line(Vector2(288.0, dock_r.position.y + 10.0), Vector2(288.0, dock_r.end.y - 10.0), Color(0.74, 0.58, 0.28, 0.42), 1.2)
+		draw_arc(c3, 22.0, -PI * 0.5, -PI * 0.5 + TAU * qr, 28, Color(1.0, 0.82, 0.34, 0.90), 3.4)
+		draw_string_outline(font, c3 + Vector2(-22.0, 5.0), "%.1f" % q_cd, HORIZONTAL_ALIGNMENT_CENTER, 44.0, 14, 3, Color(0.02, 0.01, 0.02, 0.95))
+		draw_string(font, c3 + Vector2(-22.0, 5.0), "%.1f" % q_cd, HORIZONTAL_ALIGNMENT_CENTER, 44.0, 14, Color(1.0, 0.94, 0.74))
+	_draw_keycap(font, Vector2(c3.x, cy + 38.0), "Q")
 
 func _draw_slot_frame(rect: Rect2, border_col: Color, glow: bool) -> void:
-	draw_rect(Rect2(rect.position + Vector2(0.0, 2.0), rect.size), Color(0.0, 0.0, 0.0, 0.76))
-	if glow:
-		var a: float = 0.20 + sin(pulse_clock * 5.4) * 0.10
-		draw_rect(rect.grow(3.0), Color(border_col.r, border_col.g, border_col.b, a))
-	draw_rect(rect, Color(0.032, 0.028, 0.052, 0.98))
-	# 상단 메탈릭 유리 광택
-	draw_rect(Rect2(rect.position + Vector2(2.0, 2.0), Vector2(rect.size.x - 4.0, rect.size.y * 0.34)), Color(1.0, 0.96, 0.88, 0.06))
-	draw_rect(rect, border_col, false, 1.9)
-	draw_rect(Rect2(rect.position + Vector2(2.5, 2.5), rect.size - Vector2(5.0, 5.0)), Color(1.0, 0.94, 0.76, 0.16), false, 1.0)
-	# 4모서리 미세 골드 스터드
-	for sc_p: Vector2 in [rect.position, Vector2(rect.end.x, rect.position.y), Vector2(rect.position.x, rect.end.y), rect.end]:
-		draw_circle(sc_p, 1.8, border_col)
+	_draw_oct_socket(rect.get_center(), rect.size.x * 0.48, border_col, glow, false)
 
 func _draw_keycap(font: Font, center_pos: Vector2, txt: String) -> void:
-	var kw: float = maxf(20.0, float(txt.length()) * 6.8 + 8.0)
-	var kr: Rect2 = Rect2(center_pos.x - kw * 0.5, center_pos.y - 7.0, kw, 13.0)
-	draw_rect(kr, Color(0.04, 0.035, 0.06, 0.96))
-	draw_rect(kr, Color(0.76, 0.62, 0.32, 0.76), false, 1.0)
-	draw_string(font, kr.position + Vector2(0.0, 10.0), txt, HORIZONTAL_ALIGNMENT_CENTER, kw, 9, Color(0.98, 0.92, 0.72))
+	var kw: float = maxf(24.0, float(txt.length()) * 6.8 + 8.0)
+	draw_string_outline(font, Vector2(center_pos.x - kw * 0.5, center_pos.y + 3.0), txt, HORIZONTAL_ALIGNMENT_CENTER, kw, 10, 3, Color(0.02, 0.01, 0.02, 0.95))
+	draw_string(font, Vector2(center_pos.x - kw * 0.5, center_pos.y + 3.0), txt, HORIZONTAL_ALIGNMENT_CENTER, kw, 10, Color(0.96, 0.90, 0.72))
 
 func _draw_top_right_badges(font: Font) -> void:
-	# 우상단 통합 미니멀 플레이트 (3단 분산 박스 제거 -> 위치·골드·단축키 일체형!)
-	var plate_r: Rect2 = Rect2(1002.0, 12.0, 264.0, 54.0)
-	draw_rect(Rect2(plate_r.position + Vector2(0.0, 2.0), plate_r.size), Color(0.0, 0.0, 0.0, 0.54))
-	draw_rect(plate_r, Color(0.042, 0.036, 0.062, 0.86))
-	draw_line(plate_r.position, Vector2(plate_r.end.x, plate_r.position.y), Color(0.86, 0.68, 0.32, 0.82), 1.6)
-	draw_line(Vector2(plate_r.end.x, plate_r.position.y), plate_r.end, Color(0.86, 0.68, 0.32, 0.62), 1.4)
-	draw_line(Vector2(plate_r.position.x, plate_r.end.y), plate_r.end, Color(0.56, 0.46, 0.28, 0.42), 1.0)
-
-	# 상단 행: 현재 지역(좌) + 골드(우)
+	# 우상단 사각 박스 완전 제거 -> 엘든 링 × 고스트 오브 쓰시마 미니멀 골드 언더라인 & 오픈 타이포!
+	var rx: float = 1006.0
+	var rw: float = 256.0
 	if location_text != "":
-		draw_string(font, Vector2(plate_r.position.x + 10.0, plate_r.position.y + 20.0), location_text, HORIZONTAL_ALIGNMENT_LEFT, 166.0, 11, Color(0.88, 0.88, 0.94))
-	var cc: Vector2 = Vector2(plate_r.end.x - 68.0, plate_r.position.y + 15.5)
-	draw_circle(cc, 6.2, Color(0.98, 0.78, 0.24, 1.0))
-	draw_arc(cc, 6.2, 0.0, TAU, 16, Color(1.0, 0.94, 0.62, 0.95), 1.2)
-	draw_string(font, Vector2(plate_r.end.x - 60.0, plate_r.position.y + 20.5), "%d" % gold, HORIZONTAL_ALIGNMENT_RIGHT, 50.0, 14, Color(1.0, 0.92, 0.58))
-
-	# 하단 행: 깔끔한 단축키 바
-	draw_line(Vector2(plate_r.position.x + 10.0, plate_r.position.y + 29.0), Vector2(plate_r.end.x - 10.0, plate_r.position.y + 29.0), Color(0.68, 0.56, 0.30, 0.36), 1.0)
-	draw_string(font, Vector2(plate_r.position.x + 8.0, plate_r.position.y + 45.5), "[I] 장비   ·   [U] 무술   ·   [ESC] 메뉴", HORIZONTAL_ALIGNMENT_CENTER, plate_r.size.x - 16.0, 10, Color(0.90, 0.84, 0.66))
+		draw_string_outline(font, Vector2(rx, 28.0), location_text, HORIZONTAL_ALIGNMENT_LEFT, 168.0, 12, 3, Color(0.02, 0.01, 0.02, 0.94))
+		draw_string(font, Vector2(rx, 28.0), location_text, HORIZONTAL_ALIGNMENT_LEFT, 168.0, 12, Color(0.92, 0.90, 0.94))
+	var cc: Vector2 = Vector2(rx + rw - 64.0, 23.0)
+	draw_circle(cc, 7.2, Color(0.98, 0.78, 0.24, 1.0))
+	draw_arc(cc, 7.2, 0.0, TAU, 18, Color(1.0, 0.95, 0.64, 0.96), 1.3)
+	draw_string_outline(font, Vector2(rx + rw - 54.0, 28.5), "%d" % gold, HORIZONTAL_ALIGNMENT_RIGHT, 52.0, 15, 3, Color(0.02, 0.01, 0.02, 0.94))
+	draw_string(font, Vector2(rx + rw - 54.0, 28.5), "%d" % gold, HORIZONTAL_ALIGNMENT_RIGHT, 52.0, 15, Color(1.0, 0.92, 0.56))
+	# 유려한 금빛 구분선 + 중앙 마름모
+	draw_line(Vector2(rx, 36.0), Vector2(rx + rw, 36.0), Color(0.86, 0.68, 0.32, 0.72), 1.3)
+	draw_circle(Vector2(rx + rw, 36.0), 2.2, Color(1.0, 0.88, 0.44, 0.94))
+	draw_string_outline(font, Vector2(rx, 52.0), "[I] 장비   ·   [U] 무술   ·   [ESC] 메뉴", HORIZONTAL_ALIGNMENT_RIGHT, rw, 10, 3, Color(0.02, 0.01, 0.02, 0.92))
+	draw_string(font, Vector2(rx, 52.0), "[I] 장비   ·   [U] 무술   ·   [ESC] 메뉴", HORIZONTAL_ALIGNMENT_RIGHT, rw, 10, Color(0.88, 0.82, 0.64))
 
 func _draw_ritual_badges(font: Font) -> void:
 	if ritual_badges.is_empty():
@@ -1007,123 +1040,146 @@ func _draw_corner_minimap_and_objective(font: Font) -> void:
 		draw_string(font, orect.position + Vector2(10.0, 18.0), objective_title, HORIZONTAL_ALIGNMENT_LEFT, 228.0, 12, Color(0.55, 0.96, 1.0))
 		draw_string(font, orect.position + Vector2(10.0, 36.0), objective_detail, HORIZONTAL_ALIGNMENT_LEFT, 228.0, 11, Color(0.92, 0.92, 0.90))
 
+func _draw_organic_flame(base_p: Vector2, w_rad: float, h_len: float, phase: float, is_royal: bool, intensity: float) -> void:
+	# 딱딱한 네모 상자 ZERO! 곡선형 다층 불꽃 혀 + 측면 불길 + 백열 핵 + 피어오르는 불티!
+	var sw1: float = sin(pulse_clock * (10.5 if is_royal else 8.6) + phase)
+	var sw2: float = cos(pulse_clock * 13.8 + phase * 1.4)
+	var sc_i: float = clampf(intensity, 0.15, 1.2)
+	var h: float = h_len * sc_i * (0.90 + sw1 * 0.12)
+	var w: float = w_rad * (0.65 + 0.35 * sc_i)
+
+	# 1) 부드러운 다층 발광 후광 (경계선 없는 온기!)
+	var glow_c: Color = Color(1.0, 0.78, 0.22, 0.22 * sc_i) if is_royal else Color(1.0, 0.36, 0.08, 0.20 * sc_i)
+	draw_circle(base_p + Vector2(0.0, -h * 0.38), w * 2.5, Color(glow_c.r, glow_c.g, glow_c.b, glow_c.a * 0.45))
+	draw_circle(base_p + Vector2(0.0, -h * 0.34), w * 1.65, glow_c)
+
+	# 2) 외곽 진홍-주황 유기적 불꽃 본체 (곡선 10점 실루엣)
+	var outer_pts: PackedVector2Array = PackedVector2Array([
+		base_p + Vector2(-w * 0.42, 1.0),
+		base_p + Vector2(-w * 0.96, -h * 0.22),
+		base_p + Vector2(-w * 0.86 + sw2 * 1.6, -h * 0.50),
+		base_p + Vector2(-w * 0.38 + sw1 * 2.4, -h * 0.78),
+		base_p + Vector2(sw1 * 4.2, -h * 1.06),
+		base_p + Vector2(w * 0.38 + sw2 * 2.2, -h * 0.76),
+		base_p + Vector2(w * 0.86 + sw1 * 1.5, -h * 0.48),
+		base_p + Vector2(w * 0.96, -h * 0.20),
+		base_p + Vector2(w * 0.42, 1.0)
+	])
+	var col_outer: Color = Color(1.0, 0.56, 0.10, 0.94) if is_royal else Color(0.96, 0.24, 0.06, 0.94)
+	draw_colored_polygon(outer_pts, col_outer)
+
+	# 3) 좌우로 흩날리는 작은 보조 불길 혀 (진짜 불꽃 같은 역동성!)
+	if sc_i >= 0.75:
+		var side_l: PackedVector2Array = PackedVector2Array([
+			base_p + Vector2(-w * 0.85, -h * 0.24),
+			base_p + Vector2(-w * 1.28 + sw2 * 2.2, -h * 0.62),
+			base_p + Vector2(-w * 0.42, -h * 0.44)
+		])
+		var side_r: PackedVector2Array = PackedVector2Array([
+			base_p + Vector2(w * 0.85, -h * 0.24),
+			base_p + Vector2(w * 1.25 + sw1 * 2.2, -h * 0.58),
+			base_p + Vector2(w * 0.42, -h * 0.44)
+		])
+		draw_colored_polygon(side_l, Color(1.0, 0.44, 0.10, 0.80))
+		draw_colored_polygon(side_r, Color(1.0, 0.48, 0.12, 0.80))
+
+	# 4) 중간 밝은 황금 불꽃
+	var mid_pts: PackedVector2Array = PackedVector2Array([
+		base_p + Vector2(-w * 0.30, 0.0),
+		base_p + Vector2(-w * 0.62, -h * 0.24),
+		base_p + Vector2(-w * 0.34 + sw2 * 1.6, -h * 0.54),
+		base_p + Vector2(sw2 * 2.6, -h * 0.80),
+		base_p + Vector2(w * 0.34 + sw1 * 1.6, -h * 0.52),
+		base_p + Vector2(w * 0.62, -h * 0.24),
+		base_p + Vector2(w * 0.30, 0.0)
+	])
+	draw_colored_polygon(mid_pts, Color(1.0, 0.88, 0.34, 0.98) if is_royal else Color(1.0, 0.66, 0.16, 0.98))
+
+	# 5) 백열 순백-노랑 불꽃 심장
+	var core_pts: PackedVector2Array = PackedVector2Array([
+		base_p + Vector2(-w * 0.28, -h * 0.12),
+		base_p + Vector2(sw1 * 1.2, -h * 0.46),
+		base_p + Vector2(w * 0.28, -h * 0.12),
+		base_p + Vector2(0.0, -1.0)
+	])
+	draw_colored_polygon(core_pts, Color(1.0, 0.99, 0.86, 0.98))
+
+	# 6) 위로 솟아오르는 불티 입자 2개
+	if sc_i >= 0.65:
+		for si_f: int in range(2):
+			var sp_t: float = fmod(pulse_clock * (1.45 + float(si_f) * 0.35) + phase * 0.3 + float(si_f) * 0.5, 1.0)
+			var sp_x: float = base_p.x + sin(pulse_clock * 5.2 + phase + float(si_f) * 2.1) * (w * 0.75)
+			var sp_y: float = base_p.y - h * 0.72 - sp_t * 20.0
+			draw_circle(Vector2(sp_x, sp_y), (1.0 - sp_t) * 2.2 + 0.6, Color(1.0, 0.86, 0.36, (1.0 - sp_t) * 0.92))
+
 func _draw_khazan_spirit_orbs(font: Font) -> void:
-	# 《일곱 번째 불씨》 전용 '살아 숨 쉬는 7불씨 불꽃 등불(Flame Lanterns)' + 링크 오의 전도체 바!
-	var base_x: float = 310.0
-	var base_y: float = 668.0
+	# 《일곱 번째 불씨》 전용: 네모 틀 없는 초승달 화로 위 '진짜 자유롭게 타오르는 7불씨 불꽃' + 사선 링크 검날 바!
+	var base_x: float = 298.0
+	var base_y: float = 682.0
 	var full_embers: int = int(floor(spirit_gauge))
 	var partial: float = spirit_gauge - float(full_embers)
 
 	if phantom_ratio > 0.0:
-		var pr: Rect2 = Rect2(base_x - 14.0, base_y - 62.0, 236.0, 17.0)
-		draw_rect(pr, Color(0.10, 0.03, 0.03, 0.94))
+		var pr_pos: Vector2 = Vector2(base_x - 10.0, base_y - 68.0)
 		var bar_c: Color = Color(1.0, 0.82, 0.24, 0.98) if true_seventh else Color(1.0, 0.44, 0.16, 0.96)
-		draw_rect(Rect2(pr.position.x + 2.0, pr.position.y + 2.0, (pr.size.x - 4.0) * phantom_ratio, 13.0), bar_c)
-		draw_rect(pr, Color(1.0, 0.94, 0.48, 0.98) if true_seventh else Color(1.0, 0.86, 0.38, 0.96), false, 1.4)
+		_draw_tapered_bar(pr_pos, 232.0, 16.0, 10.0, phantom_ratio, Color(0.10, 0.03, 0.03, 0.92), bar_c, Color(1.0, 0.96, 0.72, 0.55), Color(1.0, 0.92, 0.46, 0.96))
 		var p_txt: String = "✦ 진(眞) 일곱 번째 불씨 · [V] 초신성!" if true_seventh else "🔥 불씨 점화 · 처치연장 · [V] 초신성"
-		draw_string(font, pr.position + Vector2(0.0, 12.5), p_txt, HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 10, Color(0.12, 0.05, 0.02) if true_seventh else Color(1.0, 0.98, 0.88))
+		draw_string(font, pr_pos + Vector2(0.0, 12.0), p_txt, HORIZONTAL_ALIGNMENT_CENTER, 224.0, 10, Color(0.12, 0.05, 0.02) if true_seventh else Color(1.0, 0.98, 0.88))
 
-	# 7개의 고딕 철제 등불 화로 — 채워질수록 액체 화염이 차오르고, 점화 시 3중 춤추는 불꽃 + 불티 상승!
 	for oi: int in range(7):
 		var is_seventh: bool = (oi == 6)
-		var lx: float = base_x + float(oi) * 28.0 + (7.0 if is_seventh else 0.0)
-		var ly: float = base_y - 2.0
-		var lw: float = 22.0 if is_seventh else 16.0
-		var lh: float = 34.0 if is_seventh else 26.0
+		var lx: float = base_x + float(oi) * 29.0 + (8.0 if is_seventh else 0.0)
+		var ly: float = base_y
+		var bw: float = 15.0 if is_seventh else 11.0
 		var filled: bool = oi < full_embers
-		var is_cur: bool = (oi == full_embers and partial > 0.03)
-		var glass_r: Rect2 = Rect2(lx - lw * 0.5, ly - lh * 0.5, lw, lh)
+		var is_cur: bool = (oi == full_embers and partial > 0.04)
 
-		# 등불 유리창 배경 & 하단/상단 단조 철제 갓
-		draw_rect(glass_r, Color(0.06, 0.035, 0.05, 0.96))
-		# 갓(지붕) & 받침대
-		var cap_p: PackedVector2Array = PackedVector2Array([
-			Vector2(lx - lw * 0.65, glass_r.position.y), Vector2(lx, glass_r.position.y - (7.0 if is_seventh else 5.0)),
-			Vector2(lx + lw * 0.65, glass_r.position.y)
+		# 1) 초승달형 단조 청동 화로 받침대 (네모 박스 ZERO!)
+		var bowl_pts: PackedVector2Array = PackedVector2Array([
+			Vector2(lx - bw, ly - 2.0), Vector2(lx + bw, ly - 2.0),
+			Vector2(lx + bw * 0.65, ly + 4.5), Vector2(lx - bw * 0.65, ly + 4.5)
 		])
-		var frame_c: Color = Color(1.0, 0.86, 0.36, 0.98) if (is_seventh and filled) else (Color(0.92, 0.68, 0.30, 0.94) if filled else (Color(0.76, 0.62, 0.32, 0.82) if is_seventh else Color(0.46, 0.40, 0.38, 0.80)))
-		draw_colored_polygon(cap_p, Color(0.14, 0.11, 0.12, 0.98))
-		draw_polyline(PackedVector2Array([cap_p[0], cap_p[1], cap_p[2], cap_p[0]]), frame_c, 1.3)
-		draw_rect(Rect2(lx - lw * 0.62, glass_r.end.y, lw * 1.24, 3.5), Color(0.18, 0.14, 0.14, 0.98))
-		draw_line(Vector2(lx - lw * 0.62, glass_r.end.y), Vector2(lx + lw * 0.62, glass_r.end.y), frame_c, 1.3)
+		var rim_c: Color = Color(1.0, 0.88, 0.38, 0.98) if (is_seventh and filled) else (Color(0.92, 0.68, 0.30, 0.94) if filled else (Color(0.76, 0.62, 0.32, 0.82) if is_seventh else Color(0.44, 0.38, 0.38, 0.74)))
+		draw_colored_polygon(bowl_pts, Color(0.14, 0.10, 0.11, 0.96))
+		draw_polyline(PackedVector2Array([bowl_pts[0], bowl_pts[1], bowl_pts[2], bowl_pts[3], bowl_pts[0]]), rim_c, 1.4)
+		if is_seventh:
+			# 7번째 불씨 전용 날개 장식
+			draw_line(Vector2(lx - bw - 4.0, ly - 5.0), Vector2(lx - bw, ly - 1.0), rim_c, 1.6)
+			draw_line(Vector2(lx + bw + 4.0, ly - 5.0), Vector2(lx + bw, ly - 1.0), rim_c, 1.6)
 
+		# 2) 불꽃 상태: 점화(거센 다층 화염) / 충전중(자라나는 불씨 새싹) / 미점화(잔불 숯)
 		if filled:
-			# 춤추는 살아있는 3중 불꽃 (외곽 주황 광륜 -> 진홍 불길 -> 황금 속불 -> 순백 불꽃 핵 + 상승 불티!)
-			var sw: float = sin(pulse_clock * (10.5 if is_seventh else 8.4) + float(oi) * 1.9)
-			var sw2: float = cos(pulse_clock * 13.0 + float(oi) * 2.5)
-			var h_flk: float = 0.88 + sw * 0.14
-			var halo_c: Color = Color(1.0, 0.82, 0.22, 0.34) if is_seventh else Color(1.0, 0.44, 0.12, 0.26)
-			draw_circle(Vector2(lx, ly), (lw * 0.95) * h_flk, halo_c)
-			# 등불 내부 가득 찬 용암 화염 베이스
-			draw_rect(Rect2(glass_r.position + Vector2(1.5, 4.0), glass_r.size - Vector2(3.0, 5.0)), Color(0.92, 0.32, 0.08, 0.62) if not is_seventh else Color(1.0, 0.64, 0.14, 0.72))
-			# 외곽 불꽃 혀 (유리 위로 살짝 타오름!)
-			var fb_y: float = glass_r.end.y - 2.0
-			var fh: float = lh * (1.05 if is_seventh else 0.94) * h_flk
-			var outer_f: PackedVector2Array = PackedVector2Array([
-				Vector2(lx - lw * 0.40, fb_y),
-				Vector2(lx - lw * 0.34 + sw * 1.6, fb_y - fh * 0.52),
-				Vector2(lx + sw * 3.0, fb_y - fh),
-				Vector2(lx + lw * 0.34 + sw2 * 1.4, fb_y - fh * 0.52),
-				Vector2(lx + lw * 0.40, fb_y)
-			])
-			draw_colored_polygon(outer_f, Color(1.0, 0.78, 0.20, 0.96) if is_seventh else Color(1.0, 0.38, 0.10, 0.96))
-			# 중간 황금 불길
-			var mid_f: PackedVector2Array = PackedVector2Array([
-				Vector2(lx - lw * 0.25, fb_y - 1.0),
-				Vector2(lx + sw2 * 2.0, fb_y - fh * 0.74),
-				Vector2(lx + lw * 0.25, fb_y - 1.0)
-			])
-			draw_colored_polygon(mid_f, Color(1.0, 0.96, 0.58, 0.98) if is_seventh else Color(1.0, 0.76, 0.24, 0.98))
-			# 순백 불꽃 코어
-			draw_circle(Vector2(lx + sw * 0.8, fb_y - fh * 0.26), 3.2 if is_seventh else 2.2, Color(1.0, 0.99, 0.88, 0.98))
-			# 위로 피어오르는 미세 불티
-			var sp_t: float = fmod(pulse_clock * 1.35 + float(oi) * 0.37, 1.0)
-			var sp_p: Vector2 = Vector2(lx + sin(pulse_clock * 5.0 + float(oi)) * 4.0, glass_r.position.y - sp_t * 14.0)
-			draw_circle(sp_p, (1.0 - sp_t) * 2.1 + 0.6, Color(1.0, 0.86, 0.36, (1.0 - sp_t) * 0.88))
+			_draw_organic_flame(Vector2(lx, ly - 2.0), 13.0 if is_seventh else 9.8, 48.0 if is_seventh else 35.0, float(oi) * 1.7, is_seventh, 1.0)
 		elif is_cur:
-			# 불꽃이 서서히 차오르는 액체 화염 연출!
-			var fill_h: float = maxf(3.0, (lh - 3.0) * partial)
-			var fy: float = glass_r.end.y - 1.5 - fill_h
-			draw_rect(Rect2(glass_r.position.x + 1.5, fy, lw - 3.0, fill_h), Color(0.96, 0.42, 0.12, 0.80))
-			draw_line(Vector2(glass_r.position.x + 1.5, fy), Vector2(glass_r.end.x - 1.5, fy), Color(1.0, 0.88, 0.42, 0.95), 1.8)
-			draw_circle(Vector2(lx + sin(pulse_clock * 9.0) * 2.0, fy - 2.0), 2.0, Color(1.0, 0.76, 0.28, 0.78))
+			_draw_organic_flame(Vector2(lx, ly - 2.0), 10.5 if is_seventh else 8.2, 38.0 if is_seventh else 28.0, float(oi) * 1.7, is_seventh, 0.28 + partial * 0.68)
 		else:
-			# 미점화 잔불 숯
-			draw_circle(Vector2(lx, glass_r.end.y - 4.0), 2.4, Color(0.42, 0.18, 0.12, 0.55))
+			draw_circle(Vector2(lx, ly - 3.5), 4.8 if is_seventh else 3.4, Color(0.55, 0.18, 0.08, 0.58))
+			draw_circle(Vector2(lx, ly - 3.5), 2.2 if is_seventh else 1.7, Color(1.0, 0.44, 0.14, 0.62))
 
-		# 철제 창살 외곽선
-		draw_rect(glass_r, frame_c, false, 1.6 if is_seventh else 1.2)
-		draw_line(Vector2(lx, glass_r.position.y), Vector2(lx, glass_r.end.y), Color(frame_c.r, frame_c.g, frame_c.b, 0.24), 1.0)
-
-	# 간결한 하단 캡션
 	var res_pct: int = full_embers * 3
 	var hint_s: String = "[C] 방출   ·   [V] 각성   ·   공명 +%d%%" % res_pct
-	draw_string(font, Vector2(base_x - 14.0, base_y + 29.0), hint_s, HORIZONTAL_ALIGNMENT_LEFT, 224.0, 10, Color(1.0, 0.90, 0.42) if full_embers >= 7 else (Color(1.0, 0.76, 0.36) if full_embers >= 4 else Color(0.74, 0.72, 0.78)))
+	draw_string_outline(font, Vector2(base_x - 10.0, base_y + 20.0), hint_s, HORIZONTAL_ALIGNMENT_LEFT, 230.0, 10, 3, Color(0.02, 0.01, 0.02, 0.94))
+	draw_string(font, Vector2(base_x - 10.0, base_y + 20.0), hint_s, HORIZONTAL_ALIGNMENT_LEFT, 230.0, 10, Color(1.0, 0.90, 0.42) if full_embers >= 7 else (Color(1.0, 0.78, 0.36) if full_embers >= 4 else Color(0.82, 0.78, 0.76)))
 
-	# 세로 구분선 & 우측 링크 오의 전도체 바 ([G])
-	draw_line(Vector2(508.0, 638.0), Vector2(508.0, 696.0), Color(0.74, 0.58, 0.28, 0.42), 1.2)
-	var link_r: Rect2 = Rect2(520.0, 650.0, 148.0, 24.0)
+	# 우측 사선 검날형 링크 오의 게이지 ([G] — 딱딱한 직사각형 제거!)
+	var link_pos: Vector2 = Vector2(514.0, 660.0)
 	var link_rat: float = clampf(link_gauge / 100.0, 0.0, 1.0)
 	var link_rdy: bool = link_gauge >= 100.0
-	var lp_p: float = 0.80 + sin(pulse_clock * 10.0) * 0.20 if link_rdy else 1.0
-	draw_rect(link_r, Color(0.04, 0.035, 0.068, 0.96))
-	if link_rat > 0.01:
-		var lf_col: Color = Color(1.0, 0.84, 0.24, 0.96 * lp_p) if link_rdy else Color(0.32, 0.78, 1.0, 0.88)
-		var lfw: float = (link_r.size.x - 4.0) * link_rat
-		draw_rect(Rect2(link_r.position + Vector2(2.0, 2.0), Vector2(lfw, link_r.size.y - 4.0)), lf_col)
-		draw_rect(Rect2(link_r.position + Vector2(2.0, 2.0), Vector2(lfw, 6.0)), Color(1.0, 0.98, 0.82, 0.32))
-	for nt_i: int in range(1, 4):
-		var nx_l: float = link_r.position.x + link_r.size.x * (float(nt_i) * 0.25)
-		draw_line(Vector2(nx_l, link_r.position.y + 1.0), Vector2(nx_l, link_r.end.y - 1.0), Color(0.05, 0.04, 0.08, 0.65), 1.2)
-	draw_rect(link_r, Color(1.0, 0.92, 0.44, 0.98 * lp_p) if link_rdy else Color(0.66, 0.54, 0.32, 0.82), false, 1.8 if link_rdy else 1.3)
-	var l_txt: String = ("✦ [G] 합동 오의!" if link_dual else "✦ [G] LINK BURST!") if link_rdy else ("LINK %d%%" % int(roundf(link_gauge)))
-	draw_string(font, link_r.position + Vector2(0.0, 16.0), l_txt, HORIZONTAL_ALIGNMENT_CENTER, link_r.size.x, 11, Color(0.08, 0.05, 0.02) if link_rdy else Color(0.92, 0.95, 1.0))
-	draw_string(font, Vector2(link_r.position.x, link_r.end.y + 14.0), "[G] 연쇄 오의 게이지", HORIZONTAL_ALIGNMENT_CENTER, link_r.size.x, 9, Color(0.70, 0.72, 0.80))
+	var lp_p: float = 0.82 + sin(pulse_clock * 10.0) * 0.18 if link_rdy else 1.0
+	var lf_col: Color = Color(1.0, 0.84, 0.24, 0.98 * lp_p) if link_rdy else Color(0.28, 0.76, 1.0, 0.92)
+	var lhi_col: Color = Color(1.0, 0.98, 0.78, 0.55) if link_rdy else Color(0.76, 0.96, 1.0, 0.45)
+	_draw_tapered_bar(
+		link_pos, 152.0, 21.0, 14.0, link_rat,
+		Color(0.035, 0.032, 0.062, 0.88), lf_col, lhi_col,
+		Color(1.0, 0.92, 0.44, 0.98 * lp_p) if link_rdy else Color(0.72, 0.58, 0.32, 0.82)
+	)
+	var l_txt: String = ("✦ [G] 합동 오의!" if link_dual else "✦ [G] LINK BURST!") if link_rdy else ("LINK %d%%  [G]" % int(roundf(link_gauge)))
+	draw_string_outline(font, link_pos + Vector2(0.0, 14.5), l_txt, HORIZONTAL_ALIGNMENT_CENTER, 144.0, 11, 2, Color(0.02, 0.01, 0.02, 0.90))
+	draw_string(font, link_pos + Vector2(0.0, 14.5), l_txt, HORIZONTAL_ALIGNMENT_CENTER, 144.0, 11, Color(0.10, 0.05, 0.02) if link_rdy else Color(0.94, 0.96, 1.0))
 
 	# 전투 중 상황별 스마트 키 프롬프트
 	if context_prompt != "":
 		var cp_p: float = 0.78 + sin(pulse_clock * 11.0) * 0.22
-		var cpr: Rect2 = Rect2(440.0, 578.0, 400.0, 32.0)
-		draw_rect(cpr, Color(0.05, 0.03, 0.06, 0.88 * cp_p))
-		draw_rect(cpr, Color(context_col.r, context_col.g, context_col.b, 0.96 * cp_p), false, 2.0)
-		draw_string(font, cpr.position + Vector2(0.0, 21.0), context_prompt, HORIZONTAL_ALIGNMENT_CENTER, cpr.size.x, 14, Color(1.0, 0.96, 0.84))
+		var cp_pos: Vector2 = Vector2(440.0, 578.0)
+		_draw_tapered_bar(cp_pos, 400.0, 32.0, 16.0, 1.0, Color(0.05, 0.03, 0.06, 0.88 * cp_p), Color(0.06, 0.035, 0.075, 0.84 * cp_p), Color(context_col.r, context_col.g, context_col.b, 0.14), Color(context_col.r, context_col.g, context_col.b, 0.96 * cp_p))
+		draw_string(font, cp_pos + Vector2(0.0, 21.0), context_prompt, HORIZONTAL_ALIGNMENT_CENTER, 390.0, 14, Color(1.0, 0.96, 0.84))
