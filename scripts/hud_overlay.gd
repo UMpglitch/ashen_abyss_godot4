@@ -561,6 +561,11 @@ func _draw_top_right_badges(font: Font) -> void:
 		draw_rect(l_rect, Color(0.46, 0.40, 0.32, 0.72), false, 1.0)
 		draw_string(font, l_rect.position + Vector2(8.0, 16.5), location_text, HORIZONTAL_ALIGNMENT_RIGHT, 228.0, 12, Color(0.84, 0.84, 0.88))
 
+	var eq_hint_r: Rect2 = Rect2(1078.0, 80.0, 184.0, 21.0)
+	draw_rect(eq_hint_r, Color(0.05, 0.045, 0.08, 0.74))
+	draw_rect(eq_hint_r, Color(0.76, 0.60, 0.28, 0.62), false, 1.0)
+	draw_string(font, eq_hint_r.position + Vector2(0.0, 14.5), "⚔ [I] 장비창   ·   [U] 무술", HORIZONTAL_ALIGNMENT_CENTER, eq_hint_r.size.x, 11, Color(0.95, 0.88, 0.64))
+
 func _draw_ritual_badges(font: Font) -> void:
 	if ritual_badges.is_empty():
 		return

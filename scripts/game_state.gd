@@ -183,6 +183,19 @@ var ss_rank_count: int = 0
 var veil_boss_kills: int = 0
 var lord_defenses: int = 0
 
+# 리니지 클래식 스타일 10부위(11슬롯) 장비 장착 & 인벤토리 가방 & 강화(+0~+9) 시스템!
+const EQUIP_SLOT_ORDER: Array[String] = [
+	"amulet", "helm", "belt", "armor", "cloak", "ring1", "gloves", "shield", "weapon", "ring2", "boots"
+]
+const EQUIP_SLOT_NAMES: Dictionary = {
+	"amulet": "목걸이", "helm": "투구", "belt": "허리띠", "armor": "갑옷",
+	"cloak": "망토", "ring1": "반지 1", "gloves": "장갑", "shield": "방패",
+	"weapon": "무기", "ring2": "반지 2", "boots": "부츠"
+}
+var equipped_gear: Dictionary = {}
+var inventory_items: Array[Dictionary] = []
+var gear_uid_seq: int = 100
+
 func _ready() -> void:
 	randomize()
 	_reset_state_in_memory()
@@ -218,6 +231,10 @@ func _reset_state_in_memory() -> void:
 	ss_rank_count = 0
 	veil_boss_kills = 0
 	lord_defenses = 0
+	equipped_gear.clear()
+	inventory_items.clear()
+	gear_uid_seq = 100
+	_init_starter_gear()
 	_ensure_all_hero_progress()
 	recalc_stats(true)
 
@@ -372,7 +389,14 @@ func add_permanent_bonus(atk_add: float, hp_add: float, def_add: float, crit_add
 	save_game()
 
 func get_resistance(rtype: String) -> int:
-	return clampi(int(resistances.get(rtype, 0)), 0, 100)
+	var base_r: int = int(resistances.get(rtype, 0))
+	var gear_r: int = 0
+	var rkey: String = "res_" + rtype
+	for sk_v: Variant in equipped_gear.keys():
+		var iv: Variant = equipped_gear[sk_v]
+		if iv is Dictionary:
+			gear_r += int((iv as Dictionary).get(rkey, 0))
+	return clampi(base_r + gear_r, 0, 100)
 
 func add_resistance(rtype: String, amount: int) -> void:
 	if rtype == "all":
@@ -513,6 +537,18 @@ func recalc_stats(heal_full: bool = false) -> void:
 	if collected_relics.has("군주의 황금 두건"):
 		max_hp += 36.0
 		def += 6.0
+
+	# 장착 중인 11슬롯 리니지식 장비 능력치 + 강화(+N) 보너스 실시간 합산!
+	for sk_v: Variant in equipped_gear.keys():
+		var item_v: Variant = equipped_gear[sk_v]
+		if item_v is Dictionary:
+			var it: Dictionary = item_v as Dictionary
+			var st_g: Dictionary = get_gear_effective_stats(it)
+			atk += float(st_g["atk"])
+			def += float(st_g["def"])
+			max_hp += float(st_g["hp"])
+			spd += float(st_g["spd"])
+			crit = minf(0.88, crit + float(st_g["crit"]))
 
 	if heal_full or hp > max_hp:
 		hp = max_hp
@@ -963,7 +999,10 @@ func save_game() -> void:
 		"finisher_kills": finisher_kills,
 		"ss_rank_count": ss_rank_count,
 		"veil_boss_kills": veil_boss_kills,
-		"lord_defenses": lord_defenses
+		"lord_defenses": lord_defenses,
+		"equipped_gear": equipped_gear,
+		"inventory_items": inventory_items,
+		"gear_uid_seq": gear_uid_seq
 	}
 	var f: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f != null:
@@ -1061,6 +1100,164 @@ func load_game() -> bool:
 	ss_rank_count = maxi(0, int(data.get("ss_rank_count", 0)))
 	veil_boss_kills = maxi(0, int(data.get("veil_boss_kills", 0)))
 	lord_defenses = maxi(0, int(data.get("lord_defenses", 0)))
+	gear_uid_seq = maxi(100, int(data.get("gear_uid_seq", 100)))
+	var eg_v: Variant = data.get("equipped_gear", {})
+	if eg_v is Dictionary and not (eg_v as Dictionary).is_empty():
+		equipped_gear = (eg_v as Dictionary).duplicate(true)
+	var inv_v: Variant = data.get("inventory_items", [])
+	if inv_v is Array:
+		inventory_items.clear()
+		for iv_i: Variant in (inv_v as Array):
+			if iv_i is Dictionary:
+				inventory_items.append((iv_i as Dictionary).duplicate(true))
 	_ensure_all_hero_progress()
 	recalc_stats(true)
 	return true
+
+func _make_gear(gid: String, gname: String, slot: String, icon_k: String, rarity: String, enchant: int, g_atk: float, g_def: float, g_hp: float, g_spd: float, g_crit: float, desc: String, r_heat: int = 0, r_cold: int = 0, r_curse: int = 0) -> Dictionary:
+	gear_uid_seq += 1
+	return {
+		"uid": gear_uid_seq, "id": gid, "name": gname, "slot": slot, "icon": icon_k,
+		"rarity": rarity, "enchant": enchant,
+		"atk": g_atk, "def": g_def, "hp": g_hp, "spd": g_spd, "crit": g_crit,
+		"res_heat": r_heat, "res_cold": r_cold, "res_curse": r_curse, "desc": desc
+	}
+
+func _init_starter_gear() -> void:
+	equipped_gear = {
+		"weapon": _make_gear("starter_sword", "여명 기사단의 장검", "weapon", "eq_weapon", "일반", 0, 5.0, 0.0, 0.0, 0.0, 0.02, "균형 잡힌 기사단 제식 장검. 주문서로 강화할 수 있습니다."),
+		"helm": _make_gear("starter_helm", "수습 해골 투구", "helm", "eq_helm", "일반", 0, 0.0, 2.0, 12.0, 0.0, 0.0, "전통적인 뼈 세공 투구. 방어력(AC)을 올려줍니다."),
+		"armor": _make_gear("starter_armor", "흑철 경갑", "armor", "eq_armor", "일반", 0, 0.0, 4.0, 20.0, 0.0, 0.0, "심연의 습기를 막아주는 단단한 흑철 갑옷."),
+		"boots": _make_gear("starter_boots", "모험가의 가죽 부츠", "boots", "eq_boots", "일반", 0, 0.0, 1.0, 8.0, 8.0, 0.0, "가볍고 튼튼한 정찰용 부츠.")
+	}
+	inventory_items = [
+		_make_gear("starter_cloak", "은빛 보호 망토", "cloak", "eq_cloak", "희귀", 0, 0.0, 3.0, 14.0, 6.0, 0.0, "화염과 냉기를 막아주는 은빛 망토.", 15, 15, 0),
+		_make_gear("starter_shield", "가시 황금 방패", "shield", "eq_shield", "희귀", 0, 2.0, 5.0, 22.0, 0.0, 0.0, "적의 강타를 흘려내는 원형 가시 방패."),
+		_make_gear("starter_ring", "푸른 마력의 반지", "ring", "eq_ring", "희귀", 0, 4.0, 1.0, 10.0, 0.0, 0.04, "고대 마력이 깃든 푸른 룬 반지.", 0, 0, 15)
+	]
+
+func populate_sample_lineage_gear() -> void:
+	equipped_gear = {
+		"weapon": _make_gear("samp_sword", "적룡의 불꽃 장검", "weapon", "eq_weapon", "전설", 6, 16.0, 0.0, 15.0, 0.0, 0.06, "용왕의 불씨가 깃든 전설의 명검. +6 강화 완료!", 20, 0, 0),
+		"helm": _make_gear("samp_helm", "군주의 해골 투구", "helm", "eq_helm", "영웅", 4, 2.0, 5.0, 28.0, 0.0, 0.02, "심연의 기운을 견디는 정예 해골 투구.", 0, 0, 20),
+		"armor": _make_gear("samp_armor", "흑요석 용린 갑옷", "armor", "eq_armor", "전설", 4, 0.0, 9.0, 48.0, 0.0, 0.0, "고대 용의 비늘을 엮어 만든 최상급 갑옷.", 25, 15, 0),
+		"cloak": _make_gear("samp_cloak", "은백색 수호 망토", "cloak", "eq_cloak", "영웅", 4, 0.0, 4.0, 22.0, 12.0, 0.0, "모든 원소 저항력을 높여주는 성기사단 망토.", 20, 20, 20),
+		"shield": _make_gear("samp_shield", "태양 가시 방패", "shield", "eq_shield", "영웅", 4, 3.0, 7.0, 30.0, 0.0, 0.0, "패링의 위력을 높여주는 황금 가시 방패."),
+		"gloves": _make_gear("samp_gloves", "강철 검성의 건틀릿", "gloves", "eq_gloves", "희귀", 3, 5.0, 3.0, 14.0, 0.0, 0.04, "무기 숙련도와 치명타를 높이는 강철 장갑."),
+		"ring1": _make_gear("samp_ring1", "푸른 마력의 반지", "ring", "eq_ring", "영웅", 3, 7.0, 1.0, 16.0, 0.0, 0.05, "강력한 비전 마력이 흐르는 푸른 반지.", 0, 15, 15),
+		"boots": _make_gear("samp_boots", "질풍의 철제 부츠", "boots", "eq_boots", "희귀", 3, 0.0, 3.0, 16.0, 16.0, 0.0, "기동력을 극대화하는 경량 철제 부츠.")
+	}
+	inventory_items = [
+		_make_gear("bag_amulet", "일곱 번째 불씨 목걸이", "amulet", "eq_amulet", "전설", 2, 10.0, 2.0, 32.0, 0.0, 0.06, "불씨의 축복이 응축된 진홍 보석 목걸이.", 25, 0, 20),
+		_make_gear("bag_belt", "용왕의 황금 허리띠", "belt", "eq_belt", "영웅", 2, 6.0, 4.0, 40.0, 0.0, 0.02, "체력과 공격력을 크게 늘려주는 황금 버클 허리띠."),
+		_make_gear("bag_ring2", "서리 군주의 반지", "ring", "eq_ring", "영웅", 2, 6.0, 2.0, 18.0, 8.0, 0.04, "만년빙의 힘이 담긴 쌍반지용 냉기 반지.", 0, 30, 0),
+		_make_gear("bag_sword2", "빙결 성기사의 은검", "weapon", "eq_weapon", "영웅", 5, 14.0, 2.0, 10.0, 6.0, 0.07, "빠른 연격과 치명타에 특화된 설산의 명검.", 0, 25, 0),
+		_make_gear("bag_helm2", "불멸의 강철 투구", "helm", "eq_helm", "희귀", 2, 0.0, 6.0, 34.0, 0.0, 0.0, "방어력에 극도로 특화된 중장 투구.")
+	]
+	recalc_stats(true)
+
+func get_gear_effective_stats(it: Dictionary) -> Dictionary:
+	var enc: int = maxi(0, int(it.get("enchant", 0)))
+	var sl: String = str(it.get("slot", "weapon"))
+	var e_atk: float = float(it.get("atk", 0.0))
+	var e_def: float = float(it.get("def", 0.0))
+	var e_hp: float = float(it.get("hp", 0.0))
+	var e_spd: float = float(it.get("spd", 0.0))
+	var e_crit: float = float(it.get("crit", 0.0))
+	if sl == "weapon":
+		e_atk += float(enc) * 3.0
+		e_crit += float(enc) * 0.01
+	elif sl == "ring" or sl == "ring1" or sl == "ring2" or sl == "amulet":
+		e_atk += float(enc) * 2.0
+		e_hp += float(enc) * 6.0
+		e_crit += float(enc) * 0.01
+	else:
+		e_def += float(enc) * 2.0
+		e_hp += float(enc) * 10.0
+	return {"atk": e_atk, "def": e_def, "hp": e_hp, "spd": e_spd, "crit": e_crit}
+
+func get_gear_display_name(it: Dictionary) -> String:
+	var enc: int = int(it.get("enchant", 0))
+	return ("+%d " % enc if enc > 0 else "") + str(it.get("name", "장비"))
+
+func equip_inventory_item(inv_idx: int) -> Dictionary:
+	if inv_idx < 0 or inv_idx >= inventory_items.size():
+		return {"ok": false, "msg": "잘못된 아이템입니다."}
+	var item: Dictionary = inventory_items[inv_idx]
+	var raw_slot: String = str(item.get("slot", "weapon"))
+	var target_slot: String = raw_slot
+	if raw_slot == "ring":
+		if not equipped_gear.has("ring1"):
+			target_slot = "ring1"
+		elif not equipped_gear.has("ring2"):
+			target_slot = "ring2"
+		else:
+			target_slot = "ring1"
+	inventory_items.remove_at(inv_idx)
+	if equipped_gear.has(target_slot) and equipped_gear[target_slot] is Dictionary:
+		inventory_items.append(equipped_gear[target_slot] as Dictionary)
+	equipped_gear[target_slot] = item
+	recalc_stats(false)
+	save_game()
+	return {"ok": true, "slot": target_slot, "msg": "⚔ [%s] 장착 완료!" % get_gear_display_name(item)}
+
+func unequip_slot(slot_key: String) -> Dictionary:
+	if not equipped_gear.has(slot_key) or not (equipped_gear[slot_key] is Dictionary):
+		return {"ok": false, "msg": "비어 있는 슬롯입니다."}
+	if inventory_items.size() >= 16:
+		return {"ok": false, "msg": "가방이 가득 찼습니다! (최대 16칸)"}
+	var item: Dictionary = equipped_gear[slot_key] as Dictionary
+	equipped_gear.erase(slot_key)
+	inventory_items.append(item)
+	recalc_stats(false)
+	save_game()
+	return {"ok": true, "msg": "[%s] 장착을 해제했습니다." % get_gear_display_name(item)}
+
+func enchant_equipped_slot(slot_key: String) -> Dictionary:
+	if not equipped_gear.has(slot_key) or not (equipped_gear[slot_key] is Dictionary):
+		return {"ok": false, "msg": "강화할 장비가 장착되어 있지 않습니다."}
+	var item: Dictionary = equipped_gear[slot_key] as Dictionary
+	var enc: int = int(item.get("enchant", 0))
+	if enc >= 9:
+		return {"ok": false, "msg": "이미 최고 강화(+9)에 도달한 신화 장비입니다!"}
+	var cost: int = 80 + enc * 65
+	if gold < cost:
+		return {"ok": false, "msg": "강화 주문서 골드가 부족합니다! (필요: %dG / 보유: %dG)" % [cost, gold]}
+	gold -= cost
+	var rate: float = 1.0 if enc < 4 else (0.78 if enc < 6 else (0.58 if enc < 8 else 0.42))
+	var ok_roll: bool = randf() <= rate
+	if ok_roll:
+		item["enchant"] = enc + 1
+		recalc_stats(false)
+		save_game()
+		return {"ok": true, "success": true, "msg": "✦ 강화 대성공!! [%s] 달성!" % get_gear_display_name(item)}
+	save_game()
+	return {"ok": true, "success": false, "msg": "주문서 빛이 흩어졌습니다... (장비 보호 유지 · 현재 +%d)" % enc}
+
+func add_gear_drop_from_relic(r_name: String, rarity: String, g_atk: float, g_hp: float, g_def: float, g_crit: float) -> Dictionary:
+	if inventory_items.size() >= 16:
+		return {}
+	var slot: String = "ring"
+	var icon_k: String = "eq_ring"
+	if r_name.find("검") >= 0 or r_name.find("도끼") >= 0 or r_name.find("창") >= 0 or r_name.find("활") >= 0 or r_name.find("지팡이") >= 0:
+		slot = "weapon"; icon_k = "eq_weapon"
+	elif r_name.find("투구") >= 0 or r_name.find("왕관") >= 0 or r_name.find("두건") >= 0:
+		slot = "helm"; icon_k = "eq_helm"
+	elif r_name.find("갑") >= 0 or r_name.find("흉갑") >= 0 or r_name.find("비늘") >= 0:
+		slot = "armor"; icon_k = "eq_armor"
+	elif r_name.find("망토") >= 0 or r_name.find("외투") >= 0:
+		slot = "cloak"; icon_k = "eq_cloak"
+	elif r_name.find("방패") >= 0 or r_name.find("성배") >= 0:
+		slot = "shield"; icon_k = "eq_shield"
+	elif r_name.find("장갑") >= 0 or r_name.find("건틀릿") >= 0 or r_name.find("팔찌") >= 0:
+		slot = "gloves"; icon_k = "eq_gloves"
+	elif r_name.find("부츠") >= 0 or r_name.find("신발") >= 0 or r_name.find("각반") >= 0:
+		slot = "boots"; icon_k = "eq_boots"
+	elif r_name.find("목걸이") >= 0 or r_name.find("부적") >= 0 or r_name.find("인장") >= 0 or r_name.find("심장") >= 0:
+		slot = "amulet"; icon_k = "eq_amulet"
+	elif r_name.find("허리띠") >= 0 or r_name.find("벨트") >= 0:
+		slot = "belt"; icon_k = "eq_belt"
+	var enc_roll: int = 2 if rarity == "전설" else (1 if rarity == "영웅" else 0)
+	var item: Dictionary = _make_gear("drop_" + str(gear_uid_seq), r_name, slot, icon_k, rarity, enc_roll, maxf(0.0, g_atk), maxf(0.0, g_def), maxf(0.0, g_hp), 0.0, maxf(0.0, g_crit), "심연에서 획득한 [%s] 등급 장비입니다. [I] 장비창에서 장착할 수 있습니다." % rarity)
+	inventory_items.append(item)
+	return item

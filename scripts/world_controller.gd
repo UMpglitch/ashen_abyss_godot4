@@ -449,6 +449,7 @@ var stage_bg_texs: Array[Texture2D] = []
 var hero_textures: Dictionary = {}
 var hero_portraits: Dictionary = {}
 var skill_icons: Dictionary = {}
+var equip_icons: Dictionary = {}
 var paladin_anim_frames: Array[Texture2D] = []
 var druid_form_textures: Dictionary = {}
 var npc_textures: Dictionary = {}
@@ -497,6 +498,18 @@ var skill_tree_close_hovered: bool = false
 var skill_tree_trans_hovered: bool = false
 var skill_tree_flash_idx: int = -1
 var skill_tree_flash_t: float = 0.0
+var equip_canvas: Control = null
+var equip_sel_kind: String = "slot"
+var equip_sel_slot: String = "weapon"
+var equip_sel_bag: int = -1
+var equip_hover_slot: String = ""
+var equip_hover_bag: int = -1
+var equip_btn_hover: String = ""
+var equip_flash_t: float = 0.0
+var equip_flash_msg: String = ""
+var equip_flash_col: Color = Color(1.0, 0.88, 0.36)
+var equip_last_click_id: String = ""
+var equip_last_click_t: float = 0.0
 var room_fade_alpha: float = 0.0
 
 var sfx_streams: Dictionary = {}
@@ -747,6 +760,16 @@ func _load_art_assets() -> void:
 		var ic_img: Image = _read_img_file("res://assets/art/icons/" + ik + ".png")
 		if ic_img != null and not ic_img.is_empty():
 			skill_icons[ik] = ImageTexture.create_from_image(ic_img)
+
+	# 10종 리니지 클래식 스타일 32비트 장비 아이콘 로드 (투명 배경 128x128 PNG)
+	var eq_keys: Array[String] = [
+		"eq_weapon", "eq_helm", "eq_armor", "eq_cloak", "eq_shield",
+		"eq_gloves", "eq_boots", "eq_ring", "eq_amulet", "eq_belt"
+	]
+	for ek: String in eq_keys:
+		var eq_img: Image = _read_img_file("res://assets/art/equip/" + ek + ".png")
+		if eq_img != null and not eq_img.is_empty():
+			equip_icons[ek] = ImageTexture.create_from_image(eq_img)
 
 	# 4종 고퀄리티 선술집·던전 32비트 픽셀 오브젝트 로드 (투명 배경 PNG)
 	var hq_prop_keys: Array[String] = ["oath_monument", "training_dummy", "iron_brazier", "rune_pillar"]
@@ -1193,6 +1216,16 @@ func _build_ui() -> void:
 	skill_tree_canvas.gui_input.connect(_on_skill_tree_gui_input)
 	ui_layer.add_child(skill_tree_canvas)
 
+	# 3-C) 리니지 클래식 스타일 11슬롯 캐릭터·장비 장착창 (Paper-Doll + 가방 + 강화)
+	equip_canvas = Control.new()
+	equip_canvas.position = Vector2.ZERO
+	equip_canvas.size = Vector2(1280.0, 720.0)
+	equip_canvas.mouse_filter = Control.MOUSE_FILTER_STOP
+	equip_canvas.visible = false
+	equip_canvas.draw.connect(_draw_equip_canvas)
+	equip_canvas.gui_input.connect(_on_equip_gui_input)
+	ui_layer.add_child(equip_canvas)
+
 	# 4) 선술집 영웅 클릭 선택 카드 (하단 중앙 다크 판타지 패널)
 	hero_pick_panel = PanelContainer.new()
 	hero_pick_panel.position = Vector2(310.0, 562.0)
@@ -1395,13 +1428,13 @@ func _on_sample_demo_pressed() -> void:
 	sp_prog["bonus_hp"] = 50.0
 	sp_prog["bonus_atk"] = 11.0
 	sp_prog["bonus_def"] = 6.0
-	GameState.gold = 550
-	GameState.recalc_stats(true)
+	GameState.gold = 950
+	GameState.populate_sample_lineage_gear()
 	GameState.potions = GameState.max_potions
 	needs_initial_hero_pick = false
 	current_stage_idx = 0
-	doran_summoned = true
 	_start_dungeon(0)
+	doran_summoned = true
 	# 바로 전투·간파·링크버스트·4방향 미궁을 체감할 수 있는 1번 교차 회랑으로 진입!
 	_enter_room(1, "E")
 	combat_stance = 0
@@ -1410,8 +1443,8 @@ func _on_sample_demo_pressed() -> void:
 	blood_type = "warrior"
 	blood_quality = 94
 	blood_timer = 45.0
-	_show_area_banner("🔥 TOP 13 액션 & 7불씨 샘플 체험", "[V] 진 일곱 번째 불씨(7/7) · [G] 링크버스트(100%%) · [Z] 태세전환 · [F] 간파 · [U] SP 6", Color(1.0, 0.48, 0.20), 4.8)
-	_show_toast("✦ 샘플 체험: 불씨 7/7 완성! 지금 [V]로 진 일곱 번째 불씨 해방 · [G] 링크버스트 컷인 · [C] 불씨 방출을 체험하세요!", 6.2)
+	_show_area_banner("🔥 TOP 13 액션 · 7불씨 · 리니지식 장비 샘플 체험", "[I] 리니지식 장비창(장착/강화) · [V] 진 일곱 번째 불씨(7/7) · [G] 링크버스트 · [Z] 태세 · [U] SP 6", Color(1.0, 0.48, 0.20), 5.2)
+	_show_toast("✦ 샘플 체험: [I]를 눌러 리니지식 11슬롯 장비창·가방 장착·+9 강화를 확인하고, [V]/[G] 각성 액션을 체험하세요!", 6.5)
 
 func _trigger_cinematic_wipe(col: Color = Color(1.0, 0.28, 0.18)) -> void:
 	screen_wipe_t = 0.56
@@ -1644,6 +1677,12 @@ func _start_dungeon(stage_idx: int) -> void:
 	GameState.current_stage = current_stage_idx + 1
 	GameState.save_game()
 	mode = Mode.DUNGEON
+	if title_ui != null:
+		title_ui.visible = false
+	if prologue_ui != null:
+		prologue_ui.visible = false
+	if ui_layer != null:
+		ui_layer.visible = true
 	_trigger_cinematic_wipe(Color(1.0, 0.26, 0.20))
 	active_menu = ""
 	menu_panel.visible = false
@@ -2675,10 +2714,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			_open_arcana_menu()
 			return
 		if pk == KEY_I:
-			if active_menu == "codex":
+			if active_menu == "equip":
 				_close_active_menu()
 			else:
-				_open_codex()
+				_open_equip_menu()
 			return
 		if pk == KEY_U:
 			if active_menu == "skills":
@@ -2715,6 +2754,17 @@ func _unhandled_input(event: InputEvent) -> void:
 					return
 				elif pk == KEY_ENTER or pk == KEY_KP_ENTER or pk == KEY_SPACE:
 					_try_learn_skill_at(skill_tree_sel_idx)
+					return
+			elif active_menu == "equip":
+				if pk == KEY_ENTER or pk == KEY_KP_ENTER or pk == KEY_SPACE:
+					if equip_sel_kind == "bag" and equip_sel_bag >= 0:
+						_do_equip_selected_bag()
+					elif equip_sel_kind == "slot" and equip_sel_slot != "":
+						_do_enchant_selected_slot()
+					return
+				elif pk == KEY_BACKSPACE or pk == KEY_DELETE:
+					if equip_sel_kind == "slot" and equip_sel_slot != "":
+						_do_unequip_selected_slot()
 					return
 			_handle_menu_key(int(pk))
 			return
@@ -2898,6 +2948,13 @@ func _process(delta: float) -> void:
 			skill_tree_canvas.visible = false
 		else:
 			skill_tree_canvas.queue_redraw()
+	if equip_flash_t > 0.0:
+		equip_flash_t = maxf(0.0, equip_flash_t - delta)
+	if equip_canvas != null and equip_canvas.visible:
+		if active_menu != "equip":
+			equip_canvas.visible = false
+		else:
+			equip_canvas.queue_redraw()
 	for e: Dictionary in embers:
 		var p: Vector2 = e["pos"] as Vector2
 		p.y -= float(e["spd"]) * delta
@@ -4191,9 +4248,14 @@ func _update_loot_drops(dt: float) -> void:
 					str(rdata["name"]), float(rdata["atk"]), float(rdata["hp"]), float(rdata["def"]),
 					float(rdata["crit"]), float(rdata["spd"]), str(rdata["res"]), int(rdata["res_v"])
 				)
+				var dropped_eq: Dictionary = GameState.add_gear_drop_from_relic(
+					str(rdata["name"]), str(rdata["rarity"]),
+					float(rdata["atk"]), float(rdata["hp"]), float(rdata["def"]), float(rdata["crit"])
+				)
 				_play_sfx("fairy")
 				dmg_texts.append({"pos": player_pos + Vector2(-42.0, -36.0), "txt": "✦ %s 획득!" % str(rdata["name"]), "col": lcol, "life": 1.35})
-				_show_toast("✦ [%s] 유물 획득: %s (%s)!" % [str(rdata["rarity"]), str(rdata["name"]), str(rdata["desc"])], 4.0)
+				var bag_hint: String = "  ([I] 장비창 가방 입고!)" if not dropped_eq.is_empty() else ""
+				_show_toast("✦ [%s] 장비·유물 획득: %s (%s)%s" % [str(rdata["rarity"]), str(rdata["name"]), str(rdata["desc"]), bag_hint], 4.2)
 			elif lkind == "heal_orb":
 				var h_amt: float = roundf(GameState.max_hp * 0.25)
 				GameState.heal_hp(h_amt)
@@ -6733,6 +6795,8 @@ func _close_active_menu() -> void:
 		ritual_panel.visible = false
 	if skill_tree_canvas != null:
 		skill_tree_canvas.visible = false
+	if equip_canvas != null:
+		equip_canvas.visible = false
 	if mode == Mode.TAVERN and prev_menu == "shop":
 		_play_bgm("tavern")
 
@@ -6799,6 +6863,8 @@ func _choose_ritual_by_index(idx: int) -> void:
 func _set_menu_ui(title: String, subtitle: String, items: Array[Dictionary]) -> void:
 	if skill_tree_canvas != null:
 		skill_tree_canvas.visible = false
+	if equip_canvas != null:
+		equip_canvas.visible = false
 	if menu_title_label != null:
 		menu_title_label.text = title
 	if menu_text != null:
@@ -7063,6 +7129,8 @@ func _open_skill_tree_menu() -> void:
 		menu_panel.visible = false
 	if ritual_panel != null:
 		ritual_panel.visible = false
+	if equip_canvas != null:
+		equip_canvas.visible = false
 	if not was_open:
 		_play_sfx("paper_open")
 		skill_tree_hover_idx = -1
@@ -7475,6 +7543,650 @@ func _draw_skill_tree_canvas() -> void:
 
 	c.draw_string(font, Vector2(insp_r.position.x, 646.0), "클릭 선택 · 더블클릭 / [Enter] / [1~9] 습득·강화 · 남는 SP는 초월 단련", HORIZONTAL_ALIGNMENT_CENTER, insp_r.size.x, 10, Color(0.58, 0.58, 0.66))
 
+# ==============================================================================
+# 리니지 클래식 스타일 [I] 11슬롯 캐릭터·장비 장착창 (Paper-Doll + 가방 + 강화)
+# ==============================================================================
+func _open_equip_menu() -> void:
+	var was_open: bool = (active_menu == "equip")
+	active_menu = "equip"
+	if menu_panel != null:
+		menu_panel.visible = false
+	if ritual_panel != null:
+		ritual_panel.visible = false
+	if skill_tree_canvas != null:
+		skill_tree_canvas.visible = false
+	if not was_open:
+		_play_sfx("paper_open")
+		equip_hover_slot = ""
+		equip_hover_bag = -1
+		equip_btn_hover = ""
+		if equip_sel_kind == "bag" and (equip_sel_bag < 0 or equip_sel_bag >= GameState.inventory_items.size()):
+			equip_sel_kind = "slot"
+			equip_sel_slot = "weapon"
+			equip_sel_bag = -1
+	if equip_canvas != null:
+		equip_canvas.visible = true
+		equip_canvas.queue_redraw()
+
+func _get_equip_slot_rect(slot_key: String) -> Rect2:
+	var sz: float = 70.0
+	match slot_key:
+		"helm":
+			return Rect2(576.0, 120.0, sz, sz)
+		"amulet":
+			return Rect2(482.0, 148.0, sz, sz)
+		"belt":
+			return Rect2(400.0, 234.0, sz, sz)
+		"armor":
+			return Rect2(492.0, 234.0, sz, sz)
+		"cloak":
+			return Rect2(584.0, 234.0, sz, sz)
+		"ring1":
+			return Rect2(392.0, 322.0, sz, sz)
+		"gloves":
+			return Rect2(488.0, 366.0, sz, sz)
+		"ring2":
+			return Rect2(576.0, 322.0, sz, sz)
+		"shield":
+			return Rect2(658.0, 354.0, sz, sz)
+		"weapon":
+			return Rect2(392.0, 418.0, sz, sz)
+		"boots":
+			return Rect2(646.0, 566.0, sz, sz)
+	return Rect2(492.0, 234.0, sz, sz)
+
+func _get_bag_cell_rect(idx: int) -> Rect2:
+	var col_i: int = idx % 4
+	var row_i: int = idx / 4
+	var sz: float = 56.0
+	var gap_x: float = 24.0
+	var gap_y: float = 7.0
+	var x0: float = 829.0
+	var y0: float = 136.0
+	return Rect2(x0 + float(col_i) * (sz + gap_x), y0 + float(row_i) * (sz + gap_y), sz, sz)
+
+func _get_gear_rarity_color(rarity: String) -> Color:
+	match rarity:
+		"전설":
+			return Color(1.0, 0.78, 0.24)
+		"영웅":
+			return Color(0.76, 0.46, 1.0)
+		"희귀":
+			return Color(0.36, 0.76, 1.0)
+		_:
+			return Color(0.72, 0.74, 0.80)
+
+func _get_equip_slot_icon_key(slot_key: String) -> String:
+	match slot_key:
+		"ring1", "ring2", "ring":
+			return "eq_ring"
+		_:
+			return "eq_" + slot_key
+
+func _do_equip_selected_bag() -> void:
+	if equip_sel_bag < 0 or equip_sel_bag >= GameState.inventory_items.size():
+		return
+	var res: Dictionary = GameState.equip_inventory_item(equip_sel_bag)
+	var ok: bool = bool(res.get("ok", false))
+	equip_flash_msg = str(res.get("msg", ""))
+	equip_flash_t = 2.4
+	if ok:
+		_play_sfx("parry")
+		equip_flash_col = Color(1.0, 0.88, 0.36)
+		equip_sel_kind = "slot"
+		equip_sel_slot = str(res.get("slot", "weapon"))
+		equip_sel_bag = -1
+		_spawn_star_flare(player_pos, Color(1.0, 0.85, 0.36), 34.0, 0.26)
+	else:
+		_play_sfx("shop_deny")
+		equip_flash_col = Color(1.0, 0.40, 0.36)
+	if equip_canvas != null:
+		equip_canvas.queue_redraw()
+
+func _do_unequip_selected_slot() -> void:
+	if equip_sel_slot == "":
+		return
+	var res: Dictionary = GameState.unequip_slot(equip_sel_slot)
+	var ok: bool = bool(res.get("ok", false))
+	equip_flash_msg = str(res.get("msg", ""))
+	equip_flash_t = 2.2
+	if ok:
+		_play_sfx("ui_hover")
+		equip_flash_col = Color(0.68, 0.86, 1.0)
+	else:
+		_play_sfx("shop_deny")
+		equip_flash_col = Color(1.0, 0.40, 0.36)
+	if equip_canvas != null:
+		equip_canvas.queue_redraw()
+
+func _do_enchant_selected_slot() -> void:
+	if equip_sel_slot == "":
+		return
+	var res: Dictionary = GameState.enchant_equipped_slot(equip_sel_slot)
+	var ok: bool = bool(res.get("ok", false))
+	var succ: bool = bool(res.get("success", false))
+	equip_flash_msg = str(res.get("msg", ""))
+	equip_flash_t = 2.6
+	if ok and succ:
+		_play_sfx("forge_done")
+		equip_flash_col = Color(1.0, 0.90, 0.34)
+		_spawn_light_pillar(player_pos, 64.0, Color(1.0, 0.86, 0.32), 0.42)
+	elif ok:
+		_play_sfx("forge_hit")
+		equip_flash_col = Color(0.95, 0.62, 0.34)
+	else:
+		_play_sfx("shop_deny")
+		equip_flash_col = Color(1.0, 0.40, 0.36)
+	if equip_canvas != null:
+		equip_canvas.queue_redraw()
+
+func _on_equip_gui_input(ev: InputEvent) -> void:
+	if active_menu != "equip":
+		return
+	var codex_r: Rect2 = Rect2(936.0, 50.0, 120.0, 32.0)
+	var close_r: Rect2 = Rect2(1066.0, 50.0, 122.0, 32.0)
+	var btn_equip_r: Rect2 = Rect2(780.0, 606.0, 394.0, 42.0)
+	var btn_enchant_r: Rect2 = Rect2(780.0, 606.0, 224.0, 42.0)
+	var btn_unequip_r: Rect2 = Rect2(1014.0, 606.0, 160.0, 42.0)
+
+	if ev is InputEventMouseMotion:
+		var mp: Vector2 = (ev as InputEventMouseMotion).position
+		equip_hover_slot = ""
+		equip_hover_bag = -1
+		equip_btn_hover = ""
+		for sk_h: String in GameState.EQUIP_SLOT_ORDER:
+			if _get_equip_slot_rect(sk_h).has_point(mp):
+				equip_hover_slot = sk_h
+				break
+		if equip_hover_slot == "":
+			for bi: int in range(16):
+				if _get_bag_cell_rect(bi).has_point(mp):
+					equip_hover_bag = bi
+					break
+		if codex_r.has_point(mp):
+			equip_btn_hover = "codex"
+		elif close_r.has_point(mp):
+			equip_btn_hover = "close"
+		elif equip_sel_kind == "bag" and equip_sel_bag >= 0 and equip_sel_bag < GameState.inventory_items.size():
+			if btn_equip_r.has_point(mp):
+				equip_btn_hover = "equip"
+		elif equip_sel_kind == "slot" and GameState.equipped_gear.has(equip_sel_slot):
+			if btn_enchant_r.has_point(mp):
+				equip_btn_hover = "enchant"
+			elif btn_unequip_r.has_point(mp):
+				equip_btn_hover = "unequip"
+		var is_hand: bool = (equip_hover_slot != "" or (equip_hover_bag >= 0 and equip_hover_bag < GameState.inventory_items.size()) or equip_btn_hover != "")
+		if equip_canvas != null:
+			equip_canvas.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if is_hand else Control.CURSOR_ARROW
+			equip_canvas.queue_redraw()
+		return
+
+	if ev is InputEventMouseButton:
+		var mb: InputEventMouseButton = ev as InputEventMouseButton
+		if not mb.pressed:
+			return
+		var mp2: Vector2 = mb.position
+		if mb.button_index == MOUSE_BUTTON_RIGHT:
+			for bi_r: int in range(GameState.inventory_items.size()):
+				if _get_bag_cell_rect(bi_r).has_point(mp2):
+					equip_sel_kind = "bag"
+					equip_sel_bag = bi_r
+					_do_equip_selected_bag()
+					return
+			for sk_r: String in GameState.EQUIP_SLOT_ORDER:
+				if _get_equip_slot_rect(sk_r).has_point(mp2) and GameState.equipped_gear.has(sk_r):
+					equip_sel_kind = "slot"
+					equip_sel_slot = sk_r
+					_do_unequip_selected_slot()
+					return
+			return
+		if mb.button_index != MOUSE_BUTTON_LEFT:
+			return
+		if close_r.has_point(mp2):
+			_close_active_menu()
+			return
+		if codex_r.has_point(mp2):
+			_open_codex()
+			return
+		if equip_sel_kind == "bag" and equip_sel_bag >= 0 and equip_sel_bag < GameState.inventory_items.size() and btn_equip_r.has_point(mp2):
+			_do_equip_selected_bag()
+			return
+		if equip_sel_kind == "slot" and GameState.equipped_gear.has(equip_sel_slot):
+			if btn_enchant_r.has_point(mp2):
+				_do_enchant_selected_slot()
+				return
+			if btn_unequip_r.has_point(mp2):
+				_do_unequip_selected_slot()
+				return
+		# 장착 슬롯 클릭 / 더블클릭 해제
+		for sk_c: String in GameState.EQUIP_SLOT_ORDER:
+			if _get_equip_slot_rect(sk_c).has_point(mp2):
+				var click_id: String = "slot:" + sk_c
+				var is_dbl: bool = mb.double_click or (equip_last_click_id == click_id and (anim_clock - equip_last_click_t) < 0.36)
+				equip_last_click_id = click_id
+				equip_last_click_t = anim_clock
+				equip_sel_kind = "slot"
+				equip_sel_slot = sk_c
+				equip_sel_bag = -1
+				if is_dbl and GameState.equipped_gear.has(sk_c):
+					_do_unequip_selected_slot()
+				else:
+					_play_sfx("ui_hover")
+					if equip_canvas != null:
+						equip_canvas.queue_redraw()
+				return
+		# 인벤토리 가방 슬롯 클릭 / 더블클릭 즉시 장착
+		for bi_c: int in range(GameState.inventory_items.size()):
+			if _get_bag_cell_rect(bi_c).has_point(mp2):
+				var click_id2: String = "bag:" + str(bi_c)
+				var is_dbl2: bool = mb.double_click or (equip_last_click_id == click_id2 and (anim_clock - equip_last_click_t) < 0.36)
+				equip_last_click_id = click_id2
+				equip_last_click_t = anim_clock
+				equip_sel_kind = "bag"
+				equip_sel_bag = bi_c
+				if is_dbl2:
+					_do_equip_selected_bag()
+				else:
+					_play_sfx("ui_hover")
+					if equip_canvas != null:
+						equip_canvas.queue_redraw()
+				return
+
+func _draw_equip_canvas() -> void:
+	if equip_canvas == null or active_menu != "equip":
+		return
+	var c: Control = equip_canvas
+	var font: Font = ui_font if ui_font != null else ThemeDB.fallback_font
+	var tfont: Font = title_font if title_font != null else font
+	var hd_eq: Dictionary = _get_hero_dict()
+	var hid_eq: String = _get_hero_id()
+
+	# 1) 풀스크린 딤
+	c.draw_rect(Rect2(0.0, 0.0, 1280.0, 720.0), Color(0.012, 0.010, 0.020, 0.85))
+
+	# 2) 외곽 다크 판타지 앤틱 골드 메인 프레임
+	var panel_r: Rect2 = Rect2(72.0, 36.0, 1136.0, 648.0)
+	c.draw_rect(Rect2(panel_r.position + Vector2(0.0, 6.0), panel_r.size), Color(0.0, 0.0, 0.0, 0.74))
+	c.draw_rect(panel_r, Color(0.045, 0.042, 0.062, 0.98))
+	c.draw_rect(Rect2(panel_r.position.x, panel_r.position.y, panel_r.size.x, 62.0), Color(0.072, 0.058, 0.088, 0.96))
+	c.draw_rect(panel_r, Color(0.86, 0.68, 0.32, 0.96), false, 2.4)
+	c.draw_rect(Rect2(panel_r.position + Vector2(5.0, 5.0), panel_r.size - Vector2(10.0, 10.0)), Color(0.70, 0.54, 0.26, 0.36), false, 1.0)
+	var corners_e: Array[Vector2] = [
+		panel_r.position,
+		Vector2(panel_r.position.x + panel_r.size.x, panel_r.position.y),
+		Vector2(panel_r.position.x, panel_r.position.y + panel_r.size.y),
+		panel_r.position + panel_r.size
+	]
+	for cn_e: Vector2 in corners_e:
+		var dm_e: PackedVector2Array = PackedVector2Array([
+			cn_e + Vector2(0.0, -6.5), cn_e + Vector2(6.5, 0.0),
+			cn_e + Vector2(0.0, 6.5), cn_e + Vector2(-6.5, 0.0)
+		])
+		c.draw_colored_polygon(dm_e, Color(0.96, 0.80, 0.38, 0.98))
+
+	# 3) 상단 헤더
+	var port_r: Rect2 = Rect2(92.0, 46.0, 44.0, 44.0)
+	c.draw_rect(port_r, Color(0.03, 0.025, 0.05, 0.98))
+	if hero_portraits.has(hid_eq):
+		c.draw_texture_rect(hero_portraits[hid_eq] as Texture2D, port_r, false)
+	elif hero_textures.has(hid_eq):
+		c.draw_texture_rect(hero_textures[hid_eq] as Texture2D, port_r, false)
+	c.draw_rect(port_r, Color(0.92, 0.74, 0.34, 0.95), false, 1.8)
+
+	c.draw_string(tfont, Vector2(148.0, 66.0), "%s  ·  캐릭터 장비창" % str(hd_eq["name"]), HORIZONTAL_ALIGNMENT_LEFT, 540.0, 20, Color(1.0, 0.92, 0.66))
+	c.draw_string(font, Vector2(148.0, 84.0), "좌클릭 선택 · 더블클릭/우클릭 즉시 장착·해제 · 주문서로 +9까지 강화", HORIZONTAL_ALIGNMENT_LEFT, 590.0, 11, Color(0.74, 0.74, 0.82))
+
+	# 보유 골드 배지
+	var gold_r: Rect2 = Rect2(780.0, 50.0, 146.0, 32.0)
+	c.draw_rect(gold_r, Color(0.11, 0.09, 0.05, 0.95))
+	c.draw_rect(gold_r, Color(0.92, 0.74, 0.30, 0.85), false, 1.4)
+	c.draw_string(font, Vector2(gold_r.position.x, gold_r.position.y + 21.0), "🪙  %d G" % GameState.gold, HORIZONTAL_ALIGNMENT_CENTER, gold_r.size.x, 14, Color(1.0, 0.90, 0.45))
+
+	# 도감 / SP 축복 버튼
+	var codex_r: Rect2 = Rect2(936.0, 50.0, 120.0, 32.0)
+	c.draw_rect(codex_r, Color(0.14, 0.12, 0.22, 0.96) if equip_btn_hover == "codex" else Color(0.08, 0.075, 0.13, 0.92))
+	c.draw_rect(codex_r, Color(0.55, 0.84, 1.0, 0.95) if equip_btn_hover == "codex" else Color(0.45, 0.56, 0.72, 0.78), false, 1.4)
+	c.draw_string(font, Vector2(codex_r.position.x, codex_r.position.y + 21.0), "📖 도감 / SP", HORIZONTAL_ALIGNMENT_CENTER, codex_r.size.x, 12, Color(0.86, 0.94, 1.0))
+
+	# 닫기 버튼
+	var close_r: Rect2 = Rect2(1066.0, 50.0, 122.0, 32.0)
+	c.draw_rect(close_r, Color(0.20, 0.12, 0.14, 0.96) if equip_btn_hover == "close" else Color(0.08, 0.07, 0.11, 0.92))
+	c.draw_rect(close_r, Color(0.95, 0.78, 0.38, 0.96) if equip_btn_hover == "close" else Color(0.58, 0.48, 0.30, 0.78), false, 1.4)
+	c.draw_string(font, Vector2(close_r.position.x, close_r.position.y + 21.0), "✕ 닫기 [I]", HORIZONTAL_ALIGNMENT_CENTER, close_r.size.x, 12, Color(0.96, 0.92, 0.82))
+
+	c.draw_line(Vector2(90.0, 98.0), Vector2(1190.0, 98.0), Color(0.80, 0.62, 0.28, 0.52), 1.4)
+
+	# ==========================================================================
+	# 4) 좌+중앙: 리니지 클래식 감성 스톤-슬레이트 캐릭터 장비 시트 (Paper-Doll)
+	# ==========================================================================
+	var sheet_r: Rect2 = Rect2(90.0, 108.0, 660.0, 558.0)
+	c.draw_rect(sheet_r, Color(0.155, 0.158, 0.188, 0.96))
+	# 석판 질감 대각선 하이라이트 & 음영 밴드 (리니지 클래식 창 질감 오마주!)
+	c.draw_rect(Rect2(sheet_r.position.x, sheet_r.position.y, sheet_r.size.x, 260.0), Color(0.22, 0.225, 0.265, 0.22))
+	c.draw_rect(Rect2(sheet_r.position.x + 286.0, sheet_r.position.y + 6.0, 368.0, 546.0), Color(0.11, 0.115, 0.145, 0.36))
+	# 중앙 영웅 실루엣 워터마크 (리니지 배경 기사 그림자 감성!)
+	if hero_portraits.has(hid_eq):
+		var wm_r: Rect2 = Rect2(396.0, 146.0, 316.0, 480.0)
+		c.draw_texture_rect(hero_portraits[hid_eq] as Texture2D, wm_r, false, Color(0.75, 0.78, 0.88, 0.14))
+	elif hero_textures.has(hid_eq):
+		var wm_r2: Rect2 = Rect2(416.0, 180.0, 276.0, 380.0)
+		c.draw_texture_rect(hero_textures[hid_eq] as Texture2D, wm_r2, false, Color(0.75, 0.78, 0.88, 0.16))
+	# 리니지 시트 황금·청동 베벨 테두리
+	c.draw_rect(sheet_r, Color(0.86, 0.68, 0.34, 0.94), false, 2.2)
+	c.draw_rect(Rect2(sheet_r.position + Vector2(3.0, 3.0), sheet_r.size - Vector2(6.0, 6.0)), Color(0.32, 0.34, 0.40, 0.62), false, 1.0)
+
+	# 4-A) 시트 좌측 능력치 블록 (리니지 Level & Exp / HP / MP(불씨) / AC / 스탯 / Resistance)
+	var lx: float = 108.0
+	var box_x: float = 224.0
+	var box_w: float = 142.0
+	var xp_pct: float = clampf(float(GameState.xp) / maxf(1.0, float(GameState.xp_to_next)) * 100.0, 0.0, 99.99)
+
+	# Level & Exp 헤더 바
+	var lv_bar: Rect2 = Rect2(lx, 120.0, 258.0, 30.0)
+	c.draw_rect(lv_bar, Color(0.08, 0.085, 0.115, 0.86))
+	c.draw_rect(lv_bar, Color(0.42, 0.44, 0.52, 0.75), false, 1.2)
+	c.draw_string(font, Vector2(lx + 8.0, 140.0), "Level & Exp.", HORIZONTAL_ALIGNMENT_LEFT, 110.0, 13, Color(0.96, 0.95, 0.90))
+	c.draw_string(font, Vector2(lx + 114.0, 140.0), "%d" % GameState.level, HORIZONTAL_ALIGNMENT_LEFT, 48.0, 15, Color(1.0, 0.90, 0.42))
+	c.draw_string(font, Vector2(lx + 162.0, 140.0), "%.2f%%" % xp_pct, HORIZONTAL_ALIGNMENT_RIGHT, 88.0, 13, Color(0.84, 0.92, 1.0))
+
+	# Hit Points / Ember Cores / Armor Class (리니지 특유의 음각 슬레이트 박스!)
+	var ac_val: int = 10 - int(roundf(GameState.def))
+	var top_rows: Array[Dictionary] = [
+		{"lbl": "Hit Points", "val": "%d / %d" % [int(roundf(GameState.hp)), int(roundf(GameState.max_hp))], "col": Color(1.0, 0.82, 0.86)},
+		{"lbl": "Ember Cores", "val": "%d / 7 불씨" % int(floorf(spirit_gauge)), "col": Color(1.0, 0.76, 0.40)},
+		{"lbl": "Armor Class", "val": "%d  (DEF %d)" % [ac_val, int(roundf(GameState.def))], "col": Color(0.82, 0.94, 1.0)}
+	]
+	for ti: int in range(top_rows.size()):
+		var tr_y: float = 160.0 + float(ti) * 32.0
+		var tr_d: Dictionary = top_rows[ti]
+		c.draw_string(font, Vector2(lx + 2.0, tr_y + 19.0), str(tr_d["lbl"]), HORIZONTAL_ALIGNMENT_LEFT, 112.0, 13, Color(0.95, 0.95, 0.96))
+		var vb_r: Rect2 = Rect2(box_x, tr_y, box_w, 26.0)
+		c.draw_rect(vb_r, Color(0.095, 0.10, 0.132, 0.92))
+		c.draw_rect(vb_r, Color(0.46, 0.48, 0.56, 0.76), false, 1.1)
+		c.draw_string(font, Vector2(vb_r.position.x, tr_y + 19.0), str(tr_d["val"]), HORIZONTAL_ALIGNMENT_CENTER, vb_r.size.x, 13, tr_d["col"] as Color)
+
+	c.draw_line(Vector2(lx, 264.0), Vector2(lx + 258.0, 264.0), Color(0.55, 0.56, 0.64, 0.42), 1.0)
+
+	# 장착 장비 합산 통계 계산
+	var eq_cnt: int = 0
+	var eq_enc_sum: int = 0
+	var eq_atk_sum: float = 0.0
+	var eq_def_sum: float = 0.0
+	var eq_hp_sum: float = 0.0
+	for sk_s: String in GameState.EQUIP_SLOT_ORDER:
+		if GameState.equipped_gear.has(sk_s) and GameState.equipped_gear[sk_s] is Dictionary:
+			var it_s: Dictionary = GameState.equipped_gear[sk_s] as Dictionary
+			eq_cnt += 1
+			eq_enc_sum += int(it_s.get("enchant", 0))
+			var eff_s: Dictionary = GameState.get_gear_effective_stats(it_s)
+			eq_atk_sum += float(eff_s["atk"])
+			eq_def_sum += float(eff_s["def"])
+			eq_hp_sum += float(eff_s["hp"])
+
+	# 핵심 6대 능력치 박스 (리니지 Str/Dex/Con/Int/Wis/Cha 느낌!)
+	var stat_rows: Array[Dictionary] = [
+		{"lbl": "공격력  ATK", "val": "%d" % int(roundf(GameState.atk)), "col": Color(1.0, 0.74, 0.54)},
+		{"lbl": "방어력  DEF", "val": "%d" % int(roundf(GameState.def)), "col": Color(0.72, 0.88, 1.0)},
+		{"lbl": "치명타  CRIT", "val": "%d%%" % int(roundf(GameState.crit * 100.0)), "col": Color(1.0, 0.90, 0.44)},
+		{"lbl": "이동속도 SPD", "val": "%d" % int(roundf(GameState.spd)), "col": Color(0.66, 0.98, 0.78)},
+		{"lbl": "장비 강화합", "val": "+%d" % eq_enc_sum, "col": Color(1.0, 0.82, 0.36)},
+		{"lbl": "장착 부위", "val": "%d / 11" % eq_cnt, "col": Color(0.90, 0.90, 0.96)}
+	]
+	for si: int in range(stat_rows.size()):
+		var sy: float = 274.0 + float(si) * 29.0
+		var sd: Dictionary = stat_rows[si]
+		c.draw_string(font, Vector2(lx + 4.0, sy + 18.0), str(sd["lbl"]), HORIZONTAL_ALIGNMENT_LEFT, 114.0, 13, Color(0.92, 0.92, 0.95))
+		var sb_r: Rect2 = Rect2(box_x, sy, box_w, 24.0)
+		c.draw_rect(sb_r, Color(0.095, 0.10, 0.132, 0.92))
+		c.draw_rect(sb_r, Color(0.46, 0.48, 0.56, 0.72), false, 1.0)
+		c.draw_string(font, Vector2(sb_r.position.x, sy + 17.0), str(sd["val"]), HORIZONTAL_ALIGNMENT_CENTER, sb_r.size.x, 13, sd["col"] as Color)
+
+	c.draw_line(Vector2(lx, 456.0), Vector2(lx + 258.0, 456.0), Color(0.55, 0.56, 0.64, 0.42), 1.0)
+
+	# Resistance 영역 (리니지 하단 좌측 Resistance 오마주!)
+	c.draw_string(font, Vector2(lx + 2.0, 476.0), "Resistance (원소 내성)", HORIZONTAL_ALIGNMENT_LEFT, 240.0, 13, Color(0.98, 0.92, 0.72))
+	var res_rows: Array[Dictionary] = [
+		{"lbl": "- 화염 (Fire)", "v": GameState.get_resistance("heat"), "col": Color(1.0, 0.48, 0.24)},
+		{"lbl": "- 빙결 (Cold)", "v": GameState.get_resistance("cold"), "col": Color(0.40, 0.84, 1.0)},
+		{"lbl": "- 저주 (Curse)", "v": GameState.get_resistance("curse"), "col": Color(0.78, 0.52, 1.0)}
+	]
+	for ri_r: int in range(res_rows.size()):
+		var ry: float = 486.0 + float(ri_r) * 26.0
+		var rd: Dictionary = res_rows[ri_r]
+		var rv: int = int(rd["v"])
+		var rc: Color = rd["col"] as Color
+		c.draw_string(font, Vector2(lx + 6.0, ry + 16.0), str(rd["lbl"]), HORIZONTAL_ALIGNMENT_LEFT, 118.0, 12, Color(0.88, 0.88, 0.94))
+		var rb: Rect2 = Rect2(box_x, ry + 2.0, box_w, 20.0)
+		c.draw_rect(rb, Color(0.085, 0.09, 0.12, 0.92))
+		if rv > 0:
+			c.draw_rect(Rect2(rb.position.x + 1.0, rb.position.y + 1.0, (rb.size.x - 2.0) * clampf(float(rv) / 100.0, 0.0, 1.0), rb.size.y - 2.0), Color(rc.r, rc.g, rc.b, 0.36))
+		c.draw_rect(rb, Color(0.46, 0.48, 0.56, 0.70), false, 1.0)
+		c.draw_string(font, Vector2(rb.position.x, ry + 16.0), "%d %%" % rv, HORIZONTAL_ALIGNMENT_CENTER, rb.size.x, 12, rc if rv > 0 else Color(0.70, 0.72, 0.78))
+
+	# 하단 좌측 장비 합산 보너스 요약 박스
+	var sum_r: Rect2 = Rect2(lx, 578.0, 258.0, 74.0)
+	c.draw_rect(sum_r, Color(0.075, 0.078, 0.108, 0.92))
+	c.draw_rect(sum_r, Color(0.72, 0.58, 0.30, 0.65), false, 1.2)
+	c.draw_string(font, Vector2(sum_r.position.x + 10.0, sum_r.position.y + 20.0), "✦ 장착 장비 합산 보너스", HORIZONTAL_ALIGNMENT_LEFT, 238.0, 12, Color(1.0, 0.88, 0.46))
+	c.draw_string(font, Vector2(sum_r.position.x + 10.0, sum_r.position.y + 42.0), "ATK +%d   ·   DEF +%d   ·   HP +%d" % [int(roundf(eq_atk_sum)), int(roundf(eq_def_sum)), int(roundf(eq_hp_sum))], HORIZONTAL_ALIGNMENT_LEFT, 238.0, 12, Color(0.90, 0.95, 1.0))
+	c.draw_string(font, Vector2(sum_r.position.x + 10.0, sum_r.position.y + 62.0), "강화 주문서: +4 안전 · 실패 시 장비 보호", HORIZONTAL_ALIGNMENT_LEFT, 238.0, 10, Color(0.64, 0.72, 0.80))
+
+	# 4-B) 중앙 11슬롯 리니지 Paper-Doll 해부학적 연결선 & 슬롯 렌더링
+	var paper_links: Array[Array] = [
+		["helm", "armor"], ["amulet", "armor"], ["belt", "armor"], ["armor", "cloak"],
+		["armor", "gloves"], ["ring1", "weapon"], ["gloves", "weapon"], ["ring2", "shield"], ["gloves", "boots"]
+	]
+	for pl: Array in paper_links:
+		var ra: Rect2 = _get_equip_slot_rect(str(pl[0]))
+		var rb2: Rect2 = _get_equip_slot_rect(str(pl[1]))
+		c.draw_line(ra.get_center(), rb2.get_center(), Color(0.62, 0.64, 0.72, 0.22), 1.5)
+
+	var sel_pulse: float = 0.5 + 0.5 * sin(anim_clock * 5.2)
+	for sk: String in GameState.EQUIP_SLOT_ORDER:
+		var sr: Rect2 = _get_equip_slot_rect(sk)
+		var has_it: bool = GameState.equipped_gear.has(sk) and GameState.equipped_gear[sk] is Dictionary
+		var is_sel: bool = (equip_sel_kind == "slot" and equip_sel_slot == sk)
+		var is_hov: bool = (equip_hover_slot == sk)
+
+		# 리니지 클래식 음각 다크 슬레이트 사각형 슬롯!
+		c.draw_rect(sr, Color(0.20, 0.22, 0.27, 0.94) if has_it else Color(0.17, 0.19, 0.23, 0.82))
+		# 음각 베벨 (상좌 어둡게, 하우 밝게)
+		c.draw_line(sr.position, Vector2(sr.end.x, sr.position.y), Color(0.05, 0.06, 0.08, 0.92), 2.0)
+		c.draw_line(sr.position, Vector2(sr.position.x, sr.end.y), Color(0.05, 0.06, 0.08, 0.92), 2.0)
+		c.draw_line(Vector2(sr.position.x, sr.end.y), sr.end, Color(0.45, 0.48, 0.56, 0.68), 1.6)
+		c.draw_line(Vector2(sr.end.x, sr.position.y), sr.end, Color(0.45, 0.48, 0.56, 0.68), 1.6)
+
+		if has_it:
+			var eq_it: Dictionary = GameState.equipped_gear[sk] as Dictionary
+			var r_col: Color = _get_gear_rarity_color(str(eq_it.get("rarity", "일반")))
+			var icon_k: String = str(eq_it.get("icon", _get_equip_slot_icon_key(sk)))
+			var enc_v: int = int(eq_it.get("enchant", 0))
+			c.draw_rect(Rect2(sr.position + Vector2(2.0, 2.0), sr.size - Vector2(4.0, 4.0)), Color(r_col.r * 0.18, r_col.g * 0.18, r_col.b * 0.22, 0.45))
+			if equip_icons.has(icon_k):
+				c.draw_texture_rect(equip_icons[icon_k] as Texture2D, Rect2(sr.position + Vector2(5.0, 5.0), sr.size - Vector2(10.0, 10.0)), false)
+			c.draw_rect(sr, Color(r_col.r, r_col.g, r_col.b, 0.86), false, 1.8)
+			if enc_v > 0:
+				var eb_r: Rect2 = Rect2(sr.end.x - 28.0, sr.position.y + 3.0, 25.0, 16.0)
+				c.draw_rect(eb_r, Color(0.04, 0.04, 0.08, 0.90))
+				c.draw_rect(eb_r, Color(1.0, 0.86, 0.34, 0.92), false, 1.0)
+				c.draw_string(font, Vector2(eb_r.position.x, eb_r.position.y + 12.0), "+%d" % enc_v, HORIZONTAL_ALIGNMENT_CENTER, eb_r.size.x, 11, Color(1.0, 0.92, 0.42))
+			c.draw_string(font, Vector2(sr.position.x + 3.0, sr.end.y - 4.0), str(GameState.EQUIP_SLOT_NAMES.get(sk, sk)), HORIZONTAL_ALIGNMENT_LEFT, sr.size.x - 6.0, 9, Color(0.86, 0.88, 0.94, 0.78))
+		else:
+			var ghost_k: String = _get_equip_slot_icon_key(sk)
+			if equip_icons.has(ghost_k):
+				c.draw_texture_rect(equip_icons[ghost_k] as Texture2D, Rect2(sr.position + Vector2(12.0, 10.0), sr.size - Vector2(24.0, 24.0)), false, Color(0.65, 0.68, 0.78, 0.18))
+			c.draw_string(font, Vector2(sr.position.x, sr.end.y - 8.0), str(GameState.EQUIP_SLOT_NAMES.get(sk, sk)), HORIZONTAL_ALIGNMENT_CENTER, sr.size.x, 11, Color(0.68, 0.70, 0.78, 0.62))
+
+		if is_sel:
+			c.draw_rect(Rect2(sr.position - Vector2(2.0, 2.0), sr.size + Vector2(4.0, 4.0)), Color(1.0, 0.86, 0.34, 0.72 + 0.28 * sel_pulse), false, 2.6)
+		elif is_hov:
+			c.draw_rect(Rect2(sr.position - Vector2(1.0, 1.0), sr.size + Vector2(2.0, 2.0)), Color(0.86, 0.94, 1.0, 0.85), false, 1.8)
+
+	# 리니지 클래식 Lawful 성향 수치 오마주 (부츠 왼쪽, 무기 아래!)
+	var lawful_val: int = mini(32767, 12000 + GameState.level * 1850 + GameState.total_kills * 45)
+	var law_box: Rect2 = Rect2(468.0, 526.0, 154.0, 28.0)
+	c.draw_string(tfont, Vector2(468.0, 518.0), "Lawful", HORIZONTAL_ALIGNMENT_CENTER, 154.0, 19, Color(0.42, 0.90, 1.0))
+	c.draw_rect(law_box, Color(0.08, 0.10, 0.16, 0.92))
+	c.draw_rect(law_box, Color(0.42, 0.66, 0.95, 0.82), false, 1.3)
+	c.draw_string(font, Vector2(law_box.position.x, law_box.position.y + 19.0), "%d" % lawful_val, HORIZONTAL_ALIGNMENT_CENTER, law_box.size.x, 15, Color(0.32, 0.64, 1.0))
+	c.draw_string(font, Vector2(452.0, 572.0), "불씨의 수호자 · %s" % str(hd_eq["job"]), HORIZONTAL_ALIGNMENT_CENTER, 186.0, 11, Color(0.76, 0.84, 0.94))
+
+	# ==========================================================================
+	# 5) 우측: 4x4 인벤토리 가방 + 아이템 상세 감정 & 실시간 스탯 비교 + 장착/강화 버튼
+	# ==========================================================================
+	var right_r: Rect2 = Rect2(764.0, 108.0, 426.0, 558.0)
+	c.draw_rect(right_r, Color(0.036, 0.032, 0.054, 0.95))
+	c.draw_rect(right_r, Color(0.68, 0.54, 0.28, 0.64), false, 1.4)
+
+	c.draw_string(font, Vector2(782.0, 128.0), "🎒 인벤토리 가방  (%d / 16)  ·  더블클릭 즉시 장착" % GameState.inventory_items.size(), HORIZONTAL_ALIGNMENT_LEFT, 390.0, 12, Color(1.0, 0.90, 0.56))
+
+	# 4x4 가방 그리드 (16칸)
+	for bi: int in range(16):
+		var br: Rect2 = _get_bag_cell_rect(bi)
+		var has_b: bool = bi < GameState.inventory_items.size()
+		var is_bsel: bool = (equip_sel_kind == "bag" and equip_sel_bag == bi)
+		var is_bhov: bool = (equip_hover_bag == bi and has_b)
+		c.draw_rect(br, Color(0.11, 0.115, 0.16, 0.94) if has_b else Color(0.06, 0.058, 0.085, 0.85))
+		if has_b:
+			var bit: Dictionary = GameState.inventory_items[bi]
+			var br_col: Color = _get_gear_rarity_color(str(bit.get("rarity", "일반")))
+			var b_ik: String = str(bit.get("icon", "eq_ring"))
+			var b_enc: int = int(bit.get("enchant", 0))
+			c.draw_rect(Rect2(br.position + Vector2(2.0, 2.0), br.size - Vector2(4.0, 4.0)), Color(br_col.r * 0.16, br_col.g * 0.16, br_col.b * 0.22, 0.42))
+			if equip_icons.has(b_ik):
+				c.draw_texture_rect(equip_icons[b_ik] as Texture2D, Rect2(br.position + Vector2(4.0, 4.0), br.size - Vector2(8.0, 8.0)), false)
+			c.draw_rect(br, Color(br_col.r, br_col.g, br_col.b, 0.84), false, 1.6)
+			if b_enc > 0:
+				var beb: Rect2 = Rect2(br.end.x - 24.0, br.position.y + 2.0, 22.0, 14.0)
+				c.draw_rect(beb, Color(0.04, 0.04, 0.08, 0.92))
+				c.draw_string(font, Vector2(beb.position.x, beb.position.y + 11.0), "+%d" % b_enc, HORIZONTAL_ALIGNMENT_CENTER, beb.size.x, 10, Color(1.0, 0.92, 0.42))
+			var bslot_s: String = str(bit.get("slot", ""))
+			var bslot_lbl: String = "반지" if bslot_s == "ring" else str(GameState.EQUIP_SLOT_NAMES.get(bslot_s, bslot_s))
+			c.draw_string(font, Vector2(br.position.x + 2.0, br.end.y - 3.0), bslot_lbl, HORIZONTAL_ALIGNMENT_LEFT, br.size.x - 4.0, 9, Color(0.90, 0.92, 0.98, 0.84))
+		else:
+			c.draw_rect(br, Color(0.28, 0.27, 0.34, 0.48), false, 1.0)
+		if is_bsel:
+			c.draw_rect(Rect2(br.position - Vector2(2.0, 2.0), br.size + Vector2(4.0, 4.0)), Color(1.0, 0.86, 0.34, 0.72 + 0.28 * sel_pulse), false, 2.4)
+		elif is_bhov:
+			c.draw_rect(Rect2(br.position - Vector2(1.0, 1.0), br.size + Vector2(2.0, 2.0)), Color(0.84, 0.94, 1.0, 0.85), false, 1.6)
+
+	c.draw_line(Vector2(778.0, 392.0), Vector2(1176.0, 392.0), Color(0.76, 0.60, 0.30, 0.45), 1.2)
+
+	# 5-B) 하단 선택 장비 상세 감정 패널
+	var sel_item: Dictionary = {}
+	var sel_is_bag: bool = false
+	if equip_sel_kind == "bag" and equip_sel_bag >= 0 and equip_sel_bag < GameState.inventory_items.size():
+		sel_item = GameState.inventory_items[equip_sel_bag]
+		sel_is_bag = true
+	elif equip_sel_kind == "slot" and GameState.equipped_gear.has(equip_sel_slot) and GameState.equipped_gear[equip_sel_slot] is Dictionary:
+		sel_item = GameState.equipped_gear[equip_sel_slot] as Dictionary
+
+	if not sel_item.is_empty():
+		var ir_col: Color = _get_gear_rarity_color(str(sel_item.get("rarity", "일반")))
+		var ic_r: Rect2 = Rect2(780.0, 404.0, 52.0, 52.0)
+		c.draw_rect(ic_r, Color(0.09, 0.09, 0.14, 0.96))
+		var s_ik: String = str(sel_item.get("icon", "eq_weapon"))
+		if equip_icons.has(s_ik):
+			c.draw_texture_rect(equip_icons[s_ik] as Texture2D, Rect2(ic_r.position + Vector2(4.0, 4.0), ic_r.size - Vector2(8.0, 8.0)), false)
+		c.draw_rect(ic_r, ir_col, false, 1.8)
+
+		var disp_n: String = GameState.get_gear_display_name(sel_item)
+		var slot_tag: String = str(sel_item.get("slot", ""))
+		var slot_kr: String = "반지" if slot_tag == "ring" else str(GameState.EQUIP_SLOT_NAMES.get(slot_tag, slot_tag))
+		var loc_tag: String = "가방 보유" if sel_is_bag else "현재 장착 중"
+		c.draw_string(tfont, Vector2(842.0, 424.0), disp_n, HORIZONTAL_ALIGNMENT_LEFT, 336.0, 16, ir_col)
+		c.draw_string(font, Vector2(842.0, 444.0), "[%s · %s]   ·   %s" % [str(sel_item.get("rarity", "일반")), slot_kr, loc_tag], HORIZONTAL_ALIGNMENT_LEFT, 336.0, 11, Color(0.78, 0.80, 0.88))
+
+		# 유효 능력치 요약
+		var eff: Dictionary = GameState.get_gear_effective_stats(sel_item)
+		var stat_parts: Array[String] = []
+		if float(eff["atk"]) > 0.0:
+			stat_parts.append("ATK +%d" % int(roundf(float(eff["atk"]))))
+		if float(eff["def"]) > 0.0:
+			stat_parts.append("DEF +%d (AC -%d)" % [int(roundf(float(eff["def"]))), int(roundf(float(eff["def"])))])
+		if float(eff["hp"]) > 0.0:
+			stat_parts.append("HP +%d" % int(roundf(float(eff["hp"]))))
+		if float(eff["spd"]) > 0.0:
+			stat_parts.append("SPD +%d" % int(roundf(float(eff["spd"]))))
+		if float(eff["crit"]) > 0.0:
+			stat_parts.append("CRIT +%d%%" % int(roundf(float(eff["crit"]) * 100.0)))
+		var res_parts: Array[String] = []
+		if int(sel_item.get("res_heat", 0)) > 0:
+			res_parts.append("화염내성 +%d%%" % int(sel_item.get("res_heat", 0)))
+		if int(sel_item.get("res_cold", 0)) > 0:
+			res_parts.append("빙결내성 +%d%%" % int(sel_item.get("res_cold", 0)))
+		if int(sel_item.get("res_curse", 0)) > 0:
+			res_parts.append("저주내성 +%d%%" % int(sel_item.get("res_curse", 0)))
+
+		var stat_box: Rect2 = Rect2(780.0, 466.0, 394.0, 62.0)
+		c.draw_rect(stat_box, Color(0.068, 0.064, 0.102, 0.94))
+		c.draw_rect(stat_box, Color(0.48, 0.44, 0.34, 0.65), false, 1.1)
+		c.draw_string(font, Vector2(stat_box.position.x + 10.0, stat_box.position.y + 22.0), " · ".join(stat_parts) if not stat_parts.is_empty() else "기본 장비", HORIZONTAL_ALIGNMENT_LEFT, 374.0, 12, Color(0.98, 0.92, 0.66))
+		var line2: String = " · ".join(res_parts) if not res_parts.is_empty() else str(sel_item.get("desc", ""))
+		c.draw_string(font, Vector2(stat_box.position.x + 10.0, stat_box.position.y + 44.0), line2, HORIZONTAL_ALIGNMENT_LEFT, 374.0, 11, Color(0.76, 0.84, 0.92))
+
+		# 가방 아이템이면 현재 장착 부위와 실시간 증감 비교!
+		if sel_is_bag:
+			var cmp_slot: String = slot_tag
+			if cmp_slot == "ring":
+				cmp_slot = "ring1" if not GameState.equipped_gear.has("ring1") else ("ring2" if not GameState.equipped_gear.has("ring2") else "ring1")
+			var cur_atk: float = 0.0
+			var cur_def: float = 0.0
+			var cur_hp: float = 0.0
+			if GameState.equipped_gear.has(cmp_slot) and GameState.equipped_gear[cmp_slot] is Dictionary:
+				var cur_eff: Dictionary = GameState.get_gear_effective_stats(GameState.equipped_gear[cmp_slot] as Dictionary)
+				cur_atk = float(cur_eff["atk"])
+				cur_def = float(cur_eff["def"])
+				cur_hp = float(cur_eff["hp"])
+			var d_atk: int = int(roundf(float(eff["atk"]) - cur_atk))
+			var d_def: int = int(roundf(float(eff["def"]) - cur_def))
+			var d_hp: int = int(roundf(float(eff["hp"]) - cur_hp))
+			var diff_s: String = "장착 시 변화:  ATK %+d   DEF %+d   HP %+d" % [d_atk, d_def, d_hp]
+			var diff_col: Color = Color(0.45, 0.98, 0.62) if (d_atk + d_def + d_hp) >= 0 else Color(1.0, 0.56, 0.48)
+			c.draw_string(font, Vector2(784.0, 550.0), diff_s, HORIZONTAL_ALIGNMENT_LEFT, 386.0, 12, diff_col)
+			c.draw_string(font, Vector2(784.0, 570.0), str(sel_item.get("desc", "")), HORIZONTAL_ALIGNMENT_LEFT, 386.0, 11, Color(0.70, 0.72, 0.80))
+
+			# 장착 버튼
+			var btn_eq: Rect2 = Rect2(780.0, 606.0, 394.0, 42.0)
+			c.draw_rect(btn_eq, Color(0.24, 0.18, 0.06, 0.98) if equip_btn_hover == "equip" else Color(0.14, 0.11, 0.05, 0.95))
+			c.draw_rect(btn_eq, Color(1.0, 0.86, 0.34, 0.98), false, 1.8)
+			c.draw_string(tfont, Vector2(btn_eq.position.x, btn_eq.position.y + 27.0), "⚔  이 장비 즉시 장착하기  [Enter]", HORIZONTAL_ALIGNMENT_CENTER, btn_eq.size.x, 15, Color(1.0, 0.95, 0.62))
+		else:
+			c.draw_string(font, Vector2(784.0, 550.0), str(sel_item.get("desc", "")), HORIZONTAL_ALIGNMENT_LEFT, 386.0, 11, Color(0.76, 0.78, 0.86))
+			var enc_cur: int = int(sel_item.get("enchant", 0))
+			var enc_cost: int = 80 + enc_cur * 65
+			var enc_rate: int = 100 if enc_cur < 4 else (78 if enc_cur < 6 else (58 if enc_cur < 8 else 42))
+			var can_enc: bool = (enc_cur < 9 and GameState.gold >= enc_cost)
+			if enc_cur < 9:
+				c.draw_string(font, Vector2(784.0, 572.0), "✦ 주문서 강화 +%d → +%d  (비용 %dG · 성공률 %d%% · 실패 시 파괴 없음)" % [enc_cur, enc_cur + 1, enc_cost, enc_rate], HORIZONTAL_ALIGNMENT_LEFT, 388.0, 11, Color(1.0, 0.86, 0.44) if can_enc else Color(0.80, 0.52, 0.46))
+			else:
+				c.draw_string(font, Vector2(784.0, 572.0), "✦ 최고 신화 강화 (+9) 달성 완료!", HORIZONTAL_ALIGNMENT_LEFT, 388.0, 12, Color(1.0, 0.88, 0.36))
+
+			# 강화 버튼 & 장착 해제 버튼
+			var btn_enc: Rect2 = Rect2(780.0, 606.0, 224.0, 42.0)
+			c.draw_rect(btn_enc, Color(0.24, 0.16, 0.05, 0.98) if (equip_btn_hover == "enchant" and can_enc) else (Color(0.14, 0.10, 0.05, 0.94) if can_enc else Color(0.08, 0.08, 0.11, 0.88)))
+			c.draw_rect(btn_enc, Color(1.0, 0.82, 0.32, 0.96) if can_enc else Color(0.40, 0.40, 0.48, 0.65), false, 1.6)
+			var enc_lbl: String = "✦ 강화 +%d (%dG)" % [enc_cur + 1, enc_cost] if enc_cur < 9 else "✦ 최고 강화 (+9)"
+			c.draw_string(font, Vector2(btn_enc.position.x, btn_enc.position.y + 26.0), enc_lbl, HORIZONTAL_ALIGNMENT_CENTER, btn_enc.size.x, 13, Color(1.0, 0.94, 0.56) if can_enc else Color(0.56, 0.56, 0.64))
+
+			var btn_un: Rect2 = Rect2(1014.0, 606.0, 160.0, 42.0)
+			c.draw_rect(btn_un, Color(0.20, 0.12, 0.15, 0.96) if equip_btn_hover == "unequip" else Color(0.10, 0.09, 0.13, 0.92))
+			c.draw_rect(btn_un, Color(0.90, 0.64, 0.58, 0.92) if equip_btn_hover == "unequip" else Color(0.56, 0.48, 0.54, 0.72), false, 1.4)
+			c.draw_string(font, Vector2(btn_un.position.x, btn_un.position.y + 26.0), "↩ 장착 해제", HORIZONTAL_ALIGNMENT_CENTER, btn_un.size.x, 13, Color(0.96, 0.86, 0.86))
+	else:
+		var empty_s: String = str(GameState.EQUIP_SLOT_NAMES.get(equip_sel_slot, "장비"))
+		c.draw_string(tfont, Vector2(784.0, 434.0), "[%s]  슬롯 비어 있음" % empty_s, HORIZONTAL_ALIGNMENT_LEFT, 380.0, 16, Color(0.76, 0.78, 0.86))
+		c.draw_string(font, Vector2(784.0, 464.0), "위의 인벤토리 가방에서 장비를 클릭(또는 더블클릭)하여", HORIZONTAL_ALIGNMENT_LEFT, 384.0, 12, Color(0.70, 0.74, 0.84))
+		c.draw_string(font, Vector2(784.0, 484.0), "즉시 장착할 수 있습니다! 던전 유물·보스 단조 시 자동 획득됩니다.", HORIZONTAL_ALIGNMENT_LEFT, 384.0, 12, Color(0.70, 0.74, 0.84))
+
+	# 액션 피드백 배너
+	if equip_flash_t > 0.0 and equip_flash_msg != "":
+		var fa: float = clampf(equip_flash_t * 1.6, 0.0, 1.0)
+		var fl_r: Rect2 = Rect2(780.0, 578.0, 394.0, 24.0)
+		c.draw_rect(fl_r, Color(0.05, 0.04, 0.08, 0.90 * fa))
+		c.draw_rect(fl_r, Color(equip_flash_col.r, equip_flash_col.g, equip_flash_col.b, 0.88 * fa), false, 1.2)
+		c.draw_string(font, Vector2(fl_r.position.x, fl_r.position.y + 16.0), equip_flash_msg, HORIZONTAL_ALIGNMENT_CENTER, fl_r.size.x, 11, Color(equip_flash_col.r, equip_flash_col.g, equip_flash_col.b, fa))
+
 func _open_codex() -> void:
 	active_menu = "codex"
 	var h: Dictionary = _get_hero_dict()
@@ -7678,8 +8390,14 @@ func _handle_menu_key(code: int) -> void:
 func _finish_forge() -> void:
 	if forge_pending_recipe.is_empty():
 		return
-	var msg: String = GameState.craft_recipe(forge_pending_recipe)
-	_show_toast(msg)
+	var r_copy: Dictionary = forge_pending_recipe
+	var msg: String = GameState.craft_recipe(r_copy)
+	GameState.add_gear_drop_from_relic(
+		str(r_copy.get("name", "전설 단조 장비")), "전설",
+		float(r_copy.get("atk", 12.0)), float(r_copy.get("hp", 35.0)),
+		float(r_copy.get("def", 5.0)), float(r_copy.get("crit", 0.04))
+	)
+	_show_toast(msg + "  ([I] 장비창 가방에서 장착 가능!)", 4.4)
 	forge_pending_recipe = {}
 
 func _get_res(rtype: String) -> int:
