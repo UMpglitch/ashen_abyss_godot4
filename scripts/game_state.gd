@@ -352,7 +352,7 @@ func select_hero(id: String) -> bool:
 func set_druid_form(form_idx: int) -> void:
 	if current_hero_id != "druid":
 		return
-	druid_form = clampi(form_idx, 0, 3)
+	druid_form = clampi(form_idx, 0, 6)
 	recalc_stats(false)
 
 func full_restore_in_tavern() -> void:
@@ -535,6 +535,25 @@ func recalc_stats(heal_full: bool = false) -> void:
 			spd += 45.0
 			atk += 16.0
 			atk_cd = 0.30
+			atk_range = 340.0
+		elif druid_form == 4: # 심해 거신 리바이어던 (가이오가 모티브)
+			max_hp += 95.0
+			def += 12.0
+			atk += 18.0
+			atk_cd = 0.34
+			atk_range = 320.0
+		elif druid_form == 5: # 천공의 비취 용신 (레쿠쟈 모티브)
+			spd += 85.0
+			atk += 24.0
+			crit = minf(0.85, crit + 0.18)
+			atk_cd = 0.25
+			atk_range = 360.0
+		elif druid_form == 6: # 불사의 태양 불사조 (칠색조 모티브)
+			max_hp += 65.0
+			spd += 60.0
+			atk += 20.0
+			crit = minf(0.85, crit + 0.14)
+			atk_cd = 0.28
 			atk_range = 340.0
 
 	if has_arcana("blood_blessing"):
