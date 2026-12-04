@@ -199,6 +199,10 @@ const PROLOGUE_SLIDES: Array[Dictionary] = [
 
 var mode: Mode = Mode.TITLE
 var title_clock: float = 0.0
+var title_boot_done: bool = false
+var title_boot_t: float = 0.0
+var title_menu_unlocked: bool = false
+var title_ignition_t: float = 0.0
 var prologue_idx: int = 0
 var prologue_clock: float = 0.0
 var prologue_key_cd: float = 0.0
@@ -510,6 +514,11 @@ var equip_flash_msg: String = ""
 var equip_flash_col: Color = Color(1.0, 0.88, 0.36)
 var equip_last_click_id: String = ""
 var equip_last_click_t: float = 0.0
+var pause_canvas: Control = null
+var pause_sel_idx: int = 0
+var pause_hover_idx: int = -1
+var pause_flash_t: float = 0.0
+var pause_flash_msg: String = ""
 var room_fade_alpha: float = 0.0
 
 var sfx_streams: Dictionary = {}
@@ -1226,6 +1235,16 @@ func _build_ui() -> void:
 	equip_canvas.gui_input.connect(_on_equip_gui_input)
 	ui_layer.add_child(equip_canvas)
 
+	# 3-D) AAA 풀스크린 [ESC] 전술 일시정지 & 위쳐식 군주 약점 브리핑 허브
+	pause_canvas = Control.new()
+	pause_canvas.position = Vector2.ZERO
+	pause_canvas.size = Vector2(1280.0, 720.0)
+	pause_canvas.mouse_filter = Control.MOUSE_FILTER_STOP
+	pause_canvas.visible = false
+	pause_canvas.draw.connect(_draw_pause_canvas)
+	pause_canvas.gui_input.connect(_on_pause_gui_input)
+	ui_layer.add_child(pause_canvas)
+
 	# 4) 선술집 영웅 클릭 선택 카드 (하단 중앙 다크 판타지 패널)
 	hero_pick_panel = PanelContainer.new()
 	hero_pick_panel.position = Vector2(310.0, 562.0)
@@ -1378,9 +1397,11 @@ func _enter_title() -> void:
 	title_clock = 0.0
 	active_menu = ""
 	menu_panel.visible = false
+	if pause_canvas != null:
+		pause_canvas.visible = false
 	ui_layer.visible = false
 	prologue_ui.visible = false
-	title_ui.visible = true
+	title_ui.visible = title_menu_unlocked and title_boot_done
 	cam.zoom = Vector2.ONE
 	cam_cur_zoom = 1.0
 	cam.position = Vector2(640.0, 360.0)
@@ -2575,6 +2596,33 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if mode == Mode.TITLE:
+		if not title_boot_done:
+			var skip_b: bool = false
+			if event is InputEventKey:
+				var kb: InputEventKey = event as InputEventKey
+				skip_b = kb.pressed and not kb.echo
+			elif event is InputEventMouseButton:
+				var mb_b: InputEventMouseButton = event as InputEventMouseButton
+				skip_b = mb_b.pressed
+			if skip_b:
+				title_boot_done = true
+				title_boot_t = 2.6
+				_play_sfx("ui_hover")
+			return
+		if not title_menu_unlocked:
+			var unlock_t: bool = false
+			if event is InputEventKey:
+				var ku: InputEventKey = event as InputEventKey
+				unlock_t = ku.pressed and not ku.echo
+			elif event is InputEventMouseButton:
+				var mu: InputEventMouseButton = event as InputEventMouseButton
+				unlock_t = mu.pressed and mu.button_index == MOUSE_BUTTON_LEFT
+			if unlock_t:
+				title_menu_unlocked = true
+				title_ignition_t = 0.72
+				title_ui.visible = true
+				_play_sfx("parry")
+			return
 		if event is InputEventKey:
 			var kev_t: InputEventKey = event as InputEventKey
 			if kev_t.pressed and not kev_t.echo:
@@ -2766,6 +2814,21 @@ func _unhandled_input(event: InputEvent) -> void:
 					if equip_sel_kind == "slot" and equip_sel_slot != "":
 						_do_unequip_selected_slot()
 					return
+			elif active_menu == "pause":
+				if pk == KEY_UP or pk == KEY_W:
+					pause_sel_idx = (pause_sel_idx + 8) % 9
+					_play_sfx("ui_hover")
+					return
+				elif pk == KEY_DOWN or pk == KEY_S:
+					pause_sel_idx = (pause_sel_idx + 1) % 9
+					_play_sfx("ui_hover")
+					return
+				elif pk == KEY_ENTER or pk == KEY_KP_ENTER or pk == KEY_SPACE:
+					_exec_pause_action(pause_sel_idx)
+					return
+				elif pk >= KEY_1 and pk <= KEY_9:
+					_exec_pause_action(int(pk - KEY_1))
+					return
 			_handle_menu_key(int(pk))
 			return
 		if mode == Mode.TAVERN and pk >= KEY_F1 and pk <= KEY_F5:
@@ -2955,6 +3018,13 @@ func _process(delta: float) -> void:
 			equip_canvas.visible = false
 		else:
 			equip_canvas.queue_redraw()
+	if pause_flash_t > 0.0:
+		pause_flash_t = maxf(0.0, pause_flash_t - delta)
+	if pause_canvas != null and pause_canvas.visible:
+		if active_menu != "pause":
+			pause_canvas.visible = false
+		else:
+			pause_canvas.queue_redraw()
 	for e: Dictionary in embers:
 		var p: Vector2 = e["pos"] as Vector2
 		p.y -= float(e["spd"]) * delta
@@ -2973,13 +3043,25 @@ func _process(delta: float) -> void:
 
 	if mode == Mode.TITLE:
 		title_clock += delta
+		if not title_boot_done:
+			title_boot_t += delta
+			if title_boot_t >= 2.45:
+				title_boot_done = true
+		if title_ignition_t > 0.0:
+			title_ignition_t = maxf(0.0, title_ignition_t - delta)
+		if title_ui != null:
+			title_ui.visible = title_boot_done and title_menu_unlocked
 		var mp_t: Vector2 = get_viewport().get_mouse_position()
 		var tgt_norm: Vector2 = Vector2(clampf((mp_t.x - 640.0) / 640.0, -1.0, 1.0), clampf((mp_t.y - 360.0) / 360.0, -1.0, 1.0))
 		title_mouse_norm = title_mouse_norm.lerp(tgt_norm, 1.0 - exp(-6.0 * delta))
-		if new_game_btn != null and new_game_btn.get_rect().has_point(mp_t):
+		if not title_menu_unlocked:
+			title_hovered_btn = -1
+		elif new_game_btn != null and new_game_btn.get_rect().has_point(mp_t):
 			title_hovered_btn = 0
 		elif continue_btn != null and not continue_btn.disabled and continue_btn.get_rect().has_point(mp_t):
 			title_hovered_btn = 1
+		elif sample_demo_btn != null and sample_demo_btn.get_rect().has_point(mp_t):
+			title_hovered_btn = 2
 		else:
 			title_hovered_btn = -1
 		queue_redraw()
@@ -6026,10 +6108,16 @@ func _try_brutal_or_burst_counter(silent: bool = false) -> bool:
 			boss_brutal_count += 1
 		var has_blood: bool = GameState.has_khazan_skill("swift_blood")
 		var has_brut_m: bool = GameState.has_khazan_skill("spirit_brutal")
-		var heal_b: float = roundf(GameState.max_hp * (0.33 if has_blood else 0.15))
+		var heal_b: float = roundf(GameState.max_hp * (0.33 if has_blood else 0.16))
 		GameState.heal_hp(heal_b)
 		stamina = max_stamina
-		_add_spirit(2.5 if has_blood else 1.5)
+		var ember_gain: float = 2.5 if has_blood else 1.5
+		_add_spirit(ember_gain)
+		# 둠 이터널식 글로리 처형 리소스 순환 버스트 (체력·기력·불씨 3색 에너지가 플레이어에게 수급되는 시각 피드백!)
+		_spawn_hit_sparks(tpos, (player_pos - tpos).normalized(), 8, Color(0.38, 1.0, 0.58))
+		_spawn_hit_sparks(tpos, (player_pos - tpos).normalized(), 8, Color(1.0, 0.56, 0.18))
+		_spawn_slash_ring(player_pos, 58.0, 0.0, true, Color(0.42, 1.0, 0.62), 0.28)
+		dmg_texts.append({"pos": player_pos + Vector2(-58.0, -48.0), "txt": "✦ 처형 수급! HP+%d · 기력100%% · 불씨+%.1f" % [int(heal_b), ember_gain], "col": Color(0.48, 1.0, 0.68), "size": 14, "life": 1.25, "max_life": 1.25})
 		if has_brut_m:
 			for oi_b: int in range(enemies.size()):
 				if oi_b != best_i and (enemies[oi_b]["pos"] as Vector2).distance_to(tpos) <= 220.0:
@@ -6797,6 +6885,8 @@ func _close_active_menu() -> void:
 		skill_tree_canvas.visible = false
 	if equip_canvas != null:
 		equip_canvas.visible = false
+	if pause_canvas != null:
+		pause_canvas.visible = false
 	if mode == Mode.TAVERN and prev_menu == "shop":
 		_play_bgm("tavern")
 
@@ -6865,6 +6955,8 @@ func _set_menu_ui(title: String, subtitle: String, items: Array[Dictionary]) -> 
 		skill_tree_canvas.visible = false
 	if equip_canvas != null:
 		equip_canvas.visible = false
+	if pause_canvas != null:
+		pause_canvas.visible = false
 	if menu_title_label != null:
 		menu_title_label.text = title
 	if menu_text != null:
@@ -7026,23 +7118,321 @@ func _open_forge() -> void:
 func _open_pause_menu() -> void:
 	var was_open: bool = (active_menu == "pause")
 	active_menu = "pause"
+	if menu_panel != null:
+		menu_panel.visible = false
+	if ritual_panel != null:
+		ritual_panel.visible = false
+	if skill_tree_canvas != null:
+		skill_tree_canvas.visible = false
+	if equip_canvas != null:
+		equip_canvas.visible = false
 	if not was_open:
 		_play_sfx("paper_open")
-	var vol_bars: Array[String] = ["[ □ □ □ □ ]  음소거", "[ ■ □ □ □ ]  40%", "[ ■ ■ ■ □ ]  70%", "[ ■ ■ ■ ■ ]  100%"]
-	var is_fs: bool = (DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN)
-	var exit_lbl: String = "›  여명의 선술집으로 귀환  (현재 원정 중단)" if mode == Mode.DUNGEON else "›  타이틀 화면으로 돌아가기  (자동 저장)"
-	var gold_c: Color = Color(0.92, 0.74, 0.34)
-	var bronze_c: Color = Color(0.76, 0.62, 0.36)
-	var items: Array[Dictionary] = [
-		{"text": "[1]  ✦  전투 및 탐험 계속하기   (ESC)", "col": Color(1.0, 0.86, 0.42), "secondary": false, "disabled": false},
-		{"text": "[2]  ◈  배경음악(BGM) 음량    %s" % vol_bars[clampi(bgm_vol_level, 0, 3)], "col": gold_c, "secondary": false, "disabled": false},
-		{"text": "[3]  ◈  효과음(SFX) 음량       %s" % vol_bars[clampi(sfx_vol_level, 0, 3)], "col": gold_c, "secondary": false, "disabled": false},
-		{"text": "[4]  ◈  타격 화면 흔들림        [ %s ]" % ("ON · 활성" if shake_enabled else "OFF · 해제"), "col": bronze_c, "secondary": not shake_enabled, "disabled": false},
-		{"text": "[5]  ◈  화면 표시 모드           [ %s ]" % ("전체화면" if is_fs else "창모드"), "col": bronze_c, "secondary": false, "disabled": false},
-		{"text": "[6]  " + exit_lbl, "col": Color(0.78, 0.28, 0.26), "secondary": true, "disabled": false}
+		pause_sel_idx = 0
+		pause_hover_idx = -1
+	if pause_canvas != null:
+		pause_canvas.visible = true
+		pause_canvas.queue_redraw()
+
+func _get_pause_row_rect(idx: int) -> Rect2:
+	return Rect2(106.0, 134.0 + float(idx) * 56.0, 368.0, 48.0)
+
+func _exec_pause_action(idx: int) -> void:
+	pause_sel_idx = clampi(idx, 0, 8)
+	match idx:
+		0:
+			_close_active_menu()
+		1:
+			_open_equip_menu()
+		2:
+			_open_skill_tree_menu()
+		3:
+			_open_codex()
+		4:
+			bgm_vol_level = (bgm_vol_level + 1) % 4
+			_apply_bgm_vol_level()
+			_play_sfx("ui_hover")
+			pause_flash_msg = "배경음악(BGM) 음량 변경 완료"
+			pause_flash_t = 1.6
+		5:
+			sfx_vol_level = (sfx_vol_level + 1) % 4
+			_play_sfx("gem_pick")
+			pause_flash_msg = "효과음(SFX) 음량 변경 완료"
+			pause_flash_t = 1.6
+		6:
+			shake_enabled = not shake_enabled
+			_play_sfx("ui_hover")
+			pause_flash_msg = "타격 화면 흔들림: %s" % ("ON" if shake_enabled else "OFF")
+			pause_flash_t = 1.6
+		7:
+			var cur_wm: int = DisplayServer.window_get_mode()
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if cur_wm == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
+			_play_sfx("ui_hover")
+			pause_flash_msg = "화면 표시 모드 전환 완료"
+			pause_flash_t = 1.6
+		8:
+			_close_active_menu()
+			if mode == Mode.DUNGEON:
+				_enter_tavern()
+				_show_toast("여명의 선술집으로 귀환했습니다.", 2.6)
+			else:
+				GameState.save_game()
+				title_menu_unlocked = true
+				_enter_title()
+	if pause_canvas != null and pause_canvas.visible:
+		pause_canvas.queue_redraw()
+
+func _on_pause_gui_input(ev: InputEvent) -> void:
+	if active_menu != "pause":
+		return
+	var save_btn_r: Rect2 = Rect2(956.0, 50.0, 126.0, 32.0)
+	var resume_btn_r: Rect2 = Rect2(1092.0, 50.0, 102.0, 32.0)
+	if ev is InputEventMouseMotion:
+		var mp: Vector2 = (ev as InputEventMouseMotion).position
+		pause_hover_idx = -1
+		for i_p: int in range(9):
+			if _get_pause_row_rect(i_p).has_point(mp):
+				pause_hover_idx = i_p
+				pause_sel_idx = i_p
+				break
+		var is_h: bool = (pause_hover_idx >= 0 or save_btn_r.has_point(mp) or resume_btn_r.has_point(mp))
+		if pause_canvas != null:
+			pause_canvas.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if is_h else Control.CURSOR_ARROW
+			pause_canvas.queue_redraw()
+		return
+	if ev is InputEventMouseButton:
+		var mb: InputEventMouseButton = ev as InputEventMouseButton
+		if not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT:
+			return
+		var mp2: Vector2 = mb.position
+		if resume_btn_r.has_point(mp2):
+			_close_active_menu()
+			return
+		if save_btn_r.has_point(mp2):
+			GameState.save_game()
+			_play_sfx("fairy")
+			pause_flash_msg = "✦ 현재 여정·장비·강화 상태 저장 완료!"
+			pause_flash_t = 2.0
+			if pause_canvas != null:
+				pause_canvas.queue_redraw()
+			return
+		for i_c: int in range(9):
+			if _get_pause_row_rect(i_c).has_point(mp2):
+				_exec_pause_action(i_c)
+				return
+
+func _get_stage_boss_intel(st_idx: int) -> Dictionary:
+	match clampi(st_idx, 0, 4):
+		0:
+			return {
+				"boss": "고블린 대군주 그롬 (숲의 약탈왕)",
+				"weak": "화염 속성 · 직전 패링[우클릭] 후 [F/E] 브루탈 처형",
+				"tactic": "2페이즈(HP 65% 이하) 대도끼 격돌 시 [좌클릭/Space] 힘싸움 골든 링 타이밍 쇄도!",
+				"hazard": "가시 덤불 함정 & 약탈자 포위 웨이브 주의"
+			}
+		1:
+			return {
+				"boss": "마안군주 리치 로드 (망자의 지배자)",
+				"weak": "신성 속성 · 투사체 직전 패링 반사 & 기력 파괴",
+				"tactic": "저주 안개 속 원거리 구체는 우클릭 패링으로 반사하여 보스 기력을 깎으세요.",
+				"hazard": "저주 내성 장비(반지·목걸이) 장착 권장"
+			}
+		2:
+			return {
+				"boss": "흑요석 다크로드 (화산 성채의 수호자)",
+				"weak": "빙결/물 속성 · [Z] 질풍 태세 기동전 & [F] 간파",
+				"tactic": "검기 돌진은 [F] 간파로 흘려내고, 불씨 7/7 완충 시 [V] 진 각성으로 단숨에 제압!",
+				"hazard": "화염 내성 갑옷·망토 필수 (용암 지대)"
+			}
+		3:
+			return {
+				"boss": "설산의 서리 와이번 (만년빙의 폭군)",
+				"weak": "화염/번개 속성 · 낙하 충격파 [Shift] 직전 회피",
+				"tactic": "공중 급강하 직후 경직 틈에 [G] 링크 버스트 오의를 연계하면 치명타가 폭발합니다.",
+				"hazard": "빙결 내성 장비 및 동상 장판 이탈 필수"
+			}
+		_:
+			return {
+				"boss": "고대 적룡왕 이그니스 (잿빛 심연의 최종 군주)",
+				"weak": "빙결/물 속성 · 7불씨 진(眞) 각성 & 도란 협공 오의",
+				"tactic": "브레스 패턴은 석주 뒤로 엄폐하고, 2페이즈 힘싸움 격돌 승리 후 모든 화력을 집중하세요!",
+				"hazard": "화염·저주 복합 내성 & +6 이상 강화 장비 권장"
+			}
+
+func _draw_pause_canvas() -> void:
+	if pause_canvas == null or active_menu != "pause":
+		return
+	var c: Control = pause_canvas
+	var font: Font = ui_font if ui_font != null else ThemeDB.fallback_font
+	var tfont: Font = title_font if title_font != null else font
+	var hd_p: Dictionary = _get_hero_dict()
+	var hid_p: String = _get_hero_id()
+	var vis_p: Dictionary = HERO_VISUALS.get(hid_p, HERO_VISUALS["paladin"]) as Dictionary
+	var hcol_p: Color = vis_p["w_col"] as Color
+
+	# 1) 풀스크린 다크 시네마틱 딤 (전술 일시정지 분위기)
+	c.draw_rect(Rect2(0.0, 0.0, 1280.0, 720.0), Color(0.010, 0.009, 0.018, 0.86))
+
+	# 2) 메인 프레임 (앤틱 골드 이중 테두리 + 4모서리 마름모 문장)
+	var panel_r: Rect2 = Rect2(72.0, 36.0, 1136.0, 648.0)
+	c.draw_rect(Rect2(panel_r.position + Vector2(0.0, 6.0), panel_r.size), Color(0.0, 0.0, 0.0, 0.74))
+	c.draw_rect(panel_r, Color(0.042, 0.038, 0.058, 0.98))
+	c.draw_rect(Rect2(panel_r.position.x, panel_r.position.y, panel_r.size.x, 62.0), Color(0.072, 0.056, 0.088, 0.96))
+	c.draw_rect(panel_r, Color(0.86, 0.68, 0.32, 0.96), false, 2.2)
+	c.draw_rect(Rect2(panel_r.position + Vector2(5.0, 5.0), panel_r.size - Vector2(10.0, 10.0)), Color(0.70, 0.54, 0.26, 0.34), false, 1.0)
+	for cn_p: Vector2 in [panel_r.position, Vector2(panel_r.end.x, panel_r.position.y), Vector2(panel_r.position.x, panel_r.end.y), panel_r.end]:
+		var dp: PackedVector2Array = PackedVector2Array([
+			cn_p + Vector2(0.0, -6.5), cn_p + Vector2(6.5, 0.0), cn_p + Vector2(0.0, 6.5), cn_p + Vector2(-6.5, 0.0)
+		])
+		c.draw_colored_polygon(dp, Color(0.96, 0.80, 0.38, 0.98))
+
+	# 3) 상단 헤더
+	var stage_t: String = str(STAGE_INFO[clampi(current_stage_idx, 0, STAGE_INFO.size() - 1)]["title"])
+	c.draw_string(tfont, Vector2(102.0, 68.0), "✦   전술 일시정지  ·  원정 지휘 허브", HORIZONTAL_ALIGNMENT_LEFT, 540.0, 21, Color(1.0, 0.93, 0.68))
+	c.draw_string(font, Vector2(104.0, 86.0), "현재 위치: %s   ·   ↑↓/클릭 선택 · [Enter] 실행 · [ESC] 복귀" % (stage_t if mode == Mode.DUNGEON else "여명의 선술집 (안전 거점)"), HORIZONTAL_ALIGNMENT_LEFT, 720.0, 11, Color(0.74, 0.74, 0.82))
+
+	var save_r: Rect2 = Rect2(956.0, 50.0, 126.0, 32.0)
+	c.draw_rect(save_r, Color(0.10, 0.14, 0.10, 0.94))
+	c.draw_rect(save_r, Color(0.46, 0.92, 0.62, 0.85), false, 1.3)
+	c.draw_string(font, Vector2(save_r.position.x, save_r.position.y + 21.0), "💾 즉시 저장", HORIZONTAL_ALIGNMENT_CENTER, save_r.size.x, 12, Color(0.76, 1.0, 0.84))
+
+	var res_r: Rect2 = Rect2(1092.0, 50.0, 102.0, 32.0)
+	c.draw_rect(res_r, Color(0.22, 0.14, 0.06, 0.96))
+	c.draw_rect(res_r, Color(1.0, 0.84, 0.36, 0.95), false, 1.4)
+	c.draw_string(font, Vector2(res_r.position.x, res_r.position.y + 21.0), "▶ 복귀", HORIZONTAL_ALIGNMENT_CENTER, res_r.size.x, 12, Color(1.0, 0.94, 0.72))
+
+	c.draw_line(Vector2(90.0, 98.0), Vector2(1190.0, 98.0), Color(0.80, 0.62, 0.28, 0.50), 1.4)
+
+	# 4) 좌측 커맨드 리스트 (9개 전술 명령 + 실시간 오디오 이퀄라이저 & 토글 배지)
+	var left_bg: Rect2 = Rect2(92.0, 112.0, 396.0, 552.0)
+	c.draw_rect(left_bg, Color(0.032, 0.028, 0.048, 0.94))
+	c.draw_rect(left_bg, Color(0.60, 0.48, 0.28, 0.52), false, 1.2)
+
+	var is_fs_p: bool = (DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN)
+	var exit_txt: String = "여명의 선술집으로 귀환" if mode == Mode.DUNGEON else "타이틀 화면으로 (저장)"
+	var cmd_labels: Array[String] = [
+		"▶  전투 및 탐험 계속하기",
+		"⚔  캐릭터 장비창  [I]",
+		"✦  고유 무술 수련  [U]",
+		"📖  모험 도감 · SP 축복",
+		"🔊  배경음악 (BGM)",
+		"🔔  효과음 (SFX)",
+		"📳  타격 화면 흔들림",
+		"🖥  화면 표시 모드",
+		"🏠  " + exit_txt
 	]
-	var sub_p: String = "원정이 잠시 멈추었습니다. 항목을 클릭하거나 숫자키 [1~6]으로 즉시 변경할 수 있습니다."
-	_set_menu_ui("✦  일시정지  ·  환경설정", sub_p, items)
+	var pulse_p: float = 0.5 + 0.5 * sin(anim_clock * 5.0)
+	for ci_p: int in range(9):
+		var rr: Rect2 = _get_pause_row_rect(ci_p)
+		var is_sel_p: bool = (ci_p == pause_sel_idx)
+		var is_danger: bool = (ci_p == 8)
+		var bg_c: Color = Color(0.24, 0.16, 0.07, 0.96) if (is_sel_p and not is_danger) else (
+			Color(0.24, 0.09, 0.10, 0.96) if (is_sel_p and is_danger) else Color(0.068, 0.062, 0.098, 0.88)
+		)
+		var bd_c: Color = Color(1.0, 0.86, 0.36, 0.78 + 0.22 * pulse_p) if (is_sel_p and not is_danger) else (
+			Color(1.0, 0.42, 0.36, 0.94) if (is_sel_p and is_danger) else Color(0.42, 0.38, 0.44, 0.52)
+		)
+		c.draw_rect(rr, bg_c)
+		c.draw_rect(rr, bd_c, false, 1.8 if is_sel_p else 1.0)
+		if is_sel_p:
+			var sl_m: PackedVector2Array = PackedVector2Array([
+				Vector2(rr.position.x + 6.0, rr.get_center().y - 5.0),
+				Vector2(rr.position.x + 14.0, rr.get_center().y),
+				Vector2(rr.position.x + 6.0, rr.get_center().y + 5.0)
+			])
+			c.draw_colored_polygon(sl_m, Color(1.0, 0.88, 0.38, 0.98) if not is_danger else Color(1.0, 0.48, 0.40, 0.98))
+		var num_col: Color = Color(1.0, 0.88, 0.46) if is_sel_p else Color(0.62, 0.62, 0.70)
+		c.draw_string(font, Vector2(rr.position.x + 20.0, rr.position.y + 30.0), "[%d]" % (ci_p + 1), HORIZONTAL_ALIGNMENT_LEFT, 28.0, 12, num_col)
+		var txt_col: Color = Color(1.0, 0.96, 0.78) if is_sel_p else (Color(0.95, 0.68, 0.66) if is_danger else Color(0.90, 0.90, 0.94))
+		c.draw_string(font, Vector2(rr.position.x + 50.0, rr.position.y + 30.0), cmd_labels[ci_p], HORIZONTAL_ALIGNMENT_LEFT, 210.0, 14, txt_col)
+
+		# 우측 실시간 상태 배지 / 오디오 4단 이퀄라이저 바
+		if ci_p == 4 or ci_p == 5:
+			var lv_v: int = bgm_vol_level if ci_p == 4 else sfx_vol_level
+			var pct_s: String = "음소거" if lv_v == 0 else ("%d%%" % [0, 40, 70, 100][clampi(lv_v, 0, 3)])
+			for bi_v: int in range(4):
+				var bx_v: float = rr.end.x - 104.0 + float(bi_v) * 11.0
+				var bh_v: float = 8.0 + float(bi_v) * 4.0
+				var active_b: bool = (bi_v < lv_v)
+				c.draw_rect(Rect2(bx_v, rr.get_center().y + 10.0 - bh_v, 7.0, bh_v), Color(1.0, 0.84, 0.34, 0.95) if active_b else Color(0.24, 0.24, 0.32, 0.75))
+			c.draw_string(font, Vector2(rr.end.x - 56.0, rr.position.y + 30.0), pct_s, HORIZONTAL_ALIGNMENT_RIGHT, 44.0, 11, Color(1.0, 0.90, 0.56) if lv_v > 0 else Color(0.60, 0.58, 0.66))
+		elif ci_p == 6:
+			var on_s: bool = shake_enabled
+			c.draw_string(font, Vector2(rr.end.x - 86.0, rr.position.y + 30.0), "ON · 활성" if on_s else "OFF · 해제", HORIZONTAL_ALIGNMENT_RIGHT, 74.0, 12, Color(0.48, 0.96, 0.68) if on_s else Color(0.62, 0.62, 0.70))
+		elif ci_p == 7:
+			c.draw_string(font, Vector2(rr.end.x - 86.0, rr.position.y + 30.0), "전체화면" if is_fs_p else "창모드", HORIZONTAL_ALIGNMENT_RIGHT, 74.0, 12, Color(0.72, 0.90, 1.0))
+
+	if pause_flash_t > 0.0 and pause_flash_msg != "":
+		var pfa: float = clampf(pause_flash_t * 1.4, 0.0, 1.0)
+		c.draw_string(font, Vector2(left_bg.position.x, 654.0), pause_flash_msg, HORIZONTAL_ALIGNMENT_CENTER, left_bg.size.x, 11, Color(0.56, 0.98, 0.74, pfa))
+
+	# 5) 우측 실시간 전술 상황판 (x: 504..1190)
+	# 5-A) 영웅 전술 프로필 & 장비 요약 카드
+	var hero_card: Rect2 = Rect2(504.0, 112.0, 686.0, 152.0)
+	c.draw_rect(hero_card, Color(0.036, 0.032, 0.056, 0.96))
+	c.draw_rect(hero_card, Color(0.76, 0.60, 0.30, 0.76), false, 1.4)
+	var hp_r: Rect2 = Rect2(520.0, 126.0, 102.0, 124.0)
+	c.draw_rect(hp_r, Color(0.02, 0.02, 0.04, 0.98))
+	if hero_portraits.has(hid_p):
+		c.draw_texture_rect(hero_portraits[hid_p] as Texture2D, hp_r, false)
+	elif hero_textures.has(hid_p):
+		c.draw_texture_rect(hero_textures[hid_p] as Texture2D, hp_r, false)
+	c.draw_rect(hp_r, hcol_p, false, 1.8)
+
+	var eq_cnt_p: int = GameState.equipped_gear.size()
+	var ac_p: int = 10 - int(roundf(GameState.def))
+	c.draw_string(tfont, Vector2(638.0, 150.0), "%s  (%s · Lv.%d)" % [str(hd_p["name"]), str(hd_p["job"]), GameState.level], HORIZONTAL_ALIGNMENT_LEFT, 530.0, 19, Color(1.0, 0.94, 0.70))
+	# HP 바
+	var hpb_r: Rect2 = Rect2(638.0, 162.0, 320.0, 18.0)
+	c.draw_rect(hpb_r, Color(0.10, 0.04, 0.06, 0.95))
+	c.draw_rect(Rect2(hpb_r.position.x + 1.0, hpb_r.position.y + 1.0, (hpb_r.size.x - 2.0) * clampf(GameState.hp / maxf(1.0, GameState.max_hp), 0.0, 1.0), hpb_r.size.y - 2.0), Color(0.84, 0.22, 0.28, 0.95))
+	c.draw_rect(hpb_r, Color(0.86, 0.68, 0.36, 0.75), false, 1.0)
+	c.draw_string(font, Vector2(hpb_r.position.x, hpb_r.position.y + 13.5), "HP  %d / %d" % [int(roundf(GameState.hp)), int(roundf(GameState.max_hp))], HORIZONTAL_ALIGNMENT_CENTER, hpb_r.size.x, 11, Color(1.0, 0.95, 0.96))
+	c.draw_string(font, Vector2(974.0, 175.0), "🔥 불씨 %d/7  ·  🪙 %dG  ·  SP %d" % [int(floorf(spirit_gauge)), GameState.gold, GameState.sp], HORIZONTAL_ALIGNMENT_LEFT, 208.0, 11, Color(1.0, 0.86, 0.44))
+
+	c.draw_string(font, Vector2(638.0, 206.0), "ATK %d   ·   DEF %d (AC %d)   ·   CRIT %d%%   ·   SPD %d" % [
+		int(roundf(GameState.atk)), int(roundf(GameState.def)), ac_p, int(roundf(GameState.crit * 100.0)), int(roundf(GameState.spd))
+	], HORIZONTAL_ALIGNMENT_LEFT, 536.0, 13, Color(0.90, 0.93, 0.98))
+	c.draw_string(font, Vector2(638.0, 229.0), "장착 장비: %d / 11 부위  ·  가방 보유: %d / 16   |   내성: 화염 %d%% · 빙결 %d%% · 저주 %d%%" % [
+		eq_cnt_p, GameState.inventory_items.size(), GameState.get_resistance("heat"), GameState.get_resistance("cold"), GameState.get_resistance("curse")
+	], HORIZONTAL_ALIGNMENT_LEFT, 536.0, 11, Color(0.76, 0.84, 0.92))
+	c.draw_string(font, Vector2(638.0, 249.0), "고유 비기 [Q]: %s   ·   누적 토벌: %d 처치" % [str(hd_p["q_name"]), GameState.total_kills], HORIZONTAL_ALIGNMENT_LEFT, 536.0, 11, Color(0.84, 0.78, 0.62))
+
+	# 5-B) 위쳐 3 스타일 「현재 구역 군주 약점 브리핑 카드」
+	var intel_r: Rect2 = Rect2(504.0, 276.0, 686.0, 166.0)
+	var intel: Dictionary = _get_stage_boss_intel(current_stage_idx)
+	c.draw_rect(intel_r, Color(0.044, 0.032, 0.052, 0.96))
+	c.draw_rect(Rect2(intel_r.position.x, intel_r.position.y, intel_r.size.x, 34.0), Color(0.16, 0.06, 0.07, 0.88))
+	c.draw_rect(intel_r, Color(0.92, 0.44, 0.28, 0.78), false, 1.4)
+	c.draw_string(tfont, Vector2(522.0, 300.0), "☠  구역 토벌 첩보 (위쳐식 약점 브리핑)  —  %s" % stage_t, HORIZONTAL_ALIGNMENT_LEFT, 650.0, 14, Color(1.0, 0.86, 0.56))
+	c.draw_string(font, Vector2(524.0, 334.0), "대상 군주 :  %s" % str(intel["boss"]), HORIZONTAL_ALIGNMENT_LEFT, 648.0, 13, Color(1.0, 0.94, 0.86))
+	c.draw_string(font, Vector2(524.0, 360.0), "핵심 약점 :  %s" % str(intel["weak"]), HORIZONTAL_ALIGNMENT_LEFT, 648.0, 13, Color(0.46, 0.96, 0.74))
+	c.draw_string(font, Vector2(524.0, 386.0), "추천 전술 :  %s" % str(intel["tactic"]), HORIZONTAL_ALIGNMENT_LEFT, 648.0, 12, Color(0.96, 0.86, 0.58))
+	c.draw_string(font, Vector2(524.0, 412.0), "환경 주의 :  %s" % str(intel["hazard"]), HORIZONTAL_ALIGNMENT_LEFT, 648.0, 12, Color(0.94, 0.62, 0.54))
+
+	# 5-C) 핵심 전투 조작 퀵 레퍼런스 카드
+	var key_r: Rect2 = Rect2(504.0, 454.0, 686.0, 210.0)
+	c.draw_rect(key_r, Color(0.032, 0.030, 0.050, 0.95))
+	c.draw_rect(key_r, Color(0.56, 0.48, 0.32, 0.62), false, 1.2)
+	c.draw_string(tfont, Vector2(522.0, 480.0), "◈  핵심 액션 & 시스템 단축키 가이드", HORIZONTAL_ALIGNMENT_LEFT, 640.0, 14, Color(1.0, 0.90, 0.58))
+	var k_items: Array[Array] = [
+		["WASD", "이동 · 8방향 회피 조준"], ["좌클릭", "3단 연타 / 홀드 Ω 강공격"],
+		["우클릭", "가드 · 직전 패링 반격"], ["Shift", "무적 구르기 · 영혼 대시"],
+		["Q", "영웅 고유 비기 (홀드 조준)"], ["F / E", "간파 카운터 · 탈진 브루탈 처형"],
+		["C", "불씨 방출 (불씨 2 소모)"], ["V", "불씨 점화(4) · 7/7 진 각성"],
+		["Z", "강공 ↔ 질풍 전투 태세 전환"], ["G", "링크 버스트 5연타 오의 컷인"],
+		["I / U", "리니지식 장비창 / 무술 수련"], ["Tab / R", "전체 지도·빠른 이동 / 포션"]
+	]
+	for ki: int in range(k_items.size()):
+		var col_k: int = ki % 2
+		var row_k: int = ki / 2
+		var kx: float = 522.0 + float(col_k) * 334.0
+		var ky: float = 494.0 + float(row_k) * 26.0
+		var kcap: Rect2 = Rect2(kx, ky, 66.0, 20.0)
+		c.draw_rect(kcap, Color(0.11, 0.10, 0.16, 0.96))
+		c.draw_rect(kcap, Color(0.86, 0.70, 0.34, 0.78), false, 1.1)
+		c.draw_string(font, Vector2(kcap.position.x, kcap.position.y + 14.5), str(k_items[ki][0]), HORIZONTAL_ALIGNMENT_CENTER, kcap.size.x, 10, Color(1.0, 0.92, 0.58))
+		c.draw_string(font, Vector2(kx + 76.0, ky + 14.5), str(k_items[ki][1]), HORIZONTAL_ALIGNMENT_LEFT, 248.0, 11, Color(0.86, 0.88, 0.94))
 
 func _open_monument_menu() -> void:
 	var was_open: bool = (active_menu == "monument")
@@ -7131,6 +7521,8 @@ func _open_skill_tree_menu() -> void:
 		ritual_panel.visible = false
 	if equip_canvas != null:
 		equip_canvas.visible = false
+	if pause_canvas != null:
+		pause_canvas.visible = false
 	if not was_open:
 		_play_sfx("paper_open")
 		skill_tree_hover_idx = -1
@@ -7474,17 +7866,98 @@ func _draw_skill_tree_canvas() -> void:
 	c.draw_rect(insp_r, Color(0.78, 0.62, 0.28, 0.82), false, 1.8)
 	c.draw_rect(Rect2(insp_r.position + Vector2(4.0, 4.0), insp_r.size - Vector2(8.0, 8.0)), Color(sel_bcol.r, sel_bcol.g, sel_bcol.b, 0.28), false, 1.0)
 
-	# 확대된 104×104 스킬 아이콘 쇼케이스 + 회전 룬 링
-	var big_c: Vector2 = Vector2(insp_r.get_center().x, 214.0)
-	c.draw_circle(big_c, 64.0, Color(sel_bcol.r, sel_bcol.g, sel_bcol.b, 0.12 + 0.06 * sp_pulse))
-	c.draw_arc(big_c, 62.0, anim_clock * 0.6, anim_clock * 0.6 + PI * 1.35, 32, Color(0.92, 0.74, 0.34, 0.55), 1.6)
-	var big_r: Rect2 = Rect2(big_c.x - 52.0, big_c.y - 52.0, 104.0, 104.0)
+	# 좌측 84×84 스킬 엠블럼 + 우측 286×120 실시간 라이브 무술 시연 아레나 (갓 오브 워 · 오공 스타일 스킬 프리뷰!)
+	var big_c: Vector2 = Vector2(818.0, 208.0)
+	c.draw_circle(big_c, 50.0, Color(sel_bcol.r, sel_bcol.g, sel_bcol.b, 0.14 + 0.06 * sp_pulse))
+	c.draw_arc(big_c, 48.0, anim_clock * 0.7, anim_clock * 0.7 + PI * 1.35, 28, Color(0.92, 0.74, 0.34, 0.58), 1.5)
+	var big_r: Rect2 = Rect2(big_c.x - 40.0, big_c.y - 40.0, 80.0, 80.0)
 	c.draw_rect(big_r, Color(0.025, 0.02, 0.04, 0.98))
 	var big_tex: Texture2D = skill_icons.get(sel_sid, null) as Texture2D
 	if big_tex != null:
-		c.draw_texture_rect(big_tex, Rect2(big_r.position + Vector2(5.0, 5.0), big_r.size - Vector2(10.0, 10.0)), false)
-	c.draw_rect(big_r, Color(1.0, 0.88, 0.42, 0.98) if sel_maxed else sel_bcol, false, 2.6)
-	c.draw_rect(Rect2(big_r.position + Vector2(4.0, 4.0), big_r.size - Vector2(8.0, 8.0)), Color(1.0, 0.96, 0.82, 0.32), false, 1.0)
+		c.draw_texture_rect(big_tex, Rect2(big_r.position + Vector2(4.0, 4.0), big_r.size - Vector2(8.0, 8.0)), false)
+	c.draw_rect(big_r, Color(1.0, 0.88, 0.42, 0.98) if sel_maxed else sel_bcol, false, 2.4)
+
+	# 실시간 라이브 무술 시연 미니 아레나
+	var prev_r: Rect2 = Rect2(870.0, 148.0, 286.0, 120.0)
+	c.draw_rect(prev_r, Color(0.024, 0.022, 0.042, 0.96))
+	c.draw_rect(prev_r, Color(sel_bcol.r, sel_bcol.g, sel_bcol.b, 0.62), false, 1.4)
+	# 바닥 원근 룬 아레나 원판
+	var ar_ctr: Vector2 = Vector2(prev_r.get_center().x, prev_r.end.y - 26.0)
+	c.draw_set_transform(ar_ctr, 0.0, Vector2(1.0, 0.34))
+	c.draw_circle(Vector2.ZERO, 96.0, Color(sel_bcol.r * 0.16, sel_bcol.g * 0.14, sel_bcol.b * 0.20, 0.55))
+	c.draw_arc(Vector2.ZERO, 88.0, 0.0, TAU, 36, Color(sel_bcol.r, sel_bcol.g, sel_bcol.b, 0.45), 2.0)
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	c.draw_string(font, Vector2(prev_r.position.x + 8.0, prev_r.position.y + 15.0), "● LIVE 무술 시연", HORIZONTAL_ALIGNMENT_LEFT, 130.0, 10, Color(1.0, 0.72, 0.36, 0.92))
+
+	# 1.8초 루프 영웅 액션 시연 안무 (9종 스킬별 전용 모션!)
+	var lp: float = fmod(anim_clock, 1.8) / 1.8
+	var h_base: Vector2 = Vector2(prev_r.position.x + 84.0, prev_r.end.y - 42.0)
+	var d_base: Vector2 = Vector2(prev_r.end.x - 74.0, prev_r.end.y - 42.0)
+	var h_pos: Vector2 = h_base
+	var d_hit: float = 0.0
+	if sel_sid == "swift_pursuit":
+		var dash_p: float = clampf((lp - 0.15) / 0.25, 0.0, 1.0)
+		h_pos = h_base.lerp(d_base - Vector2(36.0, 0.0), dash_p if lp < 0.75 else (1.0 - clampf((lp - 0.75) / 0.25, 0.0, 1.0)))
+		if lp >= 0.18 and lp <= 0.46:
+			c.draw_line(h_base, h_pos, Color(0.42, 0.88, 1.0, 0.65), 8.0)
+		if lp >= 0.36 and lp <= 0.62:
+			d_hit = 1.0 - (lp - 0.36) / 0.26
+			c.draw_arc(d_base, 36.0, -0.9, 1.1, 16, Color(0.45, 0.94, 1.0, 0.92 * d_hit), 5.0)
+	elif sel_sid == "guard_brink" or sel_sid == "guard_reflect" or sel_sid == "guard_poise":
+		var atk_in: float = clampf(lp / 0.38, 0.0, 1.0)
+		if lp < 0.42:
+			var proj_p: Vector2 = d_base.lerp(h_base + Vector2(22.0, 0.0), atk_in)
+			c.draw_circle(proj_p, 6.0, Color(1.0, 0.28, 0.24, 0.92))
+		else:
+			var pf: float = 1.0 - clampf((lp - 0.42) / 0.45, 0.0, 1.0)
+			c.draw_arc(h_base + Vector2(12.0, 0.0), 34.0 + (1.0 - pf) * 24.0, -1.2, 1.2, 20, Color(1.0, 0.88, 0.34, 0.95 * pf), 4.2)
+			if sel_sid == "guard_reflect" and lp >= 0.50 and lp <= 0.80:
+				h_pos = h_base.lerp(d_base - Vector2(34.0, 0.0), clampf((lp - 0.50) / 0.14, 0.0, 1.0))
+				d_hit = 1.0 - (lp - 0.50) / 0.30
+				c.draw_circle(d_base, 32.0 * (1.2 - d_hit * 0.4), Color(1.0, 0.88, 0.38, 0.42 * d_hit))
+	elif sel_sid == "spirit_double" or sel_sid == "spirit_phantom":
+		var sw_a: float = clampf((lp - 0.20) / 0.55, 0.0, 1.0)
+		h_pos = h_base + Vector2(sin(lp * PI) * 26.0, 0.0)
+		if lp >= 0.20 and lp <= 0.82:
+			var w_x: float = lerpf(h_pos.x + 18.0, d_base.x + 16.0, sw_a)
+			var w_col_p: Color = Color(1.0, 0.52, 0.18, 0.92) if sel_sid == "spirit_phantom" else Color(1.0, 0.74, 0.26, 0.92)
+			c.draw_arc(Vector2(w_x, h_pos.y), 28.0, -1.1, 1.1, 18, w_col_p, 5.5)
+			if sel_sid == "spirit_double":
+				c.draw_arc(Vector2(w_x - 22.0, h_pos.y), 26.0, -1.1, 1.1, 18, Color(1.0, 0.94, 0.54, 0.85), 3.6)
+			if absf(w_x - d_base.x) < 32.0:
+				d_hit = 0.85
+		if sel_sid == "spirit_phantom":
+			for oi_p: int in range(7):
+				var oa_p: float = anim_clock * 2.6 + float(oi_p) * (TAU / 7.0)
+				c.draw_circle(h_pos + Vector2(cos(oa_p) * 28.0, sin(oa_p) * 14.0), 3.0, Color(1.0, 0.82, 0.34, 0.90))
+	else:
+		# swift_combo / swift_blood / spirit_brutal
+		var lunge: float = sin(clampf((lp - 0.22) / 0.44, 0.0, 1.0) * PI)
+		h_pos = h_base.lerp(d_base - Vector2(36.0, 0.0), lunge)
+		if lp >= 0.34 and lp <= 0.68:
+			d_hit = 1.0 - (lp - 0.34) / 0.34
+			c.draw_arc(d_base, 34.0 + (1.0 - d_hit) * 18.0, -1.3, 1.3, 20, Color(sel_bcol.r, sel_bcol.g, sel_bcol.b, 0.95 * d_hit), 5.2)
+			if sel_sid == "swift_blood" or sel_sid == "spirit_brutal":
+				c.draw_line(d_base + Vector2(-24.0, -24.0), d_base + Vector2(24.0, 24.0), Color(1.0, 0.26, 0.24, 0.95 * d_hit), 3.6)
+				c.draw_line(d_base + Vector2(24.0, -24.0), d_base + Vector2(-24.0, 24.0), Color(1.0, 0.90, 0.46, 0.95 * d_hit), 2.8)
+
+	# 적 허수아비 스프라이트(해골 병사) & 피격 플래시
+	var d_off: Vector2 = Vector2(d_hit * 8.0, -d_hit * 4.0)
+	var d_tint: Color = Color(1.0, 0.55, 0.42, 0.96) if d_hit > 0.1 else Color(0.82, 0.78, 0.92, 0.88)
+	var d_tex_p: Texture2D = npc_textures.get("skeleton", null) as Texture2D
+	if d_tex_p != null:
+		c.draw_texture_rect(d_tex_p, Rect2(d_base + d_off - Vector2(22.0, 26.0), Vector2(44.0, 44.0)), false, d_tint)
+	else:
+		c.draw_circle(d_base + d_off + Vector2(0.0, -18.0), 10.0, d_tint)
+		c.draw_rect(Rect2(d_base + d_off + Vector2(-10.0, -7.0), Vector2(20.0, 26.0)), d_tint)
+	if d_hit > 0.15:
+		c.draw_string(font, d_base + Vector2(-22.0, -34.0 - (1.0 - d_hit) * 14.0), "CRIT!", HORIZONTAL_ALIGNMENT_CENTER, 44.0, 11, Color(1.0, 0.90, 0.36, d_hit))
+	# 영웅 스프라이트 렌더링
+	var h_tex_p: Texture2D = hero_textures.get(hid_sk, null) as Texture2D
+	if h_tex_p != null:
+		c.draw_texture_rect(h_tex_p, Rect2(h_pos - Vector2(24.0, 28.0), Vector2(48.0, 48.0)), false)
+	else:
+		c.draw_circle(h_pos, 14.0, h_col)
 
 	# 계통 배지 & 스킬 이름 & 숙련도 배지
 	var tier_lbl: String = "%s 계통  ·  TIER %s" % [str(sel_sk["branch"]), roman_tags[skill_tree_sel_idx % 3]]
@@ -7555,6 +8028,8 @@ func _open_equip_menu() -> void:
 		ritual_panel.visible = false
 	if skill_tree_canvas != null:
 		skill_tree_canvas.visible = false
+	if pause_canvas != null:
+		pause_canvas.visible = false
 	if not was_open:
 		_play_sfx("paper_open")
 		equip_hover_slot = ""
@@ -9427,7 +9902,40 @@ func _draw() -> void:
 			draw_rect(Rect2(-420.0, -420.0, ROOM_W + 840.0, ROOM_H + 840.0), Color(0.015, 0.012, 0.024, clampf(room_fade_alpha, 0.0, 1.0)))
 
 func _draw_title(font: Font) -> void:
-	# 일체형 다크 판타지 풀-블리드 시네마틱 타이틀 (절단선·세로 밴딩 제거, 7영웅·등불 기사·적룡 전면 개방!)
+	var tfont: Font = title_font if title_font != null else font
+	# 0) 게임 최초 실행 시 2.45초 시네마틱 7불씨 엠블럼 부트 오프닝 인트로 (클릭/아무 키 즉시 스킵)
+	if not title_boot_done:
+		draw_rect(Rect2(0.0, 0.0, 1280.0, 720.0), Color(0.014, 0.010, 0.020))
+		var ba: float = clampf(title_boot_t / 0.55, 0.0, 1.0) * clampf((2.45 - title_boot_t) / 0.45, 0.0, 1.0)
+		var bctr: Vector2 = Vector2(640.0, 316.0)
+		# 중앙 회전 이중 룬 링 & 7불씨 다이아몬드 점화 연출
+		draw_circle(bctr, 118.0, Color(1.0, 0.42, 0.14, 0.08 * ba))
+		draw_arc(bctr, 96.0, title_boot_t * 0.65, title_boot_t * 0.65 + PI * 1.45, 42, Color(0.96, 0.72, 0.30, 0.62 * ba), 2.0)
+		draw_arc(bctr, 76.0, -title_boot_t * 0.85, -title_boot_t * 0.85 + PI * 1.35, 36, Color(1.0, 0.44, 0.18, 0.52 * ba), 1.5)
+		for bi_e: int in range(7):
+			var lit_t: float = clampf((title_boot_t - 0.18 - float(bi_e) * 0.11) * 3.2, 0.0, 1.0)
+			var ang_b: float = -PI * 0.5 + float(bi_e) * (TAU / 7.0)
+			var ep_b: Vector2 = bctr + Vector2(cos(ang_b), sin(ang_b)) * 54.0
+			var r_b: float = 8.5 if bi_e == 6 else 6.0
+			var d_b: PackedVector2Array = PackedVector2Array([
+				ep_b + Vector2(0.0, -r_b), ep_b + Vector2(r_b, 0.0), ep_b + Vector2(0.0, r_b), ep_b + Vector2(-r_b, 0.0)
+			])
+			if lit_t > 0.01:
+				draw_circle(ep_b, r_b * 2.2, Color(1.0, 0.52, 0.16, 0.24 * lit_t * ba))
+				draw_colored_polygon(d_b, Color(1.0, 0.88, 0.44, 0.96 * lit_t * ba) if bi_e == 6 else Color(1.0, 0.52, 0.20, 0.92 * lit_t * ba))
+		# 중앙 황금 불씨 코어
+		var core_s: float = 16.0 + sin(title_boot_t * 5.0) * 2.0
+		var c_d: PackedVector2Array = PackedVector2Array([
+			bctr + Vector2(0.0, -core_s * 1.35), bctr + Vector2(core_s, 0.0),
+			bctr + Vector2(0.0, core_s * 1.35), bctr + Vector2(-core_s, 0.0)
+		])
+		draw_colored_polygon(c_d, Color(1.0, 0.86, 0.42, 0.95 * ba))
+		draw_string(font, Vector2(0.0, 444.0), "SEVENTH EMBER STUDIO  PRESENTS", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 13, Color(0.86, 0.74, 0.48, 0.90 * ba))
+		draw_string(tfont, Vector2(0.0, 488.0), "“잿빛이 식기 전에, 일곱 번째 불씨를 밝혀라”", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 22, Color(1.0, 0.94, 0.76, ba))
+		draw_string(font, Vector2(0.0, 680.0), "클릭 또는 아무 키나 눌러 건너뛰기", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 11, Color(0.56, 0.56, 0.64, 0.62 * ba))
+		return
+
+	# 1) 일체형 다크 판타지 풀-블리드 시네마틱 타이틀 (절단선·세로 밴딩 제거, 7영웅·등불 기사·적룡 전면 개방!)
 	draw_rect(Rect2(0.0, 0.0, 1280.0, 720.0), Color(0.02, 0.015, 0.03))
 	if title_cover_tex != null:
 		# 1.08배 완만한 호흡 줌 + 미세 마우스 패럴랙스 (우하단 모서리 깔끔하게 크롭, 7인 영웅과 적룡 전원 노출)
@@ -9443,15 +9951,21 @@ func _draw_title(font: Font) -> void:
 	if title_grad_bottom != null:
 		draw_texture_rect(title_grad_bottom, Rect2(0.0, 450.0, 1280.0, 270.0), false)
 
-	# 화산 불티 (일러스트 화염 톤과 자연스럽게 어우러지는 다층 발광 입자)
+	# 화산 불티 + 바람에 흩날리는 잿빛 불꽃 꽃잎 (고스트 오브 쓰시마 × 엘든링 감성)
 	for e: Dictionary in embers:
 		var ep_t: Vector2 = (e["pos"] as Vector2) + title_mouse_norm * 14.0
 		var esz: float = float(e["sz"])
 		draw_circle(ep_t, esz * 2.4, Color(1.0, 0.42, 0.14, 0.14))
 		draw_circle(ep_t, esz * 0.85, Color(1.0, 0.78, 0.36, 0.72))
+	for pi_t: int in range(14):
+		var p_prog: float = fmod(title_clock * (0.09 + float(pi_t % 4) * 0.025) + float(pi_t) * 0.137, 1.0)
+		var px_t: float = lerpf(-40.0, 1320.0, p_prog)
+		var py_t: float = 120.0 + float((pi_t * 53) % 520) + sin(title_clock * 2.2 + float(pi_t)) * 28.0
+		var p_ang: float = title_clock * 2.4 + float(pi_t)
+		var dir_p: Vector2 = Vector2(cos(p_ang), sin(p_ang)) * 5.5
+		draw_line(Vector2(px_t, py_t) - dir_p, Vector2(px_t, py_t) + dir_p, Color(1.0, 0.46, 0.22, 0.56), 2.4)
 
 	# 좌상단 열린 밤하늘 위 일체형 명조 타이틀 로고 (영웅/드래곤과 겹침 없음!)
-	var tfont: Font = title_font if title_font != null else font
 	var glow_p: float = 0.92 + sin(title_clock * 2.0) * 0.08
 	draw_string_outline(font, Vector2(70.0, 102.0), "THE SEVENTH EMBER", HORIZONTAL_ALIGNMENT_LEFT, 420.0, 12, 3, Color(0.02, 0.01, 0.02, 0.90))
 	draw_string(font, Vector2(70.0, 102.0), "THE SEVENTH EMBER", HORIZONTAL_ALIGNMENT_LEFT, 420.0, 12, Color(0.86, 0.74, 0.50, 0.88))
@@ -9470,17 +9984,36 @@ func _draw_title(font: Font) -> void:
 	draw_string_outline(font, Vector2(70.0, 204.0), "잿빛 심연의 봉인  ·  7인의 계승자", HORIZONTAL_ALIGNMENT_LEFT, 420.0, 14, 3, Color(0.02, 0.01, 0.02, 0.90))
 	draw_string(font, Vector2(70.0, 204.0), "잿빛 심연의 봉인  ·  7인의 계승자", HORIZONTAL_ALIGNMENT_LEFT, 420.0, 14, Color(0.84, 0.82, 0.78, 0.90))
 
-	# 호버된 버튼 좌측의 절제된 불씨 마커
+	# 2) Press Any Key 점화 게이트 (최초 타이틀 진입 시 일러스트 전면 감상 -> 아무 키/클릭으로 불씨 점화!)
+	if not title_menu_unlocked:
+		var pulse_k: float = 0.55 + 0.45 * sin(title_clock * 3.4)
+		var bar_r: Rect2 = Rect2(370.0, 578.0, 540.0, 44.0)
+		draw_rect(bar_r, Color(0.03, 0.02, 0.04, 0.62))
+		draw_line(Vector2(380.0, 578.0), Vector2(900.0, 578.0), Color(0.96, 0.76, 0.34, 0.48 + 0.35 * pulse_k), 1.4)
+		draw_line(Vector2(380.0, 622.0), Vector2(900.0, 622.0), Color(0.96, 0.76, 0.34, 0.48 + 0.35 * pulse_k), 1.4)
+		draw_string_outline(tfont, Vector2(0.0, 608.0), "✦   아무 키나 누르거나 클릭하여 불씨를 지피세요   ✦", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 18, 4, Color(0.02, 0.01, 0.02, 0.92))
+		draw_string(tfont, Vector2(0.0, 608.0), "✦   아무 키나 누르거나 클릭하여 불씨를 지피세요   ✦", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 18, Color(1.0, 0.92, 0.64, 0.62 + 0.38 * pulse_k))
+		draw_string(font, Vector2(0.0, 648.0), "PRESS ANY KEY TO IGNITE THE SEVENTH EMBER", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 11, Color(0.82, 0.76, 0.64, 0.65))
+		return
+
+	# 점화 충격파 플래시 (메뉴 해금 직후 0.72초간 화염 파동 확산)
+	if title_ignition_t > 0.0:
+		var ig_p: float = 1.0 - (title_ignition_t / 0.72)
+		var ig_a: float = clampf(title_ignition_t / 0.72, 0.0, 1.0)
+		draw_arc(Vector2(214.0, 574.0), 40.0 + ig_p * 420.0, 0.0, TAU, 48, Color(1.0, 0.80, 0.34, 0.62 * ig_a), 3.6 * ig_a)
+		draw_rect(Rect2(0.0, 0.0, 1280.0, 720.0), Color(1.0, 0.72, 0.28, 0.14 * ig_a))
+
+	# 호버된 버튼 좌측의 절제된 불씨 마커 (새 원정 / 이어받기 / 샘플 체험 3버튼 모두 추적!)
 	if title_hovered_btn >= 0:
-		var hy: float = 548.0 if title_hovered_btn == 0 else 602.0
+		var hy: float = 514.0 if title_hovered_btn == 0 else (568.0 if title_hovered_btn == 1 else 622.0)
 		var mk: PackedVector2Array = PackedVector2Array([
-			Vector2(54.0, hy - 5.0), Vector2(60.0, hy), Vector2(54.0, hy + 5.0), Vector2(48.0, hy)
+			Vector2(54.0, hy - 5.5), Vector2(61.0, hy), Vector2(54.0, hy + 5.5), Vector2(47.0, hy)
 		])
 		draw_colored_polygon(mk, Color(1.0, 0.82, 0.38, 0.96))
 
 	# 하단 우측 미니멀 조작 안내
-	draw_string_outline(font, Vector2(820.0, 696.0), "BGM 음량 [ / ]  ·  음소거 M  ·  Enter 시작", HORIZONTAL_ALIGNMENT_RIGHT, 404.0, 12, 3, Color(0.02, 0.01, 0.02, 0.88))
-	draw_string(font, Vector2(820.0, 696.0), "BGM 음량 [ / ]  ·  음소거 M  ·  Enter 시작", HORIZONTAL_ALIGNMENT_RIGHT, 404.0, 12, Color(0.74, 0.74, 0.78, 0.82))
+	draw_string_outline(font, Vector2(760.0, 696.0), "BGM 음량 [ / ]  ·  음소거 M  ·  Enter 시작  ·  v2.5", HORIZONTAL_ALIGNMENT_RIGHT, 464.0, 12, 3, Color(0.02, 0.01, 0.02, 0.88))
+	draw_string(font, Vector2(760.0, 696.0), "BGM 음량 [ / ]  ·  음소거 M  ·  Enter 시작  ·  v2.5", HORIZONTAL_ALIGNMENT_RIGHT, 464.0, 12, Color(0.74, 0.74, 0.78, 0.82))
 
 func _draw_ending(font: Font) -> void:
 	# ST5 고대 적룡왕 이그니스 토벌 엔딩 시네마틱 & 원정 결산 화면
@@ -9623,17 +10156,48 @@ func _draw_prologue(font: Font) -> void:
 	for e: Dictionary in embers:
 		draw_circle(e["pos"] as Vector2, float(e["sz"]), Color(1.0, 0.55, 0.18, 0.68))
 
-	# A안 시네마틱 4막 챕터 표식 (상단 레터박스 중앙)
+	# 고스트 오브 쓰시마 × 클레르 옵스퀴르 감성: 사선 볼류메트릭 빛줄기 & 비산하는 진홍 불꽃 꽃잎
+	var ray_a: float = 0.055 * fade
+	for ri_p: int in range(3):
+		var rx0: float = 210.0 + float(ri_p) * 340.0 + sin(prologue_clock * 0.4 + float(ri_p)) * 30.0
+		var ray_poly: PackedVector2Array = PackedVector2Array([
+			Vector2(rx0, 68.0), Vector2(rx0 + 92.0, 68.0),
+			Vector2(rx0 - 58.0, 566.0), Vector2(rx0 - 150.0, 566.0)
+		])
+		draw_colored_polygon(ray_poly, Color(1.0, 0.84, 0.48, ray_a))
+	for pt_i: int in range(10):
+		var pt_prog: float = fmod(prologue_clock * 0.14 + float(pt_i) * 0.11, 1.0)
+		var ptx: float = lerpf(-20.0, 1300.0, pt_prog)
+		var pty: float = 110.0 + float((pt_i * 47) % 390) + sin(prologue_clock * 2.5 + float(pt_i)) * 24.0
+		var pdv: Vector2 = Vector2(cos(prologue_clock * 2.8 + float(pt_i)), sin(prologue_clock * 2.8 + float(pt_i))) * 5.0
+		draw_line(Vector2(ptx, pty) - pdv, Vector2(ptx, pty) + pdv, Color(1.0, 0.36, 0.22, 0.65 * fade), 2.5)
+
+	# 사선 챕터 타이틀 배너 (클레르 옵스퀴르 × 명작 시네마틱 좌상단 사선 타이틀 바!)
+	var tfont_p: Font = title_font if title_font != null else font
 	var act_titles: Array[String] = [
 		"ACT I  ·  붕괴된 고대의 봉인",
 		"ACT II  ·  심연의 붉은 결계",
 		"ACT III  ·  다섯 군주의 관문",
 		"ACT IV  ·  일곱 번째 불씨의 서약"
 	]
-	var act_lbl: String = act_titles[clampi(prologue_idx, 0, act_titles.size() - 1)]
-	draw_string(font, Vector2(0.0, 42.0), act_lbl, HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 13, Color(0.96, 0.74, 0.34, 0.90))
+	var act_en: Array[String] = [
+		"THE ANCIENT SEAL SHATTERED",
+		"CRIMSON BARRIER OF THE ABYSS",
+		"THE FIVE ASHEN LORDS",
+		"OATH OF THE SEVENTH EMBER"
+	]
+	var act_i: int = clampi(prologue_idx, 0, act_titles.size() - 1)
+	var b_slide: float = lerpf(-340.0, 0.0, clampf(prologue_clock / 0.42, 0.0, 1.0))
+	var ch_banner: PackedVector2Array = PackedVector2Array([
+		Vector2(b_slide, 14.0), Vector2(b_slide + 382.0, 14.0),
+		Vector2(b_slide + 356.0, 62.0), Vector2(b_slide, 62.0)
+	])
+	draw_colored_polygon(ch_banner, Color(0.05, 0.035, 0.07, 0.90))
+	draw_line(Vector2(b_slide, 62.0), Vector2(b_slide + 356.0, 62.0), Color(0.96, 0.74, 0.30, 0.90), 1.8)
+	draw_string(font, Vector2(b_slide + 26.0, 31.0), act_en[act_i], HORIZONTAL_ALIGNMENT_LEFT, 330.0, 10, Color(0.86, 0.72, 0.44, 0.88))
+	draw_string(tfont_p, Vector2(b_slide + 26.0, 53.0), act_titles[act_i], HORIZONTAL_ALIGNMENT_LEFT, 330.0, 15, Color(1.0, 0.94, 0.72, 0.96))
 
-	# 타자기 타이포그래피 자막 (한 글자씩 리듬감 있게 출현!)
+	# 엘든 링 스타일 명조 세리프 타자기 자막 (한 글자씩 리듬감 있게 출현!)
 	var sl: Dictionary = PROLOGUE_SLIDES[prologue_idx]
 	var text_a: float = clampf((prologue_clock - 0.06) / 0.35, 0.0, 1.0)
 	var main_full: String = str(sl["text"])
@@ -9642,10 +10206,10 @@ func _draw_prologue(font: Font) -> void:
 	var sub_full: String = str(sl["sub"])
 	var sub_chars: int = clampi(int(floor(maxf(0.0, prologue_clock - 0.85) * 42.0)), 0, sub_full.length())
 	var sub_txt: String = sub_full.substr(0, sub_chars)
-	draw_string(font, Vector2(2.0, 616.0), main_txt, HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 22, Color(0.0, 0.0, 0.0, 0.85 * text_a))
-	draw_string(font, Vector2(0.0, 614.0), main_txt, HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 22, Color(1.0, 0.92, 0.74, text_a))
-	draw_string(font, Vector2(1.0, 646.0), sub_txt, HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 15, Color(0.0, 0.0, 0.0, 0.75 * text_a))
-	draw_string(font, Vector2(0.0, 645.0), sub_txt, HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 15, Color(0.84, 0.86, 0.94, text_a * 0.95))
+	draw_string_outline(tfont_p, Vector2(0.0, 614.0), main_txt, HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 23, 5, Color(0.01, 0.008, 0.02, 0.92 * text_a))
+	draw_string(tfont_p, Vector2(0.0, 614.0), main_txt, HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 23, Color(1.0, 0.93, 0.74, text_a))
+	draw_string_outline(font, Vector2(0.0, 646.0), sub_txt, HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 15, 3, Color(0.01, 0.008, 0.02, 0.86 * text_a))
+	draw_string(font, Vector2(0.0, 646.0), sub_txt, HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 15, Color(0.86, 0.88, 0.95, text_a * 0.96))
 
 	# 좌측 하단: 불씨 다이아몬드 진행 표시 + 자동 진행 게이지
 	var base_x: float = 44.0
@@ -11399,6 +11963,51 @@ func _draw_dungeon_projectiles_and_weather() -> void:
 			draw_circle(p, sz * 0.95, Color(0.88, 0.96, 1.0, 0.68))
 		else:
 			draw_circle(p, sz, Color(1.0, 0.52, 0.16, 0.62))
+
+	# 고스트 오브 쓰시마 스타일 「인도하는 불씨 바람 (Guiding Ember Wind)」:
+	# 방 토벌 완료 후 미탐험/군주 관문 방향으로 은은한 금빛·은빛 바람결이 흘러 자연스럽게 길을 안내!
+	if not rooms.is_empty() and cur_room_idx >= 0 and cur_room_idx < rooms.size():
+		var cur_rw: Dictionary = rooms[cur_room_idx]
+		if bool(cur_rw["cleared"]):
+			var portals_w: Array[Dictionary] = _get_room_exit_portals()
+			var best_wp: Vector2 = Vector2.ZERO
+			var best_sc: int = -1
+			for pw: Dictionary in portals_w:
+				if str(pw.get("gate_kind", "normal")) == "secret_wall":
+					continue
+				var tid_w: int = int(pw.get("target", -1))
+				var sc_w: int = 1
+				if tid_w >= 0 and tid_w < rooms.size():
+					var tr_w: Dictionary = rooms[tid_w]
+					if str(tr_w.get("type", "")) == "boss":
+						sc_w = 5
+					elif not bool(tr_w.get("visited", false)):
+						sc_w = 4
+					elif not bool(tr_w.get("cleared", false)):
+						sc_w = 3
+				if sc_w > best_sc:
+					best_sc = sc_w
+					best_wp = pw["pos"] as Vector2
+			if best_sc > 0:
+				var w_vec: Vector2 = best_wp - player_pos
+				var w_dist: float = w_vec.length()
+				if w_dist > 110.0:
+					var w_dir: Vector2 = w_vec / w_dist
+					var w_perp: Vector2 = Vector2(-w_dir.y, w_dir.x)
+					for wi: int in range(4):
+						var wf: float = fmod(anim_clock * (0.58 + float(wi) * 0.08) + float(wi) * 0.27, 1.0)
+						var w_alpha: float = sin(wf * PI) * 0.44
+						var lat_off: float = (float(wi) - 1.5) * 28.0 + sin(anim_clock * 3.2 + float(wi) * 1.4) * 10.0
+						var start_d: float = lerpf(42.0, minf(w_dist - 40.0, 290.0), wf)
+						var pts_w: PackedVector2Array = PackedVector2Array()
+						for seg_w: int in range(6):
+							var sf: float = float(seg_w) / 5.0
+							var d_s: float = start_d + sf * 74.0
+							var wave_s: float = sin(sf * PI * 1.5 + anim_clock * 4.5 + float(wi)) * 9.0
+							pts_w.append(player_pos + w_dir * d_s + w_perp * (lat_off + wave_s))
+						draw_polyline(pts_w, Color(1.0, 0.90, 0.62, w_alpha), 1.8)
+						if pts_w.size() >= 6:
+							draw_circle(pts_w[5], 2.4, Color(1.0, 0.72, 0.30, w_alpha * 1.35))
 
 func _draw_tactical_crosshair() -> void:
 	if active_menu != "":
