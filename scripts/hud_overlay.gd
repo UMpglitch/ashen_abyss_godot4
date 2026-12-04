@@ -580,6 +580,8 @@ func _draw_bottom_left_slots(font: Font) -> void:
 	if not dash_ready:
 		var dr: float = clampf(dash_cd / dash_max_cd, 0.0, 1.0)
 		draw_arc(c2, 20.0, -PI * 0.5, -PI * 0.5 + TAU * dr, 24, Color(0.42, 0.86, 1.0, 0.88), 3.2)
+		draw_string_outline(font, c2 + Vector2(-20.0, 5.0), "%.1f" % dash_cd, HORIZONTAL_ALIGNMENT_CENTER, 40.0, 13, 3, Color(0.02, 0.01, 0.02, 0.95))
+		draw_string(font, c2 + Vector2(-20.0, 5.0), "%.1f" % dash_cd, HORIZONTAL_ALIGNMENT_CENTER, 40.0, 13, Color(0.75, 0.96, 1.0))
 	_draw_keycap(font, Vector2(c2.x, cy + 38.0), "SHFT")
 
 	# 슬롯 3: 8각 로열 골드 영웅 고유 비기 [Q]
