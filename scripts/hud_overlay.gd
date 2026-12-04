@@ -58,6 +58,8 @@ var radar_data: Dictionary = {}
 var map_hover_idx: int = -1
 var diablo_map_env: String = ""
 var diablo_map_lore: String = ""
+var vfx_flames: Array[Texture2D] = []
+var vfx_flames_gold: Array[Texture2D] = []
 var can_fast_travel: bool = false
 var boss_intro: Dictionary = {}
 var lord_mode: Dictionary = {}
@@ -1149,19 +1151,34 @@ func _draw_khazan_spirit_orbs(font: Font) -> void:
 			draw_line(Vector2(lx - bw - 4.0, ly - 5.0), Vector2(lx - bw, ly - 1.0), rim_c, 1.6)
 			draw_line(Vector2(lx + bw + 4.0, ly - 5.0), Vector2(lx + bw, ly - 1.0), rim_c, 1.6)
 
-		# 2) 불꽃 상태: 점화(거센 다층 화염) / 충전중(자라나는 불씨 새싹) / 미점화(잔불 숯)
+		# 2) 32비트 픽셀 아트 불꽃 애니메이션 (점화: 타오르는 픽셀 불꽃 / 충전중: 자라나는 불씨 / 미점화: 잔불 숯)
+		var f_arr: Array[Texture2D] = vfx_flames_gold if is_seventh else vfx_flames
+		var f_idx: int = int(floor(pulse_clock * 9.5 + float(oi) * 1.3)) % maxi(1, f_arr.size())
 		if filled:
-			_draw_organic_flame(Vector2(lx, ly - 2.0), 13.0 if is_seventh else 9.8, 48.0 if is_seventh else 35.0, float(oi) * 1.7, is_seventh, 1.0)
+			var glow_r_f: float = 20.0 if is_seventh else 15.0
+			draw_circle(Vector2(lx, ly - 14.0), glow_r_f, Color(1.0, 0.78, 0.24, 0.20) if is_seventh else Color(1.0, 0.40, 0.10, 0.18))
+			if f_arr.size() > 0:
+				var fw_p: float = 34.0 if is_seventh else 26.0
+				var fh_p: float = 52.0 if is_seventh else 38.0
+				draw_texture_rect(f_arr[f_idx], Rect2(lx - fw_p * 0.5, ly - fh_p + 2.0, fw_p, fh_p), false)
+			else:
+				_draw_organic_flame(Vector2(lx, ly - 2.0), 13.0 if is_seventh else 9.8, 48.0 if is_seventh else 35.0, float(oi) * 1.7, is_seventh, 1.0)
 		elif is_cur:
-			_draw_organic_flame(Vector2(lx, ly - 2.0), 10.5 if is_seventh else 8.2, 38.0 if is_seventh else 28.0, float(oi) * 1.7, is_seventh, 0.28 + partial * 0.68)
+			var sc_p: float = 0.36 + partial * 0.60
+			if f_arr.size() > 0:
+				var fw_c: float = (34.0 if is_seventh else 26.0) * sc_p
+				var fh_c: float = (52.0 if is_seventh else 38.0) * sc_p
+				draw_texture_rect(f_arr[f_idx], Rect2(lx - fw_c * 0.5, ly - fh_c + 2.0, fw_c, fh_c), false, Color(1.0, 1.0, 1.0, 0.88))
+			else:
+				_draw_organic_flame(Vector2(lx, ly - 2.0), 10.5 if is_seventh else 8.2, 38.0 if is_seventh else 28.0, float(oi) * 1.7, is_seventh, 0.28 + partial * 0.68)
 		else:
 			draw_circle(Vector2(lx, ly - 3.5), 4.8 if is_seventh else 3.4, Color(0.55, 0.18, 0.08, 0.58))
 			draw_circle(Vector2(lx, ly - 3.5), 2.2 if is_seventh else 1.7, Color(1.0, 0.44, 0.14, 0.62))
 
 	var res_pct: int = full_embers * 3
-	var hint_s: String = "[C] 방출   ·   [V] 각성   ·   공명 +%d%%" % res_pct
-	draw_string_outline(font, Vector2(base_x - 10.0, base_y + 20.0), hint_s, HORIZONTAL_ALIGNMENT_LEFT, 230.0, 10, 3, Color(0.02, 0.01, 0.02, 0.94))
-	draw_string(font, Vector2(base_x - 10.0, base_y + 20.0), hint_s, HORIZONTAL_ALIGNMENT_LEFT, 230.0, 10, Color(1.0, 0.90, 0.42) if full_embers >= 7 else (Color(1.0, 0.78, 0.36) if full_embers >= 4 else Color(0.82, 0.78, 0.76)))
+	var hint_s: String = "[V] 불씨 해방 (2:일섬 · 4:각성 · 7:Ω) · +%d%%" % res_pct
+	draw_string_outline(font, Vector2(base_x - 10.0, base_y + 20.0), hint_s, HORIZONTAL_ALIGNMENT_LEFT, 236.0, 10, 3, Color(0.02, 0.01, 0.02, 0.94))
+	draw_string(font, Vector2(base_x - 10.0, base_y + 20.0), hint_s, HORIZONTAL_ALIGNMENT_LEFT, 236.0, 10, Color(1.0, 0.90, 0.42) if full_embers >= 7 else (Color(1.0, 0.78, 0.36) if full_embers >= 4 else Color(0.82, 0.78, 0.76)))
 
 	# 우측 사선 검날형 링크 오의 게이지 ([G] — 딱딱한 직사각형 제거!)
 	var link_pos: Vector2 = Vector2(514.0, 660.0)
