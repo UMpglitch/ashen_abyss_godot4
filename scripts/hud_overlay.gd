@@ -51,6 +51,7 @@ var objective_detail: String = ""
 var run_time_str: String = ""
 var spirit_gauge: float = 0.0
 var phantom_ratio: float = 0.0
+var true_seventh: bool = false
 var context_prompt: String = ""
 var context_col: Color = Color(1.0, 0.86, 0.36)
 var radar_data: Dictionary = {}
@@ -151,8 +152,9 @@ func update_state(data: Dictionary, dt: float) -> void:
 	objective_title = str(data.get("objective_title", ""))
 	objective_detail = str(data.get("objective_detail", ""))
 	run_time_str = str(data.get("run_time_str", ""))
-	spirit_gauge = clampf(float(data.get("spirit_gauge", 0.0)), 0.0, 5.0)
+	spirit_gauge = clampf(float(data.get("spirit_gauge", 0.0)), 0.0, 7.0)
 	phantom_ratio = clampf(float(data.get("phantom_ratio", 0.0)), 0.0, 1.0)
+	true_seventh = bool(data.get("true_seventh", false))
 	context_prompt = str(data.get("context_prompt", ""))
 	context_col = data.get("context_col", Color(1.0, 0.86, 0.36)) as Color
 	var rd_v: Variant = data.get("radar_data", {})
@@ -976,37 +978,58 @@ func _draw_corner_minimap_and_objective(font: Font) -> void:
 		draw_string(font, orect.position + Vector2(10.0, 36.0), objective_detail, HORIZONTAL_ALIGNMENT_LEFT, 228.0, 11, Color(0.92, 0.92, 0.90))
 
 func _draw_khazan_spirit_orbs(font: Font) -> void:
-	# 카잔식 좌하단 붉은 '투지(Spirit)' 5구슬 ([Q] 슬롯 우측으로 넉넉히 띄워 겹침 완전 제거!)
-	var base_x: float = 296.0
+	# 《일곱 번째 불씨》 전용 좌하단 '7불씨 다이아몬드 화로' (1~6 불씨 + 7번째 전설의 불씨 문장!)
+	var base_x: float = 294.0
 	var base_y: float = 668.0
-	var full_orbs: int = int(floor(spirit_gauge))
-	var partial: float = spirit_gauge - float(full_orbs)
+	var full_embers: int = int(floor(spirit_gauge))
+	var partial: float = spirit_gauge - float(full_embers)
 
 	if phantom_ratio > 0.0:
-		var pr: Rect2 = Rect2(base_x - 10.0, base_y - 36.0, 212.0, 16.0)
-		draw_rect(pr, Color(0.10, 0.03, 0.03, 0.92))
-		draw_rect(Rect2(pr.position.x + 2.0, pr.position.y + 2.0, (pr.size.x - 4.0) * phantom_ratio, 12.0), Color(1.0, 0.44, 0.16, 0.96))
-		draw_rect(pr, Color(1.0, 0.88, 0.38, 0.98), false, 1.4)
-		draw_string(font, pr.position + Vector2(0.0, 12.0), "🔥 불씨 점화 · 처치연장 · [V]초신성", HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 10, Color(1.0, 0.98, 0.88))
+		var pr: Rect2 = Rect2(base_x - 10.0, base_y - 38.0, 232.0, 17.0)
+		draw_rect(pr, Color(0.10, 0.03, 0.03, 0.94))
+		var bar_c: Color = Color(1.0, 0.82, 0.24, 0.98) if true_seventh else Color(1.0, 0.44, 0.16, 0.96)
+		draw_rect(Rect2(pr.position.x + 2.0, pr.position.y + 2.0, (pr.size.x - 4.0) * phantom_ratio, 13.0), bar_c)
+		draw_rect(pr, Color(1.0, 0.94, 0.48, 0.98) if true_seventh else Color(1.0, 0.86, 0.38, 0.96), false, 1.5)
+		var p_txt: String = "✦ 진(眞) 일곱 번째 불씨 · [V] 초신성!" if true_seventh else "🔥 불씨 점화 · 처치연장 · [V] 초신성"
+		draw_string(font, pr.position + Vector2(0.0, 12.5), p_txt, HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 10, Color(0.12, 0.05, 0.02) if true_seventh else Color(1.0, 0.98, 0.88))
 
-	for oi: int in range(5):
-		var oc: Vector2 = Vector2(base_x + float(oi) * 32.0, base_y)
-		var filled: bool = oi < full_orbs
-		var is_cur: bool = (oi == full_orbs and partial > 0.05)
-		draw_circle(oc, 12.0, Color(0.06, 0.04, 0.07, 0.92))
+	for oi: int in range(7):
+		var is_seventh: bool = (oi == 6)
+		var oc: Vector2 = Vector2(base_x + float(oi) * 26.0 + (8.0 if is_seventh else 0.0), base_y)
+		var filled: bool = oi < full_embers
+		var is_cur: bool = (oi == full_embers and partial > 0.05)
+		var rad: float = 15.0 if is_seventh else 11.0
+		var dia: PackedVector2Array = PackedVector2Array([
+			oc + Vector2(0.0, -rad), oc + Vector2(rad * 0.86, 0.0),
+			oc + Vector2(0.0, rad), oc + Vector2(-rad * 0.86, 0.0)
+		])
+		draw_colored_polygon(dia, Color(0.05, 0.035, 0.06, 0.94))
 		if filled:
-			var gp: float = 0.88 + sin(pulse_clock * 7.0 + float(oi)) * 0.12
-			draw_circle(oc, 14.0 * gp, Color(1.0, 0.22, 0.24, 0.28))
-			draw_circle(oc, 9.0, Color(1.0, 0.26, 0.22, 0.98))
-			draw_circle(oc + Vector2(-2.5, -2.5), 3.4, Color(1.0, 0.92, 0.65, 0.95))
+			var gp: float = 0.88 + sin(pulse_clock * (9.5 if is_seventh else 7.0) + float(oi)) * 0.12
+			var glow_c: Color = Color(1.0, 0.86, 0.28, 0.36) if is_seventh else Color(1.0, 0.42, 0.16, 0.28)
+			draw_circle(oc, (rad + 4.0) * gp, glow_c)
+			var ir: float = rad * 0.72
+			var idia: PackedVector2Array = PackedVector2Array([
+				oc + Vector2(0.0, -ir * 1.15), oc + Vector2(ir * 0.76, 0.0),
+				oc + Vector2(0.0, ir * 0.92), oc + Vector2(-ir * 0.76, 0.0)
+			])
+			draw_colored_polygon(idia, Color(1.0, 0.88, 0.30, 0.98) if is_seventh else Color(1.0, 0.44, 0.16, 0.98))
+			draw_circle(oc + Vector2(0.0, -1.5), 3.6 if is_seventh else 2.5, Color(1.0, 0.98, 0.84, 0.96))
 		elif is_cur:
-			draw_circle(oc, 8.5 * partial, Color(0.88, 0.28, 0.24, 0.65))
-		draw_arc(oc, 12.0, 0.0, TAU, 20, Color(1.0, 0.78, 0.34, 0.95) if filled else Color(0.45, 0.38, 0.34, 0.78), 1.6)
-	var hint_s: String = "[C]일섬(1) · [V]불씨점화(3) · [F]간파/브루탈"
-	draw_string(font, Vector2(base_x - 10.0, base_y + 24.0), hint_s, HORIZONTAL_ALIGNMENT_LEFT, 230.0, 10, Color(1.0, 0.84, 0.42) if full_orbs >= 3 else Color(0.76, 0.74, 0.78))
+			var pr_d: float = rad * 0.68 * partial
+			var pdia: PackedVector2Array = PackedVector2Array([
+				oc + Vector2(0.0, -pr_d), oc + Vector2(pr_d * 0.76, 0.0),
+				oc + Vector2(0.0, pr_d), oc + Vector2(-pr_d * 0.76, 0.0)
+			])
+			draw_colored_polygon(pdia, Color(0.96, 0.46, 0.18, 0.68))
+		var edge_c: Color = Color(1.0, 0.94, 0.42, 1.0) if (is_seventh and filled) else (Color(1.0, 0.78, 0.32, 0.95) if filled else (Color(0.84, 0.68, 0.30, 0.86) if is_seventh else Color(0.45, 0.38, 0.34, 0.78)))
+		draw_polyline(PackedVector2Array([dia[0], dia[1], dia[2], dia[3], dia[0]]), edge_c, 2.2 if is_seventh else 1.5)
+	var res_pct: int = full_embers * 3
+	var hint_s: String = "[C]방출(2) · [V]점화(4)/진각성(7) · 불씨공명 +%d%%" % res_pct
+	draw_string(font, Vector2(base_x - 10.0, base_y + 24.0), hint_s, HORIZONTAL_ALIGNMENT_LEFT, 270.0, 10, Color(1.0, 0.90, 0.38) if full_embers >= 7 else (Color(1.0, 0.78, 0.36) if full_embers >= 4 else Color(0.76, 0.74, 0.78)))
 
 	# 그랑블루 판타지: 리링크 스타일 LINK % 오의 게이지 ([G] 링크 버스트!)
-	var link_r: Rect2 = Rect2(base_x + 174.0, base_y - 12.0, 152.0, 22.0)
+	var link_r: Rect2 = Rect2(base_x + 202.0, base_y - 12.0, 152.0, 22.0)
 	var link_rat: float = clampf(link_gauge / 100.0, 0.0, 1.0)
 	var link_rdy: bool = link_gauge >= 100.0
 	var lp_p: float = 0.80 + sin(pulse_clock * 10.0) * 0.20 if link_rdy else 1.0

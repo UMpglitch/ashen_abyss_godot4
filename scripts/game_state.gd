@@ -168,13 +168,13 @@ var ng_plus_level: int = 0
 const KHAZAN_SKILLS: Array[Dictionary] = [
 	{"id": "swift_combo", "branch": "⚔ 맹공", "name": "연격의 흐름", "cost": 1, "col": Color(1.0, 0.42, 0.28), "desc": "3타 피니시 피해 +28% · 진홍 검기 범위 확대"},
 	{"id": "swift_pursuit", "branch": "⚔ 맹공", "name": "질풍 추격", "cost": 1, "col": Color(1.0, 0.42, 0.28), "desc": "회피 직후 1.6초 내 첫 공격이 고속 돌진 베기(+38% 피해)로 강화"},
-	{"id": "swift_blood", "branch": "⚔ 맹공", "name": "피의 갈증", "cost": 1, "col": Color(1.0, 0.42, 0.28), "desc": "브루탈 어택·처형 성공 시 HP 18% 즉시 회복 · 투지 +1"},
+	{"id": "swift_blood", "branch": "⚔ 맹공", "name": "피의 갈증", "cost": 1, "col": Color(1.0, 0.42, 0.28), "desc": "브루탈 어택·처형 성공 시 HP 18% 즉시 회복 · 불씨 +1"},
 	{"id": "guard_brink", "branch": "🛡 간파", "name": "직전 가드 숙련", "cost": 1, "col": Color(1.0, 0.86, 0.36), "desc": "저스트 패링 판정 +0.08초 확대 · 패링 시 적 기력 파괴 1.5배"},
 	{"id": "guard_reflect", "branch": "🛡 간파", "name": "달인의 반격", "cost": 1, "col": Color(1.0, 0.86, 0.36), "desc": "직전 가드 반격(달인의 일격) 피해 +45% · 슬로우 충격파 강화"},
 	{"id": "guard_poise", "branch": "🛡 간파", "name": "불굴의 기개", "cost": 1, "col": Color(1.0, 0.86, 0.36), "desc": "가드 스태미나 소모 -35% · 가드 브레이크 회복 속도 2배"},
-	{"id": "spirit_double", "branch": "🔥 투지", "name": "투지 일섬: 이연참", "cost": 1, "col": Color(0.96, 0.24, 0.32), "desc": "[C] 투지 일섬이 진홍 2연속 관통 베기(기력 대폭 파괴)로 진화"},
-	{"id": "spirit_brutal", "branch": "🔥 투지", "name": "브루탈 처형 숙련", "cost": 1, "col": Color(0.96, 0.24, 0.32), "desc": "탈진 적 [F/E] 브루탈 어택 피해 +50% · 주변 적 공포 경직"},
-	{"id": "spirit_phantom", "branch": "🔥 투지", "name": "팬텀 광폭화 극의", "cost": 1, "col": Color(0.96, 0.24, 0.32), "desc": "[V] 팬텀 광폭화 지속 +4초 · 공격마다 진홍 검기 파동 방출"}
+	{"id": "spirit_double", "branch": "🔥 불씨", "name": "불씨 방출: 이연참", "cost": 1, "col": Color(0.96, 0.44, 0.20), "desc": "[C] 불씨 방출(2불씨)이 2연속 관통 베기(기력 대폭 파괴)로 진화"},
+	{"id": "spirit_brutal", "branch": "🔥 불씨", "name": "브루탈 처형 숙련", "cost": 1, "col": Color(0.96, 0.44, 0.20), "desc": "탈진 적 [F/E] 브루탈 어택 피해 +50% · 주변 적 공포 경직"},
+	{"id": "spirit_phantom", "branch": "🔥 불씨", "name": "일곱 번째 불씨 극의", "cost": 1, "col": Color(0.96, 0.44, 0.20), "desc": "[V] 불씨 점화·진 각성 지속 +4초 · 공격마다 불씨 검기 파동 방출"}
 ]
 var best_clear_sec: float = 0.0
 var best_combo: int = 0
