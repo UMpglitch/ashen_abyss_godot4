@@ -1193,8 +1193,8 @@ func _build_ui() -> void:
 	ui_layer.add_child(boss_label)
 
 	toast_label = Label.new()
-	toast_label.position = Vector2(310.0, 82.0)
-	toast_label.size = Vector2(660.0, 36.0)
+	toast_label.position = Vector2(340.0, 20.0)
+	toast_label.size = Vector2(600.0, 36.0)
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	toast_label.add_theme_font_size_override("font_size", 14)
@@ -1725,20 +1725,20 @@ func _enter_tavern() -> void:
 	GameState.current_stage = current_stage_idx + 1
 	GameState.full_restore_in_tavern()
 	if needs_initial_hero_pick:
-		_show_toast("마우스로 7영웅을 클릭해 모션과 대사를 확인하고 첫 출격 영웅을 선택하세요!", 5.0)
+		_show_toast("영웅을 클릭해 모션을 확인하고 출격 영웅을 선택하세요!", 4.2)
 	else:
-		_show_toast("여명의 선술집입니다. 영웅 클릭(시연/교체) · 정보상 섀도우 · 푸른 포탈 클릭으로 출격!")
+		_show_toast("여명의 선술집 · 영웅 클릭 교체 · 푸른 포탈 출격 · [I] 장비창", 3.2)
 
 func _setup_tavern_heroes() -> void:
 	tavern_heroes.clear()
 	var seat_map: Dictionary = {
-		"paladin": Vector2(248.0, 462.0),
-		"berserker": Vector2(905.0, 520.0),
-		"cleric": Vector2(552.0, 480.0),
-		"elf": Vector2(372.0, 525.0),
-		"mage": Vector2(742.0, 376.0),
-		"druid": Vector2(786.0, 522.0),
-		"necromancer": Vector2(822.0, 224.0)
+		"paladin": Vector2(248.0, 472.0),
+		"berserker": Vector2(905.0, 526.0),
+		"cleric": Vector2(548.0, 488.0),
+		"elf": Vector2(368.0, 532.0),
+		"mage": Vector2(738.0, 384.0),
+		"druid": Vector2(782.0, 528.0),
+		"necromancer": Vector2(826.0, 232.0)
 	}
 	var order: Array[String] = GameState.HERO_ORDER
 	for i: int in range(order.size()):
@@ -1746,8 +1746,9 @@ func _setup_tavern_heroes() -> void:
 		var pos: Vector2 = seat_map.get(hid, Vector2(300.0 + float(i) * 70.0, 500.0)) as Vector2
 		var face: float = -1.0 if (hid == "berserker" or hid == "mage" or hid == "necromancer") else 1.0
 		tavern_heroes.append({
-			"id": hid, "pos": pos, "ready": 0.0, "facing": face,
-			"base_facing": face, "showcase": 0.0, "quote_timer": 0.0
+			"id": hid, "pos": pos, "home": pos, "target": pos,
+			"wait_t": randf_range(0.6, 2.4), "walk_p": randf_range(0.0, TAU), "moving": false,
+			"ready": 0.0, "facing": face, "base_facing": face, "showcase": 0.0, "quote_timer": 0.0
 		})
 
 func _get_hero_dict() -> Dictionary:
@@ -3161,6 +3162,8 @@ func _process(delta: float) -> void:
 
 	if toast_timer > 0.0:
 		toast_timer -= delta
+		if toast_label != null:
+			toast_label.position.y = 76.0 if (boss_bar_bg != null and boss_bar_bg.visible) else 20.0
 		if toast_timer <= 0.0:
 			toast_label.visible = false
 	if area_banner_timer > 0.0:
@@ -3746,22 +3749,55 @@ func _update_tavern(dt: float) -> void:
 	for th: Dictionary in tavern_heroes:
 		var hid: String = str(th["id"])
 		var pos: Vector2 = th["pos"] as Vector2
+		var home_p: Vector2 = th.get("home", pos) as Vector2
+		var tgt_p: Vector2 = th.get("target", pos) as Vector2
 		var m_hover: bool = pos.distance_to(mpos) < 52.0
 		if m_hover:
 			hovered_tavern_hero = hid
 			any_clickable_hover = true
-		var near: bool = pos.distance_to(player_pos) < 82.0 or m_hover or hid == preview_hero_id
+		var near: bool = pos.distance_to(player_pos) < 86.0 or m_hover or hid == preview_hero_id
 		var r: float = float(th["ready"])
 		th["ready"] = clampf(r + (dt * 4.5 if near else -dt * 3.0), 0.0, 1.0)
 		th["showcase"] = maxf(0.0, float(th.get("showcase", 0.0)) - dt)
 		th["quote_timer"] = maxf(0.0, float(th.get("quote_timer", 0.0)) - dt)
-		# 마우스/플레이어/프리뷰 반응 시 고개를 돌려 바라봄
-		if m_hover or hid == preview_hero_id:
-			var look_x: float = mpos.x - pos.x
+
+		# 살아 숨 쉬는 선술집 동료 영웅 자율 순찰 & 생활 움직임!
+		var show_t_h: float = float(th.get("showcase", 0.0))
+		if near or show_t_h > 0.0:
+			th["moving"] = false
+			var look_x: float = (mpos.x if m_hover else player_pos.x) - pos.x
 			if absf(look_x) > 8.0:
 				th["facing"] = 1.0 if look_x >= 0.0 else -1.0
 		else:
-			th["facing"] = float(th.get("base_facing", 1.0))
+			var wt: float = float(th.get("wait_t", 1.0))
+			if wt > 0.0:
+				th["wait_t"] = wt - dt
+				th["moving"] = false
+				if float(th["wait_t"]) <= 0.0:
+					# 자기 구역 주변 탁 트인 바닥으로 자연스러운 산책 목표 지정
+					var ang_w: float = randf_range(0.0, TAU)
+					var rad_w: float = randf_range(26.0, 56.0)
+					var next_t: Vector2 = home_p + Vector2(cos(ang_w) * rad_w, sin(ang_w) * (rad_w * 0.55))
+					next_t.x = clampf(next_t.x, 170.0, 1020.0)
+					next_t.y = clampf(next_t.y, 210.0, 575.0)
+					th["target"] = next_t
+			else:
+				var to_w: Vector2 = tgt_p - pos
+				if to_w.length() > 6.0:
+					var step_v: Vector2 = to_w.normalized() * minf(to_w.length(), 44.0 * dt)
+					pos += step_v
+					th["pos"] = pos
+					th["moving"] = true
+					th["walk_p"] = float(th.get("walk_p", 0.0)) + dt * 6.8
+					if absf(step_v.x) > 0.08:
+						th["facing"] = 1.0 if step_v.x >= 0.0 else -1.0
+				else:
+					th["moving"] = false
+					th["wait_t"] = randf_range(1.6, 3.8)
+
+	# 대장장이 자연스러운 모루 망치질 생활 불꽃 (단조 중이 아닐 때도 간헐적으로 쇠를 두드림!)
+	if forge_stage <= 0 and fmod(anim_clock, 3.4) < dt:
+		_spawn_hit_sparks(anvil_pos + Vector2(0.0, -8.0), Vector2(-0.4, -0.9).normalized(), 5, Color(1.0, 0.72, 0.24))
 
 	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if (any_clickable_hover and active_menu == "") else Input.CURSOR_ARROW)
 
@@ -8579,11 +8615,10 @@ func _draw_equip_canvas() -> void:
 				c.draw_texture_rect(equip_icons[icon_k] as Texture2D, Rect2(sr.position + Vector2(5.0, 5.0), sr.size - Vector2(10.0, 10.0)), false)
 			c.draw_rect(sr, Color(r_col.r, r_col.g, r_col.b, 0.86), false, 1.8)
 			if enc_v > 0:
-				var eb_r: Rect2 = Rect2(sr.end.x - 28.0, sr.position.y + 3.0, 25.0, 16.0)
+				var eb_r: Rect2 = Rect2(sr.end.x - 26.0, sr.position.y + 3.0, 23.0, 15.0)
 				c.draw_rect(eb_r, Color(0.04, 0.04, 0.08, 0.90))
-				c.draw_rect(eb_r, Color(1.0, 0.86, 0.34, 0.92), false, 1.0)
-				c.draw_string(font, Vector2(eb_r.position.x, eb_r.position.y + 12.0), "+%d" % enc_v, HORIZONTAL_ALIGNMENT_CENTER, eb_r.size.x, 11, Color(1.0, 0.92, 0.42))
-			c.draw_string(font, Vector2(sr.position.x + 3.0, sr.end.y - 4.0), str(GameState.EQUIP_SLOT_NAMES.get(sk, sk)), HORIZONTAL_ALIGNMENT_LEFT, sr.size.x - 6.0, 9, Color(0.86, 0.88, 0.94, 0.78))
+				c.draw_rect(eb_r, Color(1.0, 0.86, 0.34, 0.90), false, 1.0)
+				c.draw_string(font, Vector2(eb_r.position.x, eb_r.position.y + 11.5), "+%d" % enc_v, HORIZONTAL_ALIGNMENT_CENTER, eb_r.size.x, 10, Color(1.0, 0.92, 0.42))
 		else:
 			var ghost_k: String = _get_equip_slot_icon_key(sk)
 			if equip_icons.has(ghost_k):
@@ -10667,13 +10702,19 @@ func _draw_hero_select(font: Font) -> void:
 	draw_string(font, c_btn.position + Vector2(0.0, 33.0), "✦  심연으로 출격  [Enter]  ✦", HORIZONTAL_ALIGNMENT_CENTER, c_btn.size.x, 17, Color(1.0, 0.96, 0.78))
 
 func _draw_world_tag(font: Font, pos_top: Vector2, txt: String, col: Color, highlight: bool = false) -> void:
+	# 깔끔한 미니멀 명판: 원거리에서는 어지러운 사각 박스 제거(은은한 아웃라인 텍스트만), 근접·호버 시에만 황금 하이라이트 배지 점등!
 	var fsz: int = 12 if highlight else 11
 	var measured_w: float = font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x
 	var est_w: float = clampf(measured_w + 22.0, 74.0, 340.0)
+	if not highlight:
+		var tx_p: Vector2 = Vector2(pos_top.x - est_w * 0.5, pos_top.y - 4.0)
+		draw_string_outline(font, tx_p, txt, HORIZONTAL_ALIGNMENT_CENTER, est_w, fsz, 3, Color(0.02, 0.015, 0.03, 0.86))
+		draw_string(font, tx_p, txt, HORIZONTAL_ALIGNMENT_CENTER, est_w, fsz, Color(col.r, col.g, col.b, 0.76))
+		return
 	var r: Rect2 = Rect2(pos_top.x - est_w * 0.5, pos_top.y - 18.0, est_w, 21.0)
-	draw_rect(r, Color(0.035, 0.030, 0.052, 0.90 if highlight else 0.76))
-	draw_rect(r, Color(col.r, col.g, col.b, 0.92 if highlight else 0.45), false, 1.3 if highlight else 1.0)
-	draw_string(font, Vector2(r.position.x, r.position.y + 14.5), txt, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fsz, Color(1.0, 0.96, 0.82) if highlight else col)
+	draw_rect(r, Color(0.035, 0.030, 0.052, 0.90))
+	draw_rect(r, Color(col.r, col.g, col.b, 0.92), false, 1.3)
+	draw_string(font, Vector2(r.position.x, r.position.y + 14.5), txt, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fsz, Color(1.0, 0.96, 0.82))
 
 func _draw_tavern(font: Font) -> void:
 	# 1) 풀스크린(1280x720) 꽉 찬 여명의 선술집 배경 (좌우 검은 여백 & 우하단 마크 완전 제거!)
@@ -10746,13 +10787,15 @@ func _draw_tavern(font: Font) -> void:
 	_draw_world_tag(font, shadow_pos + Vector2(0.0, -38.0), "정보상 섀도우 [E]" if sh_near else "정보상 섀도우", Color(0.84, 0.74, 0.98), sh_near)
 
 	var m_near: bool = player_pos.distance_to(merchant_pos) < 90.0
+	var m_bob: float = sin(anim_clock * 2.2 + 1.1) * 1.8
 	_draw_ellipse_shadow(merchant_pos + Vector2(0.0, 26.0), 20.0, 7.5, 0.48)
-	_draw_npc(merchant_pos, "merchant", 68.0, Color(0.2, 0.65, 0.35))
+	_draw_npc(merchant_pos + Vector2(0.0, m_bob), "merchant", 68.0, Color(0.2, 0.65, 0.35))
 	_draw_world_tag(font, merchant_pos + Vector2(0.0, -40.0), "길드 보급상 [E]" if m_near else "길드 보급상", Color(0.98, 0.84, 0.42), m_near)
 
 	var sm_near: bool = player_pos.distance_to(smith_pos) < 96.0
+	var sm_bob: float = absf(sin(anim_clock * 1.85)) * 2.4
 	_draw_ellipse_shadow(smith_pos + Vector2(0.0, 28.0), 22.0, 8.0, 0.50)
-	_draw_npc(smith_pos, "smith", 74.0, Color(0.85, 0.45, 0.15))
+	_draw_npc(smith_pos + Vector2(0.0, -sm_bob), "smith", 74.0, Color(0.85, 0.45, 0.15))
 	_draw_world_tag(font, smith_pos + Vector2(0.0, -44.0), "전설의 대장간 [E]" if sm_near else "전설의 대장간", Color(1.0, 0.74, 0.36), sm_near)
 	if forge_stage > 0:
 		var ang: float = -1.2 + forge_hammer_swing * 1.4
@@ -10788,17 +10831,24 @@ func _draw_tavern(font: Font) -> void:
 		var dps_val: int = int(roundf(dummy_dps_dmg / maxf(1.0, 3.2 - dummy_dps_timer + 0.5))) if dummy_dps_dmg > 0.0 else 0
 		_draw_world_tag(font, dummy_pos + Vector2(0.0, 46.0), "DPS %d · 최대 %d" % [dps_val, dummy_max_hit], Color(1.0, 0.90, 0.50), true)
 
-	# 8) 등불 기사 도란 (근접 시에만 말풍선 표시)
-	var td_pos: Vector2 = Vector2(562.0, 326.0)
-	var td_bob: float = sin(anim_clock * 3.0) * 1.8
+	# 8) 등불 기사 도란 (선술집 중앙에서 등불을 들고 자연스럽게 순찰하며 산책!)
+	var td_wave: float = sin(anim_clock * 0.48)
+	var td_pos: Vector2 = Vector2(562.0 + td_wave * 34.0, 326.0 + cos(anim_clock * 0.96) * 6.0)
+	var td_face: float = 1.0 if cos(anim_clock * 0.48) >= 0.0 else -1.0
+	var td_bob: float = absf(sin(anim_clock * 4.2)) * 2.8
 	var td_near: bool = player_pos.distance_to(td_pos) < 88.0
+	if td_near:
+		td_face = 1.0 if player_pos.x >= td_pos.x else -1.0
 	_draw_ellipse_shadow(td_pos + Vector2(0.0, 22.0), 18.0, 7.5, 0.48)
-	if doran_tex != null:
-		draw_texture_rect(doran_tex, Rect2(td_pos + Vector2(-28.0, -28.0 - td_bob), Vector2(56.0, 56.0)), false)
+	var td_tex: Texture2D = doran_anim_frames[0] if not doran_anim_frames.is_empty() else doran_tex
+	draw_set_transform(td_pos + Vector2(0.0, -td_bob), sin(anim_clock * 4.2) * 0.04, Vector2(td_face, 1.0))
+	if td_tex != null:
+		draw_texture_rect(td_tex, Rect2(Vector2(-28.0, -28.0), Vector2(56.0, 56.0)), false)
 	else:
-		draw_circle(td_pos, 15.0, Color(0.95, 0.78, 0.34))
-	var td_lan: Vector2 = td_pos + Vector2(18.0, -4.0 - td_bob)
-	draw_circle(td_lan, 24.0, Color(1.0, 0.72, 0.24, 0.16))
+		draw_circle(Vector2.ZERO, 15.0, Color(0.95, 0.78, 0.34))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var td_lan: Vector2 = td_pos + Vector2(td_face * 18.0, -4.0 - td_bob)
+	draw_circle(td_lan, 26.0, Color(1.0, 0.72, 0.24, 0.16))
 	draw_circle(td_lan, 4.0, Color(1.0, 0.96, 0.72, 0.95))
 	_draw_world_tag(font, td_pos + Vector2(0.0, -32.0), "등불 기사 도란", Color(1.0, 0.88, 0.50), td_near)
 	if td_near:
@@ -10823,11 +10873,17 @@ func _draw_tavern(font: Font) -> void:
 		var sc: Vector2 = vis["scale"] as Vector2
 		var wcol: Color = vis["w_col"] as Color
 
-		var breathe: float = sin(anim_clock * 2.8 + pos.y * 0.02) * 0.035
-		var hop: float = absf(sin(anim_clock * 8.5)) * 7.5 * ready
-		var sway: float = sin(anim_clock * 2.4 + pos.x * 0.03) * (0.04 + ready * 0.07)
+		var is_mv_h: bool = bool(th.get("moving", false))
+		var wp_h: float = float(th.get("walk_p", 0.0))
+		var breathe: float = sin(anim_clock * 2.8 + pos.y * 0.02) * 0.032
+		var hop: float = (pow(absf(sin(wp_h)), 0.75) * 4.5 if is_mv_h else 0.0) + absf(sin(anim_clock * 8.5)) * 6.5 * ready
+		var sway: float = (sin(wp_h) * 0.08 if is_mv_h else sin(anim_clock * 2.4 + pos.x * 0.03) * (0.035 + ready * 0.06))
 		var sc_anim: Vector2 = Vector2(1.0 - breathe, 1.0 + breathe)
 		var draw_tex: Texture2D = hero_textures[hid] as Texture2D if hero_textures.has(hid) else null
+		if hero_anim_frames.has(hid):
+			var th_fr: Array = hero_anim_frames[hid] as Array
+			if th_fr.size() >= 8:
+				draw_tex = (th_fr[int(floor(wp_h * 0.75)) % 4] as Texture2D) if is_mv_h else (th_fr[4] as Texture2D)
 
 		# 캐릭터별 클릭 시연 모션 (1.45초)
 		if showcase > 0.0:
