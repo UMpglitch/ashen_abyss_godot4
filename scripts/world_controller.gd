@@ -955,6 +955,20 @@ func _load_art_assets() -> void:
 		mob_anim_frames["abyss_darkrai"] = [leg_all[0], leg_all[1]]
 		mob_anim_frames["ashen_groudon"] = [leg_all[2], leg_all[3]]
 		mob_anim_frames["void_giratina"] = [leg_all[4], leg_all[5]]
+	# PoE 2 영감 신규 정예 몬스터 2종 (갑주 심연 베히모스 · 성화 수호자 거신!)
+	var beh_arr: Array[Texture2D] = []
+	var sen_arr: Array[Texture2D] = []
+	for pi_m: int in range(2):
+		var bi_m: Image = _read_img_file("res://assets/art/anim/poe_behemoth_%d.png" % pi_m)
+		if bi_m != null and not bi_m.is_empty():
+			beh_arr.append(ImageTexture.create_from_image(bi_m))
+		var si_m: Image = _read_img_file("res://assets/art/anim/poe_sentinel_%d.png" % pi_m)
+		if si_m != null and not si_m.is_empty():
+			sen_arr.append(ImageTexture.create_from_image(si_m))
+	if beh_arr.size() >= 2:
+		mob_anim_frames["abyss_behemoth"] = beh_arr
+	if sen_arr.size() >= 2:
+		mob_anim_frames["solar_sentinel"] = sen_arr
 	for df_i: int in [4, 5, 6]:
 		var df_img: Image = _read_img_file("res://assets/art/druid_form_%d.png" % df_i)
 		if df_img != null and not df_img.is_empty():
@@ -2398,10 +2412,10 @@ func _spawn_combat_wave(is_elite: bool = false) -> void:
 	# 스테이지별 특화 몬스터 편성 (기존 4종 + 신규 커스텀 4종 자연 융합!)
 	var stage_pools: Array = [
 		["skeleton", "warrior", "blight_slime", "abyss_stalker"],
-		["skeleton", "mage", "rift_weaver", "abyss_stalker", "abyss_darkrai"],
-		["warrior", "charger", "burrow_wyrm", "rift_weaver", "ashen_groudon"],
-		["skeleton", "mage", "abyss_stalker", "burrow_wyrm", "void_giratina"],
-		["warrior", "charger", "abyss_darkrai", "ashen_groudon", "void_giratina"]
+		["skeleton", "mage", "rift_weaver", "abyss_stalker", "abyss_darkrai", "solar_sentinel"],
+		["warrior", "charger", "burrow_wyrm", "rift_weaver", "ashen_groudon", "abyss_behemoth"],
+		["skeleton", "mage", "abyss_stalker", "burrow_wyrm", "void_giratina", "solar_sentinel"],
+		["warrior", "charger", "abyss_darkrai", "ashen_groudon", "void_giratina", "abyss_behemoth", "solar_sentinel"]
 	]
 	var kinds: Array[String] = []
 	var sp_pick: Array = stage_pools[clampi(current_stage_idx, 0, stage_pools.size() - 1)] as Array
@@ -2480,6 +2494,10 @@ func _spawn_enemy(kind: String, pos: Vector2, mult: float, make_elite: bool = fa
 			hp_val = 196.0 * mult; atk_val = 27.0 * mult; spd_val = 92.0; r = 30.0; draw_sz = 94.0; e_name = "용암 대지 거신"
 		"void_giratina":
 			hp_val = 178.0 * mult; atk_val = 26.0 * mult; spd_val = 116.0; r = 28.0; draw_sz = 92.0; e_name = "반전 차원의 심연룡"
+		"abyss_behemoth":
+			hp_val = 218.0 * mult; atk_val = 27.0 * mult; spd_val = 88.0; r = 32.0; draw_sz = 104.0; e_name = "갑주 심연 베히모스"
+		"solar_sentinel":
+			hp_val = 192.0 * mult; atk_val = 26.0 * mult; spd_val = 104.0; r = 27.0; draw_sz = 96.0; e_name = "성화 수호자 거신"
 		"corrupt_hero":
 			hp_val = 160.0 * mult; atk_val = 22.0 * mult; spd_val = 138.0; r = 20.0; draw_sz = 68.0; e_name = "💀 타락한 선대 영웅"
 		"baby_drake":
@@ -5456,6 +5474,29 @@ func _mob_special_skill(e: Dictionary, to_p: Vector2, dist: float) -> void:
 		_spawn_starburst(e["pos"] as Vector2, Color(0.95, 0.22, 0.36), 44.0, 0.22)
 		_play_sfx("magic")
 		return
+	elif kind == "abyss_behemoth" and dist < 440.0:
+		# PoE 2 갑주 심연 베히모스: 대지 짓밟기 지진 충격파 + 전방 육중한 엄니 돌진!
+		var bdir: Vector2 = to_p.normalized() if dist > 1.0 else Vector2.LEFT
+		telegraphs.append({"pos": epos, "r": 122.0, "t": 0.72, "dmg": float(e["atk"]) * 1.25, "col": Color(1.0, 0.56, 0.16)})
+		e["vel"] = bdir * 320.0
+		e["cd"] = 3.2
+		_play_sfx("boss_roar")
+		_spawn_dust_burst(epos + Vector2(0.0, 20.0), 10, -bdir, 1.3, Color(0.92, 0.72, 0.44, 0.85))
+		dmg_texts.append({"pos": epos + Vector2(-42.0, -56.0), "txt": "🦏 대지 분쇄 돌진!", "col": Color(1.0, 0.68, 0.24), "size": 16, "life": 0.95, "max_life": 0.95})
+		return
+	elif kind == "solar_sentinel" and dist < 520.0:
+		# PoE 2 이미지 7번 시그니처: 성화 수호자 거신의 8발 회전 태양 화염구 방사!
+		var s_base: float = (to_p.angle() if dist > 1.0 else 0.0)
+		for so_i: int in range(8):
+			var so_a: float = s_base + float(so_i - 3.5) * 0.28
+			var so_d: Vector2 = Vector2(cos(so_a), sin(so_a))
+			enemy_projs.append({"pos": epos + so_d * 24.0, "vel": so_d * 275.0, "atk": float(e["atk"]) * 1.10, "col": Color(1.0, 0.74, 0.20), "r": 11.0, "life": 3.0, "elem": "fire"})
+		_spawn_star_flare(epos, Color(1.0, 0.88, 0.34), 56.0, 0.34)
+		_spawn_slash_ring(epos, 94.0, s_base, true, Color(1.0, 0.76, 0.22), 0.32)
+		e["cd"] = 3.4
+		_play_sfx("magic")
+		dmg_texts.append({"pos": epos + Vector2(-40.0, -56.0), "txt": "☀ 태양 성화 링!", "col": Color(1.0, 0.88, 0.34), "size": 16, "life": 0.95, "max_life": 0.95})
+		return
 	elif kind == "ashen_groudon" and dist < 460.0:
 		# 용암 대지 거신(그란돈 모티브): 직선 단층 붕괴 3연속 용암 균열!
 		var gdir: Vector2 = to_p.normalized() if dist > 1.0 else Vector2.LEFT
@@ -6052,7 +6093,10 @@ func _cast_q_skill() -> void:
 	var wcol: Color = _get_mage_element_color() if hid == "mage" else (vis["w_col"] as Color)
 	var blood_q_cd_m: float = 0.75 if (blood_timer > 0.0 and (blood_type == "scholar" or blood_type == "lord")) else 1.0
 	var blood_q_dmg_m: float = 1.22 if (blood_timer > 0.0 and (blood_type == "scholar" or blood_type == "lord")) else 1.0
-	var surge_cd_mult: float = (0.85 if active_rituals.has("arcane_surge") else 1.0) * (0.80 if GameState.has_arcana("twin_covenant") else 1.0) * blood_q_cd_m
+	var antler_cd_m: float = 0.80 if GameState.has_unique_mod("antler_haste") else 1.0
+	var surge_cd_mult: float = (0.85 if active_rituals.has("arcane_surge") else 1.0) * (0.80 if GameState.has_arcana("twin_covenant") else 1.0) * blood_q_cd_m * antler_cd_m
+	if GameState.has_unique_mod("solar_q_orbs"):
+		_trigger_poe_solar_orbs(player_pos, 6, GameState.atk * 0.95)
 	var surge_dmg_mult: float = (1.35 if active_rituals.has("arcane_surge") else 1.0) * blood_q_dmg_m
 	q_timer = 2.6 if mode == Mode.TAVERN else float(h.get("q_cd", 5.5)) * surge_cd_mult
 	if mode == Mode.DUNGEON:
@@ -6372,7 +6416,7 @@ func _hit_enemy(idx: int, dmg: float, is_crit: bool, heavy_break: bool = false) 
 			battle_scars.append({"pos": epos, "dir": (epos - player_pos).normalized(), "r": 28.0, "kind": "crater"})
 	# 정예 & 전설 심연 마수 심연 메가 변신! (HP 50% 이하 도달 시 공명 구체 수축 -> 파쇄 폭발 + 체급 확대 + Ω 폭주!)
 	var e_k_m: String = str(en["kind"])
-	var is_leg_m: bool = (e_k_m == "abyss_darkrai" or e_k_m == "ashen_groudon" or e_k_m == "void_giratina")
+	var is_leg_m: bool = (e_k_m == "abyss_darkrai" or e_k_m == "ashen_groudon" or e_k_m == "void_giratina" or e_k_m == "abyss_behemoth" or e_k_m == "solar_sentinel")
 	if not bool(en["is_boss"]) and not bool(en.get("mega_evolved", false)) and (is_leg_m or str(en.get("affix", "")) != ""):
 		if float(en["hp"]) > 0.0 and float(en["hp"]) <= float(en["max_hp"]) * 0.52:
 			if is_leg_m or randf() < 0.45:
@@ -6417,9 +6461,13 @@ func _hit_enemy(idx: int, dmg: float, is_crit: bool, heavy_break: bool = false) 
 		return
 	var groggy_mult: float = 1.5 if (float(en.get("groggy", 0.0)) > 0.0 or float(en.get("exhausted", 0.0)) > 0.0) else 1.0
 	var syn_mult: float = 1.15 if active_rituals.size() >= 2 else 1.0
-	var final_dmg: float = dmg * groggy_mult * syn_mult * ambush_m
+	var reaper_m: float = 1.30 if (GameState.has_unique_mod("reaper_lowhp") and GameState.max_hp > 0.0 and (GameState.hp / GameState.max_hp) <= 0.50) else 1.0
+	var final_dmg: float = dmg * groggy_mult * syn_mult * ambush_m * reaper_m
 	en["hp"] = float(en["hp"]) - final_dmg
 	en["flash"] = 1.0
+	# PoE 2 이미지 1번 키스톤 [폭풍 연쇄] / 고유 [폭풍군주의 연쇄 건틀릿]: 치명타 시 보랏빛 연쇄 전격!
+	if is_crit and (GameState.has_khazan_skill("ks_stormweaver") or GameState.has_unique_mod("storm_chain")):
+		_trigger_poe_chain_lightning(epos, idx, GameState.atk * 0.68)
 	# 4번 「최후의 봉인 처형」 발동 판정:
 	# · 최종 보스(ST5 적룡왕 이그니스): HP 8% 이하 시 공짜 처형 대신 '최후의 힘싸움(FINAL CLASH)' 강제 격돌 -> 승리 시 봉인 처형 직결!
 	# · ST1~4 군주: [1번 기교 지배(패링·카운터·직전회피 3회+)] OR [4번 완전 사냥(부위 파괴 + 브루탈 1회+)] 달성 시!
@@ -6647,20 +6695,64 @@ func _hit_enemy(idx: int, dmg: float, is_crit: bool, heavy_break: bool = false) 
 			_spawn_slash_ring(epos, 148.0, kb_dir.angle(), true, Color(1.0, 0.24, 0.22), 0.36)
 			_spawn_star_flare(epos, Color(1.0, 0.96, 0.82), 68.0, 0.34)
 			_trigger_impact_juice(0.68, Color(1.0, 0.28, 0.20), 0.20)
-		# 전설 주술 [불씨 연쇄 폭발]: 처치 지점에 화염 폭발 연쇄 피해
-		if active_rituals.has("ember_nova"):
-			_spawn_fx(epos, Color(1.0, 0.52, 0.16), 112.0)
-			_spawn_star_flare(epos, Color(1.0, 0.78, 0.25), 38.0, 0.26)
-			var nova_dmg: float = GameState.atk * 1.45
+		# 전설 주술 [불씨 연쇄 폭발] + PoE 2 키스톤 [잿빛 초신성] / 고유 [핏빛 심연의 눈]: 처치 지점 화염 폭발!
+		var has_poe_nova: bool = GameState.has_khazan_skill("ks_ashen_nova") or GameState.has_unique_mod("blood_corpse_nova")
+		if active_rituals.has("ember_nova") or has_poe_nova:
+			_spawn_fx(epos, Color(1.0, 0.44, 0.14), 124.0 if has_poe_nova else 112.0)
+			_spawn_star_flare(epos, Color(1.0, 0.78, 0.25), 44.0, 0.28)
+			if GameState.has_khazan_skill("ks_ashen_nova"):
+				_add_spirit(0.35)
+			if GameState.has_unique_mod("blood_corpse_nova"):
+				GameState.heal_hp(roundf(GameState.max_hp * 0.05))
+			var nova_dmg: float = GameState.atk * (1.45 if active_rituals.has("ember_nova") else 0.95)
 			for ni: int in range(enemies.size() - 1, -1, -1):
 				var other: Dictionary = enemies[ni]
-				if (other["pos"] as Vector2).distance_to(epos) <= 115.0 + float(other["r"]):
+				if (other["pos"] as Vector2).distance_to(epos) <= 125.0 + float(other["r"]):
 					other["hp"] = float(other["hp"]) - nova_dmg
 					other["flash"] = 1.0
-					dmg_texts.append({"pos": (other["pos"] as Vector2) + Vector2(0.0, -30.0), "txt": "🔥" + str(int(roundf(nova_dmg))), "col": Color(1.0, 0.62, 0.20), "life": 0.70})
+					dmg_texts.append({"pos": (other["pos"] as Vector2) + Vector2(0.0, -30.0), "txt": "🔥" + str(int(roundf(nova_dmg))), "col": Color(1.0, 0.56, 0.18), "size": 19, "life": 0.74, "max_life": 0.74})
 					if float(other["hp"]) <= 0.0:
 						GameState.add_gold(22)
 						enemies.remove_at(ni)
+
+func _trigger_poe_chain_lightning(origin_pos: Vector2, skip_idx: int, chain_dmg: float) -> void:
+	# PoE 2 이미지 1번: 보랏빛 연쇄 전격 (주변 최대 3기 연쇄 타격 + 번개 궤적!)
+	var cur_p: Vector2 = origin_pos
+	var hit_set: Array[int] = [skip_idx]
+	for _jump: int in range(3):
+		var best_i: int = -1
+		var best_d: float = 240.0
+		for ei: int in range(enemies.size()):
+			if hit_set.has(ei):
+				continue
+			var ep: Vector2 = enemies[ei]["pos"] as Vector2
+			var d: float = ep.distance_to(cur_p)
+			if d < best_d:
+				best_d = d
+				best_i = ei
+		if best_i == -1:
+			break
+		hit_set.append(best_i)
+		var target_e: Dictionary = enemies[best_i]
+		var tp: Vector2 = target_e["pos"] as Vector2
+		target_e["hp"] = float(target_e["hp"]) - chain_dmg
+		target_e["flash"] = 0.9
+		_spawn_lightning_bolt(cur_p, tp, Color(0.76, 0.42, 1.0), 0.28)
+		_spawn_star_flare(tp, Color(0.82, 0.54, 1.0), 26.0, 0.20)
+		dmg_texts.append({"pos": tp + Vector2(0.0, -34.0), "txt": "⚡" + str(int(roundf(chain_dmg))), "col": Color(0.82, 0.58, 1.0), "size": 18, "life": 0.68, "max_life": 0.68})
+		cur_p = tp
+
+func _trigger_poe_solar_orbs(origin_pos: Vector2, orb_cnt: int, orb_dmg: float) -> void:
+	# PoE 2 이미지 7번: 불타는 황금 태양 화염구 원형 방사!
+	for oi: int in range(orb_cnt):
+		var ang: float = anim_clock * 1.6 + float(oi) * (TAU / float(maxi(1, orb_cnt)))
+		var dir: Vector2 = Vector2(cos(ang), sin(ang))
+		projectiles.append({
+			"pos": origin_pos + dir * 20.0, "vel": dir * 420.0,
+			"dmg": orb_dmg, "crit": false, "col": Color(1.0, 0.78, 0.22),
+			"r": 11.0, "life": 1.35, "elem": "fire", "pierce": 2
+		})
+	_spawn_star_flare(origin_pos, Color(1.0, 0.88, 0.36), 44.0, 0.26)
 
 func _add_holy_gauge(amount: float) -> void:
 	holy_gauge = minf(100.0, holy_gauge + amount)
@@ -6745,6 +6837,12 @@ func _damage_player(raw_dmg: int, is_env: bool) -> void:
 					_execute_burst_counter(bi_c)
 					break
 			_add_holy_gauge(35.0)
+			# PoE 2 키스톤 [성화의 성채] / 고유 [천공 날개의 성광 투구]: 패링 성공 시 태양 화염구 방사!
+			if GameState.has_khazan_skill("ks_solar_bastion") or GameState.has_unique_mod("seraph_parry_orbs"):
+				var orb_n: int = 6 if GameState.has_khazan_skill("ks_solar_bastion") else 4
+				_trigger_poe_solar_orbs(player_pos, orb_n, GameState.atk * 1.15)
+				if GameState.has_unique_mod("seraph_parry_orbs"):
+					_add_holy_gauge(25.0)
 			if player_doom_t > 0.0:
 				player_doom_t = 0.0
 				dmg_texts.append({"pos": player_pos + Vector2(-28.0, -52.0), "txt": "✦ 패링 파멸 해제!", "col": Color(0.55, 0.98, 1.0), "life": 0.95})
@@ -6789,6 +6887,17 @@ func _damage_player(raw_dmg: int, is_env: bool) -> void:
 	var dmg: int = maxi(2, raw_dmg - (0 if is_env else int(roundf(float(def_val) * 0.30))))
 	if shrine_buff_type == "shield":
 		dmg = maxi(1, int(roundf(float(dmg) * 0.60)))
+	if GameState.has_khazan_skill("ks_solar_bastion"):
+		dmg = maxi(1, int(roundf(float(dmg) * 0.85)))
+	if not is_env and GameState.has_unique_mod("behemoth_thorns"):
+		_spawn_slash_ring(player_pos, 118.0, 0.0, true, Color(0.95, 0.58, 0.22), 0.26)
+		var th_d: float = GameState.atk * 1.10
+		for ti_b: int in range(enemies.size() - 1, -1, -1):
+			var te_b: Dictionary = enemies[ti_b]
+			if (te_b["pos"] as Vector2).distance_to(player_pos) <= 130.0 + float(te_b["r"]):
+				te_b["hp"] = float(te_b["hp"]) - th_d
+				te_b["flash"] = 0.8
+				dmg_texts.append({"pos": (te_b["pos"] as Vector2) + Vector2(0.0, -32.0), "txt": "🦏가시 " + str(int(roundf(th_d))), "col": Color(0.96, 0.62, 0.24), "size": 17, "life": 0.65, "max_life": 0.65})
 	if is_env and scholar_buff_id == "plague_ward":
 		dmg = maxi(1, int(roundf(float(dmg) * 0.72)))
 	if evelyn_shield_hp > 0.0:
@@ -8555,7 +8664,7 @@ func _open_skill_tree_menu() -> void:
 		skill_tree_hover_idx = -1
 		skill_tree_learn_hovered = false
 		skill_tree_close_hovered = false
-	skill_tree_sel_idx = clampi(skill_tree_sel_idx, 0, 8)
+	skill_tree_sel_idx = clampi(skill_tree_sel_idx, 0, 11)
 	if skill_tree_canvas != null:
 		skill_tree_canvas.visible = true
 		skill_tree_canvas.queue_redraw()
@@ -8598,21 +8707,26 @@ func _try_train_transcendence() -> void:
 		skill_tree_canvas.queue_redraw()
 
 func _get_skill_node_rect(ni: int) -> Rect2:
-	var col_i: int = ni / 3
-	var row_i: int = ni % 3
-	var col_xs: Array[float] = [214.0, 424.0, 634.0]
-	var row_ys: Array[float] = [232.0, 396.0, 560.0]
-	var sz: float = 76.0
-	return Rect2(col_xs[col_i] - sz * 0.5, row_ys[row_i] - sz * 0.5, sz, sz)
+	# PoE 2 스타일 성좌형 패시브 노드 배치 (0~8: 3분기 9노드 / 9~11: 최상단 3대 핵심 키스톤!)
+	var centers: Array[Vector2] = [
+		Vector2(256.0, 530.0), Vector2(194.0, 424.0), Vector2(262.0, 324.0),
+		Vector2(424.0, 512.0), Vector2(424.0, 412.0), Vector2(424.0, 314.0),
+		Vector2(592.0, 530.0), Vector2(654.0, 424.0), Vector2(586.0, 324.0),
+		Vector2(212.0, 212.0), Vector2(424.0, 204.0), Vector2(636.0, 212.0)
+	]
+	var idx: int = clampi(ni, 0, centers.size() - 1)
+	var sz: float = 68.0 if idx >= 9 else 56.0
+	var c: Vector2 = centers[idx]
+	return Rect2(c.x - sz * 0.5, c.y - sz * 0.5, sz, sz)
 
 func _get_skill_usage_hint(sid: String) -> String:
 	match sid:
 		"swift_combo":
 			return "좌클릭 3단 연타의 피니시 일격이 자동 강화됩니다."
 		"swift_pursuit":
-			return "[Shift] 회피 직후 1.6초 내 첫 공격이 고속 추격기로 발동합니다."
+			return "[SPACE] 회피 직후 1.6초 내 첫 공격이 고속 추격기로 발동합니다."
 		"swift_blood":
-			return "[F / E] 브루탈 어택 및 처형 적중 시 체력과 불씨를 즉시 흡수합니다."
+			return "[E] 브루탈 어택 및 처형 적중 시 체력과 불씨를 즉시 흡수합니다."
 		"guard_brink":
 			return "[우클릭] 적 공격 직전 가드(패링) 판정과 기력 파괴력이 상승합니다."
 		"guard_reflect":
@@ -8620,11 +8734,17 @@ func _get_skill_usage_hint(sid: String) -> String:
 		"guard_poise":
 			return "가드 유지 스태미나 소모가 줄고 가드 브레이크 회복 속도가 2배 빨라집니다."
 		"spirit_double":
-			return "불씨 2개 소모 [C] 불씨 방출이 2연속 초강력 기술로 진화합니다."
+			return "불씨 2개 소모 [F] 불씨 일섬이 2연속 초강력 기술로 진화합니다."
 		"spirit_brutal":
-			return "탈진한 적에게 [F / E] 브루탈 처형 시 치명타 피해와 주변 공포를 유발합니다."
+			return "탈진한 적에게 [E] 브루탈 처형 시 치명타 피해와 주변 공포를 유발합니다."
 		"spirit_phantom":
-			return "불씨 4개(7/7 완충 시 진 각성) 소모 [V] 불씨 점화 지속시간이 늘어나고 매 타격 파동이 방출됩니다."
+			return "불씨 4개(7/7 완충 시 Ω 메가 초월) 소모 [F] 각성 지속시간이 늘어나고 매 타격 파동이 방출됩니다."
+		"ks_stormweaver":
+			return "치명타가 터질 때마다 적들 사이로 보랏빛 연쇄 전격이 자동 튕깁니다!"
+		"ks_solar_bastion":
+			return "[우클릭] 가드·패링 성공 시 황금 태양 화염구 6발이 사방으로 방사됩니다!"
+		"ks_ashen_nova":
+			return "적을 처치할 때마다 시체 화염 대폭발 + 불씨 게이지가 추가 충전됩니다!"
 		_:
 			return "습득 즉시 영웅의 전투 기술에 영구 반영됩니다."
 
@@ -8657,7 +8777,7 @@ func _on_skill_tree_gui_input(ev: InputEvent) -> void:
 		var mp: Vector2 = (ev as InputEventMouseMotion).position
 		var prev_h: int = skill_tree_hover_idx
 		skill_tree_hover_idx = -1
-		for ni: int in range(9):
+		for ni: int in range(12):
 			if _get_skill_node_rect(ni).grow(8.0).has_point(mp):
 				skill_tree_hover_idx = ni
 				break
@@ -8683,7 +8803,7 @@ func _on_skill_tree_gui_input(ev: InputEvent) -> void:
 			if learn_r.has_point(mp_c):
 				_try_learn_skill_at(skill_tree_sel_idx)
 				return
-			for ni_c: int in range(9):
+			for ni_c: int in range(12):
 				if _get_skill_node_rect(ni_c).grow(8.0).has_point(mp_c):
 					if skill_tree_sel_idx == ni_c or mb.double_click:
 						_try_learn_skill_at(ni_c)
@@ -8742,8 +8862,8 @@ func _draw_skill_tree_canvas() -> void:
 
 	var total_sk_lv: int = GameState.get_total_skill_levels()
 	var m_rank: int = GameState.mastery_rank
-	c.draw_string(tfont, Vector2(172.0, 79.0), "%s  ·  고유 무술 수련" % str(hd_sk["name"]), HORIZONTAL_ALIGNMENT_LEFT, 560.0, 21, Color(1.0, 0.92, 0.64))
-	c.draw_string(font, Vector2(172.0, 100.0), "무기: %s   ·   무술 숙련 %d / 27   ·   잿빛 초월 +%d" % [str(hd_sk["weapon"]), total_sk_lv, m_rank], HORIZONTAL_ALIGNMENT_LEFT, 610.0, 12, Color(0.76, 0.75, 0.80))
+	c.draw_string(tfont, Vector2(172.0, 79.0), "%s  ·  성좌 패시브 스킬트리" % str(hd_sk["name"]), HORIZONTAL_ALIGNMENT_LEFT, 560.0, 21, Color(1.0, 0.92, 0.64))
+	c.draw_string(font, Vector2(172.0, 100.0), "무기: %s   ·   성좌 숙련 %d / 36   ·   잿빛 초월 +%d" % [str(hd_sk["weapon"]), total_sk_lv, m_rank], HORIZONTAL_ALIGNMENT_LEFT, 610.0, 12, Color(0.76, 0.75, 0.80))
 
 	# 보유 SP 문장 배지
 	var sp_pulse: float = 0.5 + 0.5 * sin(anim_clock * 4.2)
@@ -8761,58 +8881,80 @@ func _draw_skill_tree_canvas() -> void:
 
 	c.draw_line(Vector2(102.0, 120.0), Vector2(1178.0, 120.0), Color(0.78, 0.60, 0.28, 0.52), 1.4)
 
-	# 4) 좌측 3계통 연결 비주얼 스킬 트리 영역 (x: 108..738)
+	# 4) 좌측 PoE 2 스타일 성좌형 패시브 스킬 웹 (x: 108..740, 성운 오라 + 황금 연결망 + 12개 원형 메달 + 3대 키스톤!)
 	var tree_bg: Rect2 = Rect2(108.0, 134.0, 632.0, 520.0)
-	c.draw_rect(tree_bg, Color(0.032, 0.028, 0.048, 0.92))
-	c.draw_rect(tree_bg, Color(0.54, 0.44, 0.26, 0.48), false, 1.2)
+	c.draw_rect(tree_bg, Color(0.018, 0.022, 0.036, 0.97))
+	c.draw_rect(tree_bg, Color(0.62, 0.50, 0.28, 0.58), false, 1.4)
 
-	var col_xs: Array[float] = [214.0, 424.0, 634.0]
-	var row_ys: Array[float] = [232.0, 396.0, 560.0]
+	# 성좌 천구 배경 링 & 은하수 성운 클러스터 + 미세 별빛
+	var origin_c: Vector2 = Vector2(424.0, 612.0)
+	var web_ctr: Vector2 = Vector2(424.0, 396.0)
+	c.draw_arc(web_ctr, 232.0, 0.0, TAU, 64, Color(0.54, 0.44, 0.28, 0.14), 1.2)
+	c.draw_arc(web_ctr, 152.0, 0.0, TAU, 48, Color(0.46, 0.62, 0.72, 0.12), 1.0)
+	c.draw_circle(Vector2(226.0, 340.0), 118.0, Color(0.32, 0.18, 0.58, 0.10))
+	c.draw_circle(Vector2(424.0, 310.0), 124.0, Color(0.14, 0.48, 0.56, 0.11))
+	c.draw_circle(Vector2(622.0, 340.0), 118.0, Color(0.58, 0.20, 0.12, 0.10))
+	for st_i: int in range(32):
+		var stx: float = 122.0 + float((st_i * 197) % 604)
+		var sty: float = 148.0 + float((st_i * 131) % 492)
+		var sta: float = 0.20 + 0.35 * sin(anim_clock * 2.2 + float(st_i))
+		c.draw_circle(Vector2(stx, sty), 1.4 if st_i % 3 == 0 else 1.0, Color(0.92, 0.88, 0.72, sta))
+
+	# 3대 분기 상단 엠블럼 타이틀
+	var branch_hdrs: Array[Dictionary] = [
+		{"x": 212.0, "txt": "⚡ 폭풍 · 맹공 성좌", "col": Color(0.72, 0.50, 1.0)},
+		{"x": 424.0, "txt": "☀ 성화 · 수호 성좌", "col": Color(1.0, 0.86, 0.38)},
+		{"x": 636.0, "txt": "🔥 잿빛 · 불씨 성좌", "col": Color(1.0, 0.46, 0.22)}
+	]
+	for bh_d: Dictionary in branch_hdrs:
+		var bhx: float = float(bh_d["x"])
+		var bhc: Color = bh_d["col"] as Color
+		c.draw_string_outline(font, Vector2(bhx - 90.0, 158.0), str(bh_d["txt"]), HORIZONTAL_ALIGNMENT_CENTER, 180.0, 12, 3, Color(0.01, 0.01, 0.02, 0.94))
+		c.draw_string(font, Vector2(bhx - 90.0, 158.0), str(bh_d["txt"]), HORIZONTAL_ALIGNMENT_CENTER, 180.0, 12, bhc)
+
+	# 성좌 연결망 (Origin -> Tier1 -> Tier2 -> Tier3 -> Keystone + 클러스터 교차선!)
+	var web_edges: Array = [
+		[-1, 0], [-1, 3], [-1, 6],
+		[0, 1], [1, 2], [2, 9], [1, 9],
+		[3, 4], [4, 5], [5, 10],
+		[6, 7], [7, 8], [8, 11], [7, 11],
+		[0, 3], [3, 6], [2, 5], [5, 8]
+	]
+	for edge_v: Variant in web_edges:
+		var ed: Array = edge_v as Array
+		var ia: int = int(ed[0])
+		var ib: int = int(ed[1])
+		var pa: Vector2 = origin_c if ia < 0 else _get_skill_node_rect(ia).get_center()
+		var pb: Vector2 = _get_skill_node_rect(ib).get_center()
+		var lva: int = 1 if ia < 0 else (GameState.get_khazan_skill_level(str(sk_defs[ia]["id"])) if ia < sk_defs.size() else 0)
+		var lvb: int = GameState.get_khazan_skill_level(str(sk_defs[ib]["id"])) if ib < sk_defs.size() else 0
+		var is_lit: bool = (lva > 0 and lvb > 0)
+		var is_half: bool = (lva > 0 or lvb > 0)
+		c.draw_line(pa, pb, Color(0.06, 0.06, 0.09, 0.95), 5.0 if is_lit else 3.0)
+		if is_lit:
+			c.draw_line(pa, pb, Color(1.0, 0.84, 0.34, 0.42), 4.8)
+			c.draw_line(pa, pb, Color(1.0, 0.96, 0.72, 0.96), 2.2)
+			var ft_e: float = fmod(anim_clock * 0.75 + float(ia + ib) * 0.19, 1.0)
+			c.draw_circle(pa.lerp(pb, ft_e), 3.0, Color(1.0, 0.98, 0.82, 0.96))
+		elif is_half:
+			c.draw_line(pa, pb, Color(0.76, 0.62, 0.32, 0.48), 1.8)
+		else:
+			c.draw_line(pa, pb, Color(0.32, 0.34, 0.42, 0.38), 1.3)
+
+	# 하단 중앙 클래스 성좌 원점 (PoE 2 레드/골드 오리진 코어!)
+	c.draw_circle(origin_c, 22.0, Color(0.88, 0.22, 0.16, 0.22 + 0.10 * sp_pulse))
+	c.draw_circle(origin_c, 15.0, Color(0.18, 0.04, 0.05, 0.98))
+	c.draw_arc(origin_c, 15.0, 0.0, TAU, 24, Color(1.0, 0.84, 0.38, 0.96), 2.2)
+	c.draw_string(tfont, origin_c + Vector2(-12.0, 6.0), "Ω", HORIZONTAL_ALIGNMENT_CENTER, 24.0, 14, Color(1.0, 0.92, 0.60))
+
 	var roman_tags: Array[String] = ["I", "II", "III"]
-
-	# 각 계통(열) 헤더 + 텍스트 겹침 없는 수직 룬 에너지 연결선
-	for ci: int in range(3):
-		var bx: float = col_xs[ci]
-		var top_sk: Dictionary = sk_defs[ci * 3]
-		var b_col: Color = top_sk["col"] as Color
-		var b_name: String = str(top_sk["branch"])
-		var b_hdr: Rect2 = Rect2(bx - 82.0, 144.0, 164.0, 32.0)
-		c.draw_rect(b_hdr, Color(b_col.r * 0.16, b_col.g * 0.14, b_col.b * 0.18, 0.86))
-		c.draw_rect(b_hdr, Color(b_col.r, b_col.g, b_col.b, 0.62), false, 1.2)
-		c.draw_string(font, Vector2(b_hdr.position.x, b_hdr.position.y + 21.0), "◈  %s 계통" % b_name, HORIZONTAL_ALIGNMENT_CENTER, b_hdr.size.x, 13, Color(1.0, 0.94, 0.76))
-
-		# 수직 연결선 (노드 하단 텍스트 아래에서 시작해 다음 노드 상단까지 깔끔하게 연결!)
-		for seg: int in range(2):
-			var ni_a: int = ci * 3 + seg
-			var ni_b: int = ci * 3 + seg + 1
-			var lv_a: int = GameState.get_khazan_skill_level(str(sk_defs[ni_a]["id"]))
-			var lv_b: int = GameState.get_khazan_skill_level(str(sk_defs[ni_b]["id"]))
-			var y1: float = row_ys[seg] + 75.0
-			var y2: float = row_ys[seg + 1] - 42.0
-			var mid_y: float = (y1 + y2) * 0.5
-			c.draw_line(Vector2(bx, y1), Vector2(bx, y2), Color(0.14, 0.13, 0.20, 0.95), 6.0)
-			if lv_a > 0 and lv_b > 0:
-				c.draw_line(Vector2(bx, y1), Vector2(bx, y2), Color(b_col.r, b_col.g, b_col.b, 0.45), 4.2)
-				c.draw_line(Vector2(bx, y1), Vector2(bx, y2), Color(1.0, 0.88, 0.44, 0.96), 2.2)
-				var flow_t: float = fmod(anim_clock * 0.85 + float(ci) * 0.31 + float(seg) * 0.47, 1.0)
-				var fy: float = lerpf(y1, y2, flow_t)
-				c.draw_circle(Vector2(bx, fy), 3.6, Color(1.0, 0.95, 0.68, 0.95))
-			elif lv_a > 0 or lv_b > 0:
-				c.draw_line(Vector2(bx, y1), Vector2(bx, y2), Color(0.84, 0.68, 0.32, 0.62), 2.0)
-			else:
-				c.draw_line(Vector2(bx, y1), Vector2(bx, y2), Color(0.32, 0.30, 0.38, 0.65), 1.6)
-			var j_col: Color = Color(1.0, 0.88, 0.42, 0.98) if (lv_a > 0 and lv_b > 0) else (Color(0.76, 0.60, 0.30, 0.72) if (lv_a > 0 or lv_b > 0) else Color(0.32, 0.30, 0.38, 0.85))
-			var j_poly: PackedVector2Array = PackedVector2Array([
-				Vector2(bx, mid_y - 4.5), Vector2(bx + 4.5, mid_y),
-				Vector2(bx, mid_y + 4.5), Vector2(bx - 4.5, mid_y)
-			])
-			c.draw_colored_polygon(j_poly, j_col)
-
-	# 9개 스킬 아이콘 노드 렌더링 (Lv.1 ~ Lv.3 MAX)
-	for ni: int in range(9):
+	var node_cnt: int = mini(12, sk_defs.size())
+	# 12개 원형 성좌 메달 노드 렌더링 (0~8: 영웅 무술 / 9~11: 대형 키스톤!)
+	for ni: int in range(node_cnt):
 		var sk: Dictionary = sk_defs[ni]
 		var sid: String = str(sk["id"])
 		var b_col_n: Color = sk["col"] as Color
+		var is_ks: bool = bool(sk.get("keystone", false)) or ni >= 9
 		var sk_lv: int = GameState.get_khazan_skill_level(sid)
 		var is_learned: bool = sk_lv > 0
 		var is_maxed: bool = sk_lv >= 3
@@ -8821,63 +8963,66 @@ func _draw_skill_tree_canvas() -> void:
 		var is_hov: bool = (ni == skill_tree_hover_idx)
 		var nr: Rect2 = _get_skill_node_rect(ni)
 		var nctr: Vector2 = nr.get_center()
+		var nrad: float = nr.size.x * 0.5
 
+		if is_ks:
+			# 키스톤 대형 오라 후광 + 회전 룬 링!
+			c.draw_circle(nctr, nrad + 14.0, Color(b_col_n.r, b_col_n.g, b_col_n.b, (0.24 if is_learned else 0.12) + 0.06 * sp_pulse))
+			c.draw_arc(nctr, nrad + 7.0, anim_clock * 0.55, anim_clock * 0.55 + PI * 1.45, 32, Color(1.0, 0.88, 0.42, 0.72 if is_learned else 0.36), 1.6)
 		if is_sel:
-			c.draw_rect(nr.grow(5.5), Color(1.0, 0.84, 0.36, 0.24 + 0.12 * sp_pulse))
+			c.draw_circle(nctr, nrad + 8.0, Color(1.0, 0.88, 0.38, 0.30 + 0.14 * sp_pulse))
 		elif is_hov:
-			c.draw_rect(nr.grow(4.0), Color(b_col_n.r, b_col_n.g, b_col_n.b, 0.22))
-		elif is_maxed:
-			c.draw_rect(nr.grow(3.0), Color(1.0, 0.82, 0.32, 0.22))
+			c.draw_circle(nctr, nrad + 6.0, Color(b_col_n.r, b_col_n.g, b_col_n.b, 0.28))
 		elif is_learned:
-			c.draw_rect(nr.grow(2.5), Color(0.86, 0.70, 0.30, 0.14))
+			c.draw_circle(nctr, nrad + 4.5, Color(1.0, 0.84, 0.34, 0.18))
 
 		if skill_tree_flash_idx == ni and skill_tree_flash_t > 0.0:
 			var fp: float = 1.0 - (skill_tree_flash_t / 0.72)
-			c.draw_arc(nctr, 38.0 + fp * 44.0, 0.0, TAU, 32, Color(1.0, 0.90, 0.48, (1.0 - fp) * 0.95), 4.0)
+			c.draw_arc(nctr, nrad + fp * 44.0, 0.0, TAU, 32, Color(1.0, 0.90, 0.48, (1.0 - fp) * 0.95), 4.0)
 
-		c.draw_rect(nr, Color(0.03, 0.025, 0.045, 0.98))
+		# 원형 메달 소켓 배경
+		c.draw_circle(nctr, nrad, Color(0.035, 0.030, 0.055, 0.98))
 		var icon_tex: Texture2D = skill_icons.get(sid, null) as Texture2D
-		var inner_r: Rect2 = Rect2(nr.position + Vector2(3.5, 3.5), nr.size - Vector2(7.0, 7.0))
 		if icon_tex != null:
-			var ic_tint: Color = Color.WHITE if (is_learned or can_up or is_sel or is_hov) else Color(0.54, 0.52, 0.62, 0.90)
-			c.draw_texture_rect(icon_tex, inner_r, false, ic_tint)
+			var ir_s: float = nrad * 1.38
+			var ic_tint: Color = Color.WHITE if (is_learned or can_up or is_sel or is_hov) else Color(0.56, 0.54, 0.64, 0.88)
+			c.draw_texture_rect(icon_tex, Rect2(nctr - Vector2(ir_s * 0.5, ir_s * 0.5), Vector2(ir_s, ir_s)), false, ic_tint)
+		else:
+			# 키스톤 전용 상징 문장 (번개 / 태양 / 초신성!)
+			var ks_sym: String = "⚡" if sid == "ks_stormweaver" else ("☀" if sid == "ks_solar_bastion" else "🔥")
+			c.draw_circle(nctr, nrad * 0.74, Color(b_col_n.r * 0.28, b_col_n.g * 0.24, b_col_n.b * 0.32, 0.95))
+			c.draw_string_outline(tfont, nctr + Vector2(-18.0, 9.0), ks_sym, HORIZONTAL_ALIGNMENT_CENTER, 36.0, 22, 4, Color(0.02, 0.01, 0.03, 0.96))
+			c.draw_string(tfont, nctr + Vector2(-18.0, 9.0), ks_sym, HORIZONTAL_ALIGNMENT_CENTER, 36.0, 22, Color(1.0, 0.96, 0.80) if (is_learned or can_up) else Color(0.70, 0.68, 0.78))
 
-		if (not is_learned) and (not can_up):
-			c.draw_rect(inner_r, Color(0.02, 0.02, 0.04, 0.34))
-
-		var f_col: Color = Color(1.0, 0.88, 0.40, 0.98) if is_maxed else (
-			Color(1.0, 0.92, 0.52, 0.98) if is_sel else (
-				Color(0.88, 0.74, 0.38, 0.94) if is_learned else (
-					Color(b_col_n.r, b_col_n.g, b_col_n.b, 0.85) if (can_up or is_hov) else Color(0.36, 0.34, 0.42, 0.84)
+		var f_col: Color = Color(1.0, 0.90, 0.42, 0.98) if is_maxed else (
+			Color(1.0, 0.94, 0.56, 0.98) if is_sel else (
+				Color(0.94, 0.78, 0.36, 0.96) if is_learned else (
+					Color(b_col_n.r, b_col_n.g, b_col_n.b, 0.88) if (can_up or is_hov) else Color(0.42, 0.40, 0.48, 0.85)
 				)
 			)
 		)
-		c.draw_rect(nr, f_col, false, 2.6 if (is_sel or is_maxed) else 1.8)
-		c.draw_rect(inner_r, Color(1.0, 0.96, 0.80, 0.25 if is_learned else 0.12), false, 1.0)
+		c.draw_arc(nctr, nrad, 0.0, TAU, 32, f_col, 3.0 if (is_sel or is_ks or is_maxed) else 2.0)
+		c.draw_arc(nctr, nrad - 3.5, 0.0, TAU, 28, Color(1.0, 0.96, 0.80, 0.30 if is_learned else 0.14), 1.0)
+		if is_ks or is_maxed:
+			for ka: float in [0.0, PI * 0.5, PI, PI * 1.5]:
+				c.draw_circle(nctr + Vector2(cos(ka), sin(ka)) * nrad, 3.2, Color(1.0, 0.92, 0.52, 0.98))
 
-		# 좌상단 단축키 [1~9]
-		var kc_r: Rect2 = Rect2(nr.position + Vector2(3.0, 3.0), Vector2(17.0, 15.0))
-		c.draw_rect(kc_r, Color(0.04, 0.035, 0.06, 0.92))
-		c.draw_rect(kc_r, Color(f_col.r, f_col.g, f_col.b, 0.72), false, 1.0)
-		c.draw_string(font, kc_r.position + Vector2(0.0, 12.0), str(ni + 1), HORIZONTAL_ALIGNMENT_CENTER, kc_r.size.x, 10, Color(0.96, 0.92, 0.78))
-
-		# 우상단 등급 배지 (Lv.1 / Lv.2 / MAX)
+		# 등급 배지 (우상단)
 		if is_learned:
-			var lv_r: Rect2 = Rect2(nr.position.x + nr.size.x - 28.0, nr.position.y + 3.0, 25.0, 15.0)
-			c.draw_rect(lv_r, Color(0.24, 0.15, 0.04, 0.96) if is_maxed else Color(0.08, 0.16, 0.11, 0.95))
-			c.draw_rect(lv_r, Color(1.0, 0.88, 0.40, 0.98) if is_maxed else Color(0.56, 0.90, 0.64, 0.90), false, 1.0)
-			c.draw_string(font, lv_r.position + Vector2(0.0, 11.5), "MAX" if is_maxed else "Lv%d" % sk_lv, HORIZONTAL_ALIGNMENT_CENTER, lv_r.size.x, 9, Color(1.0, 0.95, 0.62) if is_maxed else Color(0.72, 0.98, 0.78))
+			var lv_c: Vector2 = nctr + Vector2(nrad * 0.72, -nrad * 0.72)
+			c.draw_circle(lv_c, 10.5, Color(0.24, 0.15, 0.04, 0.98) if is_maxed else Color(0.08, 0.18, 0.12, 0.98))
+			c.draw_arc(lv_c, 10.5, 0.0, TAU, 16, Color(1.0, 0.88, 0.40, 0.98) if is_maxed else Color(0.56, 0.92, 0.66, 0.95), 1.4)
+			c.draw_string(font, lv_c + Vector2(-10.0, 3.5), "★" if is_maxed else str(sk_lv), HORIZONTAL_ALIGNMENT_CENTER, 20.0, 9, Color(1.0, 0.95, 0.62) if is_maxed else Color(0.76, 0.98, 0.82))
 		elif can_up:
-			var sp_dot_c: Vector2 = Vector2(nr.position.x + nr.size.x - 9.0, nr.position.y + 9.0)
-			c.draw_circle(sp_dot_c, 5.0 + sp_pulse * 1.4, Color(1.0, 0.82, 0.30, 0.40))
-			c.draw_circle(sp_dot_c, 3.8, Color(1.0, 0.90, 0.46, 0.96))
+			var sp_dot_c: Vector2 = nctr + Vector2(nrad * 0.74, -nrad * 0.74)
+			c.draw_circle(sp_dot_c, 4.5 + sp_pulse * 1.3, Color(1.0, 0.84, 0.32, 0.45))
+			c.draw_circle(sp_dot_c, 3.2, Color(1.0, 0.92, 0.50, 0.98))
 
-		# 노드 하단 스킬명 + 별 등급 (연결선 위에 깔끔히 정돈)
-		var nm_col: Color = Color(1.0, 0.94, 0.68) if (is_sel or is_maxed) else (Color(0.92, 0.90, 0.86) if (is_learned or can_up) else Color(0.62, 0.62, 0.68))
-		c.draw_string(font, Vector2(nctr.x - 94.0, nr.position.y + nr.size.y + 15.0), str(sk["name"]), HORIZONTAL_ALIGNMENT_CENTER, 188.0, 12, nm_col)
-		var stars_s: String = "★★★ MAX" if is_maxed else ("★★☆ Lv.2" if sk_lv == 2 else ("★☆☆ Lv.1" if sk_lv == 1 else ("TIER %s · SP 1" % roman_tags[ni % 3] if can_up else "TIER %s" % roman_tags[ni % 3])))
-		var sub_col: Color = Color(1.0, 0.88, 0.42) if is_maxed else (Color(0.56, 0.94, 0.66) if is_learned else (Color(0.95, 0.78, 0.36) if can_up else Color(0.46, 0.46, 0.54)))
-		c.draw_string(font, Vector2(nctr.x - 90.0, nr.position.y + nr.size.y + 30.0), stars_s, HORIZONTAL_ALIGNMENT_CENTER, 180.0, 10, sub_col)
+		# 노드 하단 깔끔한 이름 표기
+		var nm_col: Color = Color(1.0, 0.95, 0.70) if (is_sel or is_maxed or is_ks) else (Color(0.92, 0.90, 0.86) if (is_learned or can_up) else Color(0.64, 0.64, 0.70))
+		var nm_y: float = nctr.y + nrad + (19.0 if is_ks else 15.0)
+		c.draw_string_outline(font, Vector2(nctr.x - 74.0, nm_y), str(sk["name"]), HORIZONTAL_ALIGNMENT_CENTER, 148.0, 11 if not is_ks else 12, 3, Color(0.01, 0.01, 0.02, 0.95))
+		c.draw_string(font, Vector2(nctr.x - 74.0, nm_y), str(sk["name"]), HORIZONTAL_ALIGNMENT_CENTER, 148.0, 11 if not is_ks else 12, nm_col)
 
 	# 5) 우측 상세 인스펙터 패널 (x: 758..1172)
 	var insp_r: Rect2 = Rect2(758.0, 134.0, 414.0, 520.0)
@@ -8902,6 +9047,10 @@ func _draw_skill_tree_canvas() -> void:
 	var big_tex: Texture2D = skill_icons.get(sel_sid, null) as Texture2D
 	if big_tex != null:
 		c.draw_texture_rect(big_tex, Rect2(big_r.position + Vector2(4.0, 4.0), big_r.size - Vector2(8.0, 8.0)), false)
+	else:
+		var ks_sym_b: String = "⚡" if sel_sid == "ks_stormweaver" else ("☀" if sel_sid == "ks_solar_bastion" else "🔥")
+		c.draw_circle(big_c, 32.0, Color(sel_bcol.r * 0.28, sel_bcol.g * 0.24, sel_bcol.b * 0.34, 0.96))
+		c.draw_string(tfont, big_c + Vector2(-24.0, 12.0), ks_sym_b, HORIZONTAL_ALIGNMENT_CENTER, 48.0, 30, Color(1.0, 0.96, 0.80))
 	c.draw_rect(big_r, Color(1.0, 0.88, 0.42, 0.98) if sel_maxed else sel_bcol, false, 2.4)
 
 	# 실시간 라이브 무술 시연 미니 아레나
@@ -8957,6 +9106,37 @@ func _draw_skill_tree_canvas() -> void:
 			for oi_p: int in range(7):
 				var oa_p: float = anim_clock * 2.6 + float(oi_p) * (TAU / 7.0)
 				c.draw_circle(h_pos + Vector2(cos(oa_p) * 28.0, sin(oa_p) * 14.0), 3.0, Color(1.0, 0.82, 0.34, 0.90))
+	elif sel_sid == "ks_stormweaver":
+		# PoE 2 이미지 1번 스타일: 회전 공격 + 사방 보랏빛 연쇄 전격!
+		h_pos = h_base + Vector2(sin(lp * PI) * 22.0, 0.0)
+		if lp >= 0.22 and lp <= 0.78:
+			d_hit = sin(((lp - 0.22) / 0.56) * PI)
+			var pts_k: PackedVector2Array = PackedVector2Array()
+			for ki: int in range(7):
+				var kf: float = float(ki) / 6.0
+				var kp: Vector2 = h_pos.lerp(d_base, kf) + Vector2(0.0, sin(anim_clock * 32.0 + float(ki) * 2.3) * (12.0 if ki > 0 and ki < 6 else 0.0))
+				pts_k.append(kp)
+			c.draw_polyline(pts_k, Color(0.68, 0.38, 1.0, 0.92 * d_hit), 4.2)
+			c.draw_polyline(pts_k, Color(0.95, 0.90, 1.0, 0.96 * d_hit), 1.8)
+			c.draw_arc(d_base, 26.0, 0.0, TAU, 18, Color(0.72, 0.44, 1.0, 0.72 * d_hit), 2.2)
+	elif sel_sid == "ks_solar_bastion":
+		# PoE 2 이미지 7번 스타일: 패링 반격 + 6발 황금 태양 화염구 방사!
+		if lp >= 0.25 and lp <= 0.85:
+			var sp_p: float = (lp - 0.25) / 0.60
+			d_hit = sin(sp_p * PI)
+			for oi_s: int in range(6):
+				var oa_s: float = float(oi_s) * (TAU / 6.0) + sp_p * 1.4
+				var op_s: Vector2 = h_pos + Vector2(cos(oa_s), sin(oa_s) * 0.65) * (16.0 + sp_p * 74.0)
+				c.draw_circle(op_s, 8.0, Color(1.0, 0.58, 0.14, 0.48 * d_hit))
+				c.draw_circle(op_s, 4.4, Color(1.0, 0.95, 0.66, 0.96 * d_hit))
+	elif sel_sid == "ks_ashen_nova":
+		# PoE 2 이미지 5번 스타일: 처치 시 화염 시체 대폭발!
+		h_pos = h_base.lerp(d_base - Vector2(36.0, 0.0), sin(clampf(lp / 0.45, 0.0, 1.0) * PI))
+		if lp >= 0.35 and lp <= 0.90:
+			var np_k: float = (lp - 0.35) / 0.55
+			d_hit = 1.0 - np_k
+			c.draw_circle(d_base, 14.0 + np_k * 52.0, Color(1.0, 0.36, 0.10, 0.36 * d_hit))
+			c.draw_arc(d_base, 16.0 + np_k * 54.0, 0.0, TAU, 24, Color(1.0, 0.80, 0.28, 0.92 * d_hit), 3.6)
 	else:
 		# swift_combo / swift_blood / spirit_brutal
 		var lunge: float = sin(clampf((lp - 0.22) / 0.44, 0.0, 1.0) * PI)
@@ -8987,7 +9167,7 @@ func _draw_skill_tree_canvas() -> void:
 		c.draw_circle(h_pos, 14.0, h_col)
 
 	# 계통 배지 & 스킬 이름 & 숙련도 배지
-	var tier_lbl: String = "%s 계통  ·  TIER %s" % [str(sel_sk["branch"]), roman_tags[skill_tree_sel_idx % 3]]
+	var tier_lbl: String = "✦ POE KEYSTONE  ·  핵심 초월 성좌" if bool(sel_sk.get("keystone", false)) else ("%s 계통  ·  TIER %s" % [str(sel_sk["branch"]), roman_tags[skill_tree_sel_idx % 3]])
 	c.draw_string(font, Vector2(insp_r.position.x + 16.0, 294.0), tier_lbl, HORIZONTAL_ALIGNMENT_CENTER, insp_r.size.x - 32.0, 12, sel_bcol)
 	c.draw_string(tfont, Vector2(insp_r.position.x + 16.0, 320.0), str(sel_sk["name"]), HORIZONTAL_ALIGNMENT_CENTER, insp_r.size.x - 32.0, 20, Color(1.0, 0.94, 0.72))
 
@@ -9117,6 +9297,8 @@ func _get_bag_cell_rect(idx: int) -> Rect2:
 
 func _get_gear_rarity_color(rarity: String) -> Color:
 	match rarity:
+		"고유":
+			return Color(0.96, 0.52, 0.18)
 		"전설":
 			return Color(1.0, 0.78, 0.24)
 		"영웅":
@@ -10920,6 +11102,8 @@ func _update_hud(dt: float) -> void:
 		"diablo_map_bought": stage_map_bought,
 		"diablo_map_shortcut": shortcut_gate_open,
 		"diablo_map_stage_title": str(STAGE_INFO[current_stage_idx]["title"]),
+		"diablo_map_stage_idx": current_stage_idx,
+		"diablo_map_bg": stage_bg_texs[current_stage_idx] if current_stage_idx < stage_bg_texs.size() else null,
 		"diablo_map_env": str(STAGE_INFO[current_stage_idx]["env_name"]),
 		"diablo_map_lore": str(STAGE_INFO[current_stage_idx]["lore"]),
 		"map_hover_idx": map_hover_idx,

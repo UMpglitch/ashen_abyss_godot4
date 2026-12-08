@@ -176,6 +176,23 @@ const KHAZAN_SKILLS: Array[Dictionary] = [
 	{"id": "spirit_brutal", "branch": "🔥 불씨", "name": "브루탈 처형 숙련", "cost": 1, "col": Color(0.96, 0.44, 0.20), "desc": "탈진 적 [F/E] 브루탈 어택 피해 +50% · 주변 적 공포 경직"},
 	{"id": "spirit_phantom", "branch": "🔥 불씨", "name": "일곱 번째 불씨 극의", "cost": 1, "col": Color(0.96, 0.44, 0.20), "desc": "[V] 불씨 점화·진 각성 지속 +4초 · 공격마다 불씨 검기 파동 방출"}
 ]
+const POE_KEYSTONE_SKILLS: Array[Dictionary] = [
+	{"id": "ks_stormweaver", "branch": "⚡ 키스톤", "name": "폭풍 연쇄", "cost": 1, "keystone": true, "col": Color(0.68, 0.44, 1.0), "desc": "[핵심 키스톤] 모든 공격 치명타 시 주변 적 3명에게 보랏빛 연쇄 전격(공격력 65%) 자동 발동!"},
+	{"id": "ks_solar_bastion", "branch": "☀ 키스톤", "name": "성화의 성채", "cost": 1, "keystone": true, "col": Color(1.0, 0.84, 0.34), "desc": "[핵심 키스톤] 가드·패링 성공 시 사방으로 황금 태양 화염구 6발 방사 · 받는 피해 -15%!"},
+	{"id": "ks_ashen_nova", "branch": "🔥 키스톤", "name": "잿빛 초신성", "cost": 1, "keystone": true, "col": Color(1.0, 0.42, 0.18), "desc": "[핵심 키스톤] 적 처치 시 화염 시체 대폭발(공격력 95%) · 불씨 게이지 +0.35 추가 충전!"}
+]
+
+const POE_UNIQUE_ITEMS: Array[Dictionary] = [
+	{"id": "u_behemoth_carapace", "name": "심연 베히모스의 가시 흉갑", "slot": "armor", "icon": "eq_armor", "atk": 4.0, "def": 18.0, "hp": 65.0, "spd": 0.0, "crit": 0.0, "rh": 20, "rc": 15, "rk": 10, "req": "all", "mod": "behemoth_thorns", "desc": "✦ 고유 효과: 피격 시 바위 가시 충격파 반사 (공격력 110%) · 거대 베히모스의 난공불락 갑주"},
+	{"id": "u_storm_gauntlets", "name": "폭풍군주의 연쇄 건틀릿", "slot": "gloves", "icon": "eq_gloves", "atk": 12.0, "def": 4.0, "hp": 22.0, "spd": 8.0, "crit": 0.10, "rh": 0, "rc": 15, "rk": 10, "req": "all", "mod": "storm_chain", "desc": "✦ 고유 효과: 치명타 시 적들 사이로 보랏빛 연쇄 전격 3연쇄 발동!"},
+	{"id": "u_solar_ring", "name": "성화 거신의 태양 반지", "slot": "ring", "icon": "eq_ring", "atk": 14.0, "def": 3.0, "hp": 24.0, "spd": 0.0, "crit": 0.05, "rh": 25, "rc": 0, "rk": 0, "req": "all", "mod": "solar_q_orbs", "desc": "✦ 고유 효과: [Q] 비기 시전 시 불타는 황금 태양 화염구 6발 추가 방사!"},
+	{"id": "u_blood_eye_amulet", "name": "핏빛 심연의 눈 아뮬렛", "slot": "amulet", "icon": "eq_amulet", "atk": 11.0, "def": 2.0, "hp": 42.0, "spd": 0.0, "crit": 0.04, "rh": 10, "rc": 0, "rk": 25, "req": "all", "mod": "blood_corpse_nova", "desc": "✦ 고유 효과: 적 처치 시 화염 시체 대폭발 + 최대 체력 5% 즉시 흡혈!"},
+	{"id": "u_antler_crown", "name": "원시 사슴왕의 뿔관", "slot": "helm", "icon": "eq_helm", "atk": 8.0, "def": 9.0, "hp": 48.0, "spd": 26.0, "crit": 0.04, "rh": 10, "rc": 20, "rk": 15, "req": "all", "mod": "antler_haste", "desc": "✦ 고유 효과: [Q] 고유 비기 쿨타임 -20% · 초고속 기동 가속!"},
+	{"id": "u_seraph_helm", "name": "천공 날개의 성광 투구", "slot": "helm", "icon": "eq_helm", "atk": 6.0, "def": 14.0, "hp": 52.0, "spd": 6.0, "crit": 0.03, "rh": 20, "rc": 15, "rk": 20, "req": "all", "mod": "seraph_parry_orbs", "desc": "✦ 고유 효과: 가드·패링 성공 시 황금 태양구체 4발 방사 + 성광 +25%!"},
+	{"id": "u_reaper_belt", "name": "사신의 뼈사슬 허리띠", "slot": "belt", "icon": "eq_belt", "atk": 10.0, "def": 6.0, "hp": 55.0, "spd": 6.0, "crit": 0.06, "rh": 0, "rc": 10, "rk": 30, "req": "all", "mod": "reaper_lowhp", "desc": "✦ 고유 효과: 체력 50% 이하 시 공격력 +30% · 치명타 +15% 광폭 발동!"},
+	{"id": "u_frostwing_boots", "name": "서리 날개의 장화", "slot": "boots", "icon": "eq_boots", "atk": 5.0, "def": 7.0, "hp": 28.0, "spd": 36.0, "crit": 0.04, "rh": 0, "rc": 30, "rk": 10, "req": "all", "mod": "frost_dash", "desc": "✦ 고유 효과: [SPACE] 회피 대시 시 빙결 충격파 폭발 · 스태미나 소모 -22%!"}
+]
+
 var best_clear_sec: float = 0.0
 var best_combo: int = 0
 var finisher_kills: int = 0
@@ -608,6 +625,8 @@ func get_total_skill_levels() -> int:
 	var total: int = 0
 	for sk: Dictionary in KHAZAN_SKILLS:
 		total += get_khazan_skill_level(str(sk["id"]))
+	for ks: Dictionary in POE_KEYSTONE_SKILLS:
+		total += get_khazan_skill_level(str(ks["id"]))
 	return total
 
 func get_hero_skill_defs(hid: String = "") -> Array[Dictionary]:
@@ -699,6 +718,8 @@ func get_hero_skill_defs(hid: String = "") -> Array[Dictionary]:
 			var d: Dictionary = (item_v as Dictionary).duplicate()
 			d["cost"] = 1
 			out.append(d)
+	for ks_d: Dictionary in POE_KEYSTONE_SKILLS:
+		out.append(ks_d.duplicate())
 	return out
 
 func learn_khazan_skill(sid: String) -> Dictionary:
@@ -1350,11 +1371,30 @@ func enchant_equipped_slot(slot_key: String) -> Dictionary:
 	save_game()
 	return {"ok": true, "success": false, "msg": "주문서 빛이 흩어졌습니다... (장비 보호 유지 · 현재 +%d)" % enc}
 
+func has_unique_mod(mod_id: String) -> bool:
+	for sl_v: Variant in equipped_gear.keys():
+		var it_v: Variant = equipped_gear[sl_v]
+		if it_v is Dictionary and str((it_v as Dictionary).get("unique_mod", "")) == mod_id:
+			return true
+	return false
+
+func roll_poe_unique_item(forced_idx: int = -1) -> Dictionary:
+	var idx: int = forced_idx if (forced_idx >= 0 and forced_idx < POE_UNIQUE_ITEMS.size()) else (randi() % POE_UNIQUE_ITEMS.size())
+	var u: Dictionary = POE_UNIQUE_ITEMS[idx]
+	var g: Dictionary = _make_gear(
+		"uniq_" + str(gear_uid_seq) + "_" + str(u["id"]),
+		str(u["name"]), str(u["slot"]), str(u["icon"]), "고유", 0,
+		float(u["atk"]), float(u["def"]), float(u["hp"]), float(u["spd"]), float(u["crit"]),
+		str(u["desc"]), int(u["rh"]), int(u["rc"]), int(u["rk"]), str(u["req"])
+	)
+	g["unique_mod"] = str(u["mod"])
+	return g
+
 func roll_diablo_gear_drop(stage_num: int, source: String = "mob") -> Dictionary:
-	# 디아블로 / POE 스타일 크로스 클래스 랜덤 장비 생성기:
-	# 1) 높은 등급일수록 극도로 희귀한 드랍 피라미드
-	# 2) 무기/방어구는 7클래스 중 완전 랜덤 클래스 전용 (현재 영웅 편향 ZERO!)
-	# 3) 악세사리(목걸이/반지/허리띠)는 전 클래스 공용!
+	# 디아블로 / POE 2 스타일 크로스 클래스 랜덤 장비 + 고유(Unique) 신화 아이템 드랍!
+	var u_chance: float = 0.18 if source == "boss" else (0.09 if source == "elite" else 0.025)
+	if randf() < u_chance:
+		return roll_poe_unique_item()
 	var r_roll: float = randf()
 	var rarity: String = "일반"
 	if source == "boss":
