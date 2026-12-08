@@ -132,8 +132,8 @@ var cleared_stages: int = 0
 
 var level: int = 1
 var xp: int = 0
-var xp_to_next: int = 100
-var sp: int = 2
+var xp_to_next: int = 180
+var sp: int = 1
 
 var hp: float = 165.0
 var max_hp: float = 165.0
@@ -296,7 +296,7 @@ func reset_for_new_game() -> void:
 
 func _make_default_progress() -> Dictionary:
 	return {
-		"level": 1, "xp": 0, "xp_to_next": 100, "sp": 2,
+		"level": 1, "xp": 0, "xp_to_next": 180, "sp": 1,
 		"bonus_hp": 0.0, "bonus_atk": 0.0, "bonus_spd": 0.0,
 		"bonus_crit": 0.0, "bonus_def": 0.0
 	}
@@ -392,7 +392,8 @@ func add_kill(is_boss: bool, stage_num: int = 0) -> bool:
 	total_kills += 1
 	if is_boss and stage_num > cleared_stages:
 		cleared_stages = stage_num
-	var xp_gain: int = 120 + stage_num * 45 if is_boss else 28 + stage_num * 10
+	# 하드코어 성장 곡선: 보스/일반 처치 XP 대폭 절제 (체감 성장 속도 정상화!)
+	var xp_gain: int = 80 + stage_num * 28 if is_boss else 10 + stage_num * 4
 	var leveled: bool = gain_xp(xp_gain)
 	save_game()
 	return leveled
@@ -401,7 +402,7 @@ func use_potion() -> bool:
 	if potions <= 0 or hp >= max_hp:
 		return false
 	potions -= 1
-	var heal_amt: float = maxf(65.0, roundf(max_hp * 0.45))
+	var heal_amt: float = maxf(48.0, roundf(max_hp * 0.34))
 	heal_hp(heal_amt)
 	return true
 
@@ -819,8 +820,8 @@ func gain_xp(amount: int) -> bool:
 	while int(p["xp"]) >= int(p["xp_to_next"]):
 		p["xp"] = int(p["xp"]) - int(p["xp_to_next"])
 		p["level"] = int(p["level"]) + 1
-		p["sp"] = int(p["sp"]) + 2
-		p["xp_to_next"] = int(roundf(float(p["xp_to_next"]) * 1.32))
+		p["sp"] = int(p["sp"]) + 1
+		p["xp_to_next"] = int(roundf(float(p["xp_to_next"]) * 1.48))
 		leveled = true
 	recalc_stats(leveled)
 	if leveled:

@@ -82,13 +82,32 @@ func _setup_audio_bus() -> void:
 		AudioServer.set_bus_effect_enabled(bgm_bus_idx, 0, false)
 		# 1번 슬롯: 다크판타지 오케스트라 콘서트홀 공간감 리버브
 		reverb_fx = AudioEffectReverb.new()
-		reverb_fx.room_size = 0.42
-		reverb_fx.damping = 0.48
-		reverb_fx.spread = 0.85
-		reverb_fx.wet = 0.13
+		reverb_fx.room_size = 0.46
+		reverb_fx.damping = 0.44
+		reverb_fx.spread = 0.90
+		reverb_fx.wet = 0.15
 		reverb_fx.dry = 0.92
 		AudioServer.add_bus_effect(bgm_bus_idx, reverb_fx, 1)
 		AudioServer.set_bus_effect_enabled(bgm_bus_idx, 1, true)
+		# 2번 슬롯: 6밴드 오케스트라 마스터링 EQ (저역 첼로·팀파니 무게감 + 고역 합창/현악 광채!)
+		var eq_fx: AudioEffectEQ6 = AudioEffectEQ6.new()
+		eq_fx.set_band_gain_db(0, 2.2)  # 32Hz 서브 저음
+		eq_fx.set_band_gain_db(1, 2.8)  # 100Hz 팀파니·첼로 펀치
+		eq_fx.set_band_gain_db(2, -1.0) # 320Hz 탁함 정리
+		eq_fx.set_band_gain_db(3, 0.4)  # 1kHz 멜로디 윤곽
+		eq_fx.set_band_gain_db(4, 1.8)  # 3.2kHz 브라스·합창 존재감
+		eq_fx.set_band_gain_db(5, 2.2)  # 10kHz 공기감 광채
+		AudioServer.add_bus_effect(bgm_bus_idx, eq_fx, 2)
+		AudioServer.set_bus_effect_enabled(bgm_bus_idx, 2, true)
+		# 3번 슬롯: 마스터 글루 컴프레서 (보스전 웅장한 펀치 유지 + 클리핑 방지!)
+		var comp_fx: AudioEffectCompressor = AudioEffectCompressor.new()
+		comp_fx.threshold = -10.0
+		comp_fx.ratio = 2.6
+		comp_fx.attack_us = 18000.0
+		comp_fx.release_ms = 180.0
+		comp_fx.gain = 1.6
+		AudioServer.add_bus_effect(bgm_bus_idx, comp_fx, 3)
+		AudioServer.set_bus_effect_enabled(bgm_bus_idx, 3, true)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
@@ -180,7 +199,7 @@ func play_track(track_key: String) -> void:
 		"stage5":
 			base_track_db = -5.8
 		"boss":
-			base_track_db = -4.2
+			base_track_db = -3.0
 		_:
 			base_track_db = -7.0
 
