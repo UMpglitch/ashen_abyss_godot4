@@ -205,6 +205,7 @@ var mode: Mode = Mode.TITLE
 var title_clock: float = 0.0
 var title_boot_done: bool = false
 var title_boot_t: float = 0.0
+var title_boot_sfx_played: bool = false
 var title_menu_unlocked: bool = false
 var title_ignition_t: float = 0.0
 var prologue_idx: int = 0
@@ -787,7 +788,7 @@ func _img_to_bg_tex(img: Image) -> Texture2D:
 	return ImageTexture.create_from_image(img)
 
 func _load_art_assets() -> void:
-	title_cover_tex = _img_to_bg_tex(_load_image_auto(["title_cover"]))
+	title_cover_tex = _img_to_bg_tex(_load_image_auto(["title_cover_clean", "title_cover"]))
 	title_art_tex = _img_to_bg_tex(_load_image_auto(["title_key_art"]))
 	if title_cover_tex == null:
 		title_cover_tex = title_art_tex
@@ -863,14 +864,8 @@ func _load_art_assets() -> void:
 		if hp_img != null and not hp_img.is_empty():
 			prop_textures[pk_h] = ImageTexture.create_from_image(hp_img)
 
-	# anim_paladin.png (4x2): 0~3 걷기, 4 대기, 5 공격준비, 6 성광참 베기, 7 방패/대시
-	var pal_anim_img: Image = _load_image_auto(["anim_paladin"])
-	paladin_anim_frames = _slice_image(pal_anim_img, 4, 2, 160)
-	if paladin_anim_frames.size() >= 8:
-		hero_anim_frames["paladin"] = paladin_anim_frames
-
-	# 신규 48프레임 32비트 멀티프레임 애니메이션 로드 (영웅·5대 군주 보스·핵심 몬스터 4종·도란!)
-	for hk_a: String in ["berserker", "mage"]:
+	# 7영웅 전원 통합 32비트 6등신 다크판타지 멀티프레임 애니메이션 로드! (구버전 2.5등신 알만툴 도트 완전 교체!)
+	for hk_a: String in ["paladin", "berserker", "mage"]:
 		var h_arr: Array[Texture2D] = []
 		for fi_h: int in range(8):
 			var f_img: Image = _read_img_file("res://assets/art/anim/%s_%d.png" % [hk_a, fi_h])
@@ -878,6 +873,26 @@ func _load_art_assets() -> void:
 				h_arr.append(ImageTexture.create_from_image(f_img))
 		if h_arr.size() >= 8:
 			hero_anim_frames[hk_a] = h_arr
+			if hk_a == "paladin":
+				paladin_anim_frames = h_arr
+				hero_textures["paladin"] = h_arr[4]
+			else:
+				hero_textures[hk_a] = h_arr[0]
+	if not hero_anim_frames.has("paladin"):
+		var pal_anim_img: Image = _load_image_auto(["anim_paladin"])
+		paladin_anim_frames = _slice_image(pal_anim_img, 4, 2, 160)
+		if paladin_anim_frames.size() >= 8:
+			hero_anim_frames["paladin"] = paladin_anim_frames
+			hero_textures["paladin"] = paladin_anim_frames[4]
+	for hk_2: String in ["cleric", "elf", "druid", "necromancer"]:
+		var h2_arr: Array[Texture2D] = []
+		for fi_2: int in range(2):
+			var f2_img: Image = _read_img_file("res://assets/art/anim/%s_%d.png" % [hk_2, fi_2])
+			if f2_img != null and not f2_img.is_empty():
+				h2_arr.append(ImageTexture.create_from_image(f2_img))
+		if h2_arr.size() >= 2:
+			hero_anim_frames[hk_2] = h2_arr
+			hero_textures[hk_2] = h2_arr[0]
 
 	# ST1 그롬 (8프레임) & ST5 고대 적룡왕 이그니스 (8프레임)
 	var grom_arr: Array[Texture2D] = []
@@ -990,6 +1005,12 @@ func _load_art_assets() -> void:
 	var npc_cells: Array[Texture2D] = _slice_image(npc_img, 4, 2, 160)
 	for i: int in range(mini(npc_cells.size(), npc_keys.size())):
 		npc_textures[npc_keys[i]] = npc_cells[i]
+
+	# 신형 6등신 32비트 다크판타지 선술집 4대 NPC (상인·대장간·섀도우·요정)로 최우선 덮어쓰기!
+	for hq_npc: String in ["merchant", "smith", "shadow", "fairy"]:
+		var hq_n_img: Image = _read_img_file("res://assets/art/npc_" + hq_npc + ".png")
+		if hq_n_img != null and not hq_n_img.is_empty():
+			npc_textures[hq_npc] = ImageTexture.create_from_image(hq_n_img)
 
 	var boss_img: Image = _load_image_auto(["bosses_sprites", "Gemini_Generated_Image_uf5jiquf5jiquf5j (3)"])
 	boss_textures = _slice_image(boss_img, 3, 2, 224)
@@ -3198,7 +3219,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_show_toast("대드루이드 노아 신화 변신 [X]: [%s] (%d/7)" % [f_names_x[nf], nf + 1], 2.4)
 				return
 		if pk == KEY_E:
-			# 6버튼 스마트 통합 [E]: 처형/카운터 -> 링크 100% 전투 중 자동 오의 -> NPC/오브젝트 상호작용!
+			# 초직관 5코어 통합 [E]: 처형/카운터 -> 링크 100% 전투 중 자동 오의 -> NPC/오브젝트 상호작용!
 			if mode == Mode.DUNGEON and _try_brutal_or_burst_counter(true):
 				return
 			if mode == Mode.DUNGEON and link_gauge >= 100.0 and not enemies.is_empty():
@@ -3207,12 +3228,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_interact()
 		elif pk == KEY_R:
 			_use_potion()
-		elif pk == KEY_F:
-			_try_brutal_or_burst_counter(false)
+		elif pk == KEY_F or pk == KEY_V:
+			# 초직관 5코어 [F] (기존 [V] 호환): 불씨 일섬 / 각성 / Ω 메가 초월 / 초신성!
+			_activate_phantom_mode()
 		elif pk == KEY_C:
 			_cast_spirit_slash()
-		elif pk == KEY_V:
-			_activate_phantom_mode()
 		elif pk == KEY_Z:
 			_toggle_combat_stance()
 		elif pk == KEY_G:
@@ -3232,10 +3252,29 @@ func _unhandled_input(event: InputEvent) -> void:
 				_mash_clash_push()
 			return
 		if mev.pressed and active_menu == "" and mev.button_index == MOUSE_BUTTON_LEFT:
-			# HUD 전용 'Ω 성화 공명석' 메달 버튼 클릭 즉시 발동!
-			if (mode == Mode.TAVERN or mode == Mode.DUNGEON) and mev.position.distance_to(Vector2(534.0, 668.0)) <= 28.0:
-				_activate_phantom_mode()
-				return
+			if mode == Mode.TAVERN or mode == Mode.DUNGEON:
+				# 클릭 가능한 하단 액션 HUD (물약 · Q비기 · Ω공명석 · 링크오의) + 우상단 메뉴 버튼!
+				if mev.position.distance_to(Vector2(46.0, 666.0)) <= 30.0:
+					_use_potion()
+					return
+				if mev.position.distance_to(Vector2(238.0, 665.0)) <= 30.0:
+					_cast_q_skill()
+					return
+				if mev.position.distance_to(Vector2(534.0, 668.0)) <= 28.0:
+					_activate_phantom_mode()
+					return
+				if Rect2(574.0, 654.0, 162.0, 32.0).has_point(mev.position) and link_gauge >= 100.0:
+					_trigger_link_burst()
+					return
+				if Rect2(1060.0, 36.0, 66.0, 26.0).has_point(mev.position):
+					_open_equip_menu()
+					return
+				if Rect2(1130.0, 36.0, 66.0, 26.0).has_point(mev.position):
+					_open_skill_tree_menu()
+					return
+				if Rect2(1198.0, 36.0, 74.0, 26.0).has_point(mev.position):
+					_open_pause_menu()
+					return
 		if mev.pressed and active_menu == "" and mev.button_index == MOUSE_BUTTON_MIDDLE:
 			_toggle_combat_stance()
 			return
@@ -3365,8 +3404,11 @@ func _process(delta: float) -> void:
 	if mode == Mode.TITLE:
 		title_clock += delta
 		if not title_boot_done:
+			if not title_boot_sfx_played:
+				title_boot_sfx_played = true
+				_play_sfx("boot_ember")
 			title_boot_t += delta
-			if title_boot_t >= 2.45:
+			if title_boot_t >= 3.15:
 				title_boot_done = true
 		if title_ignition_t > 0.0:
 			title_ignition_t = maxf(0.0, title_ignition_t - delta)
@@ -5602,7 +5644,7 @@ func _boss_mega_ultimate(b: Dictionary, to_p: Vector2) -> void:
 	var bpos: Vector2 = b["pos"] as Vector2
 	var batk: float = float(b["atk"])
 	var dir_m: Vector2 = to_p.normalized() if to_p.length() > 1.0 else Vector2.LEFT
-	_play_sfx("boss_roar")
+	_play_sfx("boss_horn")
 	shake_power = maxf(shake_power, 8.8)
 	_spawn_mega_burst(bpos, Color(1.0, 0.24, 0.18), false)
 	match bidx:
@@ -7195,7 +7237,7 @@ func _activate_phantom_mode() -> void:
 	ember_ignite_kills = 0
 	ember_smite_cd = 0.45
 	stamina = max_stamina
-	_play_sfx("boss_roar")
+	_play_sfx("mega_evolve")
 	_play_sfx("brutal")
 	hitstop_timer = 0.10 if is_true_seventh else 0.075
 	shake_power = 11.5 if is_true_seventh else 9.0
@@ -7381,7 +7423,7 @@ func _trigger_link_burst() -> void:
 				best_d = d_l
 				best_c = en_l["pos"] as Vector2
 	link_burst_center = best_c
-	_play_sfx("boss_roar")
+	_play_sfx("mega_evolve")
 	_play_sfx("brutal")
 	_trigger_impact_juice(1.15, wcol, 0.32)
 	shake_power = maxf(shake_power, 9.5)
@@ -7468,7 +7510,7 @@ func _spawn_mega_burst(pos: Vector2, col: Color, is_hero_mega: bool) -> void:
 
 func _use_potion() -> void:
 	if GameState.use_potion():
-		_play_sfx("fairy")
+		_play_sfx("potion")
 		_impulse_squash(Vector2(0.84, 1.20))
 		_show_toast("비약을 마셔 생명의 불꽃을 되살렸습니다! (남은 포션: %d)" % GameState.potions)
 		# 소울라이크 보스 물약 마시기 캐치 (보스가 그로기/선딜이 아닐 때 즉각 견제!)
@@ -10618,6 +10660,20 @@ func _update_fx(dt: float) -> void:
 func _update_hud(dt: float) -> void:
 	if hud_overlay == null:
 		return
+	# 실시간 다이내믹 BGM 텐션 연동 (보스 2페이즈·메가 각성: 1 고조 / 던전 빈사 위기: 2 로우패스 긴장 / 평시: 0)
+	if BGMManager != null and BGMManager.has_method("set_tension_mode"):
+		var t_lv: int = 0
+		if mode == Mode.DUNGEON:
+			var boss_mega_on: bool = false
+			for en_b: Dictionary in enemies:
+				if bool(en_b.get("is_boss", false)) and bool(en_b.get("mega_evolved", false)):
+					boss_mega_on = true
+					break
+			if phantom_timer > 0.0 or boss_mega_on:
+				t_lv = 1
+			elif GameState.max_hp > 0.0 and (GameState.hp / GameState.max_hp) <= 0.25:
+				t_lv = 2
+		BGMManager.call("set_tension_mode", t_lv)
 	var h: Dictionary = _get_hero_dict()
 	var hid: String = _get_hero_id()
 	var vis: Dictionary = HERO_VISUALS.get(hid, HERO_VISUALS["paladin"]) as Dictionary
@@ -10694,7 +10750,7 @@ func _update_hud(dt: float) -> void:
 			ctx_prompt = ("🔥 군주의 불씨 흡수 중... %d%%" % int(roundf(ember_absorb_prog * 100.0))) if ember_absorb_active else "🔥 군주의 불씨 핵!  [E] 1.2초 꾹 눌러 전리품 일괄 흡수!"
 			ctx_col = Color(1.0, 0.72, 0.24)
 		if ctx_prompt == "" and link_gauge >= 100.0 and not enemies.is_empty():
-			ctx_prompt = "✦ LINK 100%%!  [G] %s 링크 버스트 오의 해방!" % ("도란 합동" if _is_doran_active_in_room() else "연쇄")
+			ctx_prompt = "✦ LINK 100%%!  [E] %s 링크 버스트 오의 해방!" % ("도란 합동" if _is_doran_active_in_room() else "연쇄")
 			ctx_col = Color(1.0, 0.90, 0.34)
 		if ctx_prompt == "" and phantom_timer <= 0.0 and spirit_gauge >= 7.0 and not enemies.is_empty():
 			ctx_prompt = "✦ 일곱 번째 불씨 완성 (7/7)!  [V] 진 각성 강림!"
@@ -11051,34 +11107,70 @@ func _draw_tapered_crescent(ctr: Vector2, rad: float, a0: float, a1: float, thic
 
 func _draw_title(font: Font) -> void:
 	var tfont: Font = title_font if title_font != null else font
-	# 0) 게임 최초 실행 시 2.45초 시네마틱 7불씨 성화 부트 오프닝 인트로 (유기적 다층 불꽃 + 부유 불티!)
+	# 0) 게임 최초 실행 시 3.15초 AAA 시네마틱 7불씨 성화 부트 오프닝 인트로 (레터박스 + 회전 룬 마법진 + 32비트 픽셀 7성화 + Ω 공명석!)
 	if not title_boot_done:
-		draw_rect(Rect2(0.0, 0.0, 1280.0, 720.0), Color(0.012, 0.009, 0.018))
-		var ba: float = clampf(title_boot_t / 0.55, 0.0, 1.0) * clampf((2.45 - title_boot_t) / 0.45, 0.0, 1.0)
-		var bctr: Vector2 = Vector2(640.0, 314.0)
-		# 은은한 다층 화광 후광 & 단조 황금 성좌 링
-		draw_circle(bctr, 152.0, Color(1.0, 0.34, 0.08, 0.045 * ba))
-		draw_circle(bctr, 102.0, Color(1.0, 0.48, 0.14, 0.075 * ba))
-		draw_arc(bctr, 108.0, title_boot_t * 0.55, title_boot_t * 0.55 + PI * 1.48, 48, Color(0.92, 0.72, 0.30, 0.56 * ba), 1.8)
-		draw_arc(bctr, 88.0, -title_boot_t * 0.75, -title_boot_t * 0.75 + PI * 1.32, 42, Color(1.0, 0.44, 0.16, 0.48 * ba), 1.3)
-		for sp_b: int in range(18):
-			var spt_b: float = fmod(title_boot_t * (0.42 + float(sp_b % 4) * 0.12) + float(sp_b) * 0.17, 1.0)
-			var spx_b: float = 280.0 + float((sp_b * 173) % 720) + sin(title_boot_t * 3.0 + float(sp_b)) * 18.0
-			var spy_b: float = 540.0 - spt_b * 360.0
-			draw_circle(Vector2(spx_b, spy_b), (1.0 - spt_b) * 2.4 + 0.6, Color(1.0, 0.76, 0.32, (1.0 - spt_b) * 0.65 * ba))
-		# 7불씨 초승달 성좌 유기적 불꽃 순차 점화 (딱딱한 다이아몬드 ZERO!)
+		draw_rect(Rect2(0.0, 0.0, 1280.0, 720.0), Color(0.010, 0.008, 0.016))
+		var ba: float = clampf(title_boot_t / 0.55, 0.0, 1.0) * clampf((3.15 - title_boot_t) / 0.50, 0.0, 1.0)
+		var bctr: Vector2 = Vector2(640.0, 316.0)
+		# 어둠 속 화산·적룡 실루엣 은은한 배경 페이드
+		if title_cover_tex != null:
+			var bz: float = 1.06 + title_boot_t * 0.018
+			var bsz: Vector2 = Vector2(1280.0, 720.0) * bz
+			draw_texture_rect(title_cover_tex, Rect2(Vector2(640.0, 360.0) - bsz * 0.5, bsz), false, Color(0.65, 0.34, 0.22, 0.22 * ba))
+		draw_rect(Rect2(0.0, 0.0, 1280.0, 720.0), Color(0.012, 0.008, 0.018, 0.62))
+		# 다층 성화 후광 & 32비트 픽셀 회전 고대 룬 마법진
+		draw_circle(bctr, 210.0, Color(1.0, 0.30, 0.08, 0.065 * ba))
+		draw_circle(bctr, 132.0, Color(1.0, 0.54, 0.16, 0.10 * ba))
+		if vfx_textures.has("magic_circle"):
+			draw_set_transform(bctr, title_boot_t * 0.42, Vector2.ONE)
+			draw_texture_rect(vfx_textures["magic_circle"] as Texture2D, Rect2(-132.0, -132.0, 264.0, 264.0), false, Color(1.0, 0.78, 0.32, 0.52 * ba))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		draw_arc(bctr, 118.0, title_boot_t * 0.65, title_boot_t * 0.65 + PI * 1.48, 48, Color(0.96, 0.78, 0.34, 0.68 * ba), 2.0)
+		draw_arc(bctr, 94.0, -title_boot_t * 0.85, -title_boot_t * 0.85 + PI * 1.32, 42, Color(1.0, 0.46, 0.18, 0.54 * ba), 1.4)
+		# 상승하는 화산 불티 28개
+		for sp_b: int in range(28):
+			var spt_b: float = fmod(title_boot_t * (0.38 + float(sp_b % 5) * 0.10) + float(sp_b) * 0.13, 1.0)
+			var spx_b: float = 180.0 + float((sp_b * 173) % 920) + sin(title_boot_t * 2.8 + float(sp_b)) * 22.0
+			var spy_b: float = 610.0 - spt_b * 460.0
+			draw_circle(Vector2(spx_b, spy_b), (1.0 - spt_b) * 2.8 + 0.7, Color(1.0, 0.78, 0.34, (1.0 - spt_b) * 0.78 * ba))
+		# 7불씨 초승달 성좌 32비트 픽셀 성화 순차 점화 + 점화 충격파 링!
 		for bi_e: int in range(7):
-			var lit_t: float = clampf((title_boot_t - 0.14 - float(bi_e) * 0.11) * 3.2, 0.0, 1.0)
+			var start_e: float = 0.16 + float(bi_e) * 0.16
+			var lit_t: float = clampf((title_boot_t - start_e) * 3.4, 0.0, 1.0)
 			var ang_b: float = -PI * 0.5 + float(bi_e) * (TAU / 7.0)
-			var ep_b: Vector2 = bctr + Vector2(cos(ang_b), sin(ang_b)) * 66.0 + Vector2(0.0, 10.0)
+			var ep_b: Vector2 = bctr + Vector2(cos(ang_b), sin(ang_b)) * 84.0
 			if lit_t > 0.01:
 				var is_sev_b: bool = (bi_e == 6)
-				_draw_world_organic_flame(ep_b, (10.0 if is_sev_b else 7.4) * lit_t, (30.0 if is_sev_b else 22.0) * lit_t, float(bi_e) * 1.5, is_sev_b, ba * lit_t)
-		# 중앙 대형 일곱 번째 태양 성화
-		_draw_world_organic_flame(bctr + Vector2(0.0, 22.0), 18.0, 58.0, 0.0, true, ba)
-		draw_string(font, Vector2(0.0, 444.0), "SEVENTH EMBER STUDIO  PRESENTS", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 13, Color(0.90, 0.76, 0.46, 0.92 * ba))
-		draw_string(tfont, Vector2(0.0, 488.0), "“잿빛이 식기 전에, 일곱 번째 불씨를 밝혀라”", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 22, Color(1.0, 0.95, 0.78, ba))
-		draw_string(font, Vector2(0.0, 680.0), "클릭 또는 아무 키나 눌러 건너뛰기", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 11, Color(0.56, 0.56, 0.64, 0.62 * ba))
+				var rip_t: float = clampf((title_boot_t - start_e) / 0.42, 0.0, 1.0)
+				if rip_t < 1.0:
+					draw_arc(ep_b, 8.0 + rip_t * 34.0, 0.0, TAU, 24, Color(1.0, 0.88, 0.38, (1.0 - rip_t) * 0.72 * ba), 2.0)
+				var f_arr_b: Array[Texture2D] = vfx_flames_gold if is_sev_b else vfx_flames
+				if not f_arr_b.is_empty():
+					var fi_b: int = int(floor(title_boot_t * 10.0 + float(bi_e) * 1.4)) % f_arr_b.size()
+					var fw_b: float = (40.0 if is_sev_b else 30.0) * lit_t
+					var fh_b: float = (62.0 if is_sev_b else 46.0) * lit_t
+					draw_texture_rect(f_arr_b[fi_b], Rect2(ep_b.x - fw_b * 0.5, ep_b.y - fh_b * 0.72, fw_b, fh_b), false, Color(1.0, 1.0, 1.0, ba * lit_t))
+				else:
+					_draw_world_organic_flame(ep_b + Vector2(0.0, 10.0), (10.0 if is_sev_b else 7.4) * lit_t, (30.0 if is_sev_b else 22.0) * lit_t, float(bi_e) * 1.5, is_sev_b, ba * lit_t)
+		# 중앙 Ω 성화 공명석 + 일곱 번째 황금 성화 폭발
+		var center_lit: float = clampf((title_boot_t - 0.85) * 2.4, 0.0, 1.0)
+		if center_lit > 0.01:
+			draw_circle(bctr, 52.0 * center_lit, Color(1.0, 0.84, 0.32, 0.24 * ba * center_lit))
+			if vfx_textures.has("mega_stone"):
+				var msz: float = 68.0 * (0.85 + 0.15 * center_lit)
+				draw_texture_rect(vfx_textures["mega_stone"] as Texture2D, Rect2(bctr - Vector2(msz * 0.5, msz * 0.5), Vector2(msz, msz)), false, Color(1.0, 1.0, 1.0, ba * center_lit))
+			if not vfx_flames_gold.is_empty():
+				var cfi: int = int(floor(title_boot_t * 11.0)) % vfx_flames_gold.size()
+				draw_texture_rect(vfx_flames_gold[cfi], Rect2(bctr.x - 28.0, bctr.y - 68.0, 56.0, 82.0), false, Color(1.0, 1.0, 1.0, 0.78 * ba * center_lit))
+		# 시네마틱 상하 레터박스 + 금빛 세리프 스튜디오 문구
+		draw_rect(Rect2(0.0, 0.0, 1280.0, 54.0), Color(0.008, 0.006, 0.012, 0.96))
+		draw_rect(Rect2(0.0, 666.0, 1280.0, 54.0), Color(0.008, 0.006, 0.012, 0.96))
+		draw_line(Vector2(180.0, 456.0), Vector2(1100.0, 456.0), Color(0.92, 0.72, 0.32, 0.42 * ba), 1.2)
+		draw_string_outline(font, Vector2(0.0, 480.0), "SEVENTH EMBER STUDIO  PRESENTS", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 13, 3, Color(0.02, 0.01, 0.02, 0.95 * ba))
+		draw_string(font, Vector2(0.0, 480.0), "SEVENTH EMBER STUDIO  PRESENTS", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 13, Color(0.94, 0.80, 0.48, 0.96 * ba))
+		draw_string_outline(tfont, Vector2(0.0, 526.0), "“잿빛이 식기 전에, 일곱 번째 불씨를 밝혀라”", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 26, 5, Color(0.02, 0.01, 0.02, 0.98 * ba))
+		draw_string(tfont, Vector2(0.0, 526.0), "“잿빛이 식기 전에, 일곱 번째 불씨를 밝혀라”", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 26, Color(1.0, 0.95, 0.78, ba))
+		draw_string(font, Vector2(0.0, 698.0), "클릭 또는 아무 키나 눌러 건너뛰기", HORIZONTAL_ALIGNMENT_CENTER, 1280.0, 11, Color(0.66, 0.64, 0.72, 0.72 * ba))
 		return
 
 	# 1) 일체형 다크 판타지 풀-블리드 시네마틱 타이틀 (절단선·세로 밴딩 제거, 7영웅·등불 기사·적룡 전면 개방!)
@@ -11097,12 +11189,17 @@ func _draw_title(font: Font) -> void:
 	if title_grad_bottom != null:
 		draw_texture_rect(title_grad_bottom, Rect2(0.0, 450.0, 1280.0, 270.0), false)
 
-	# 화산 불티 + 바람에 흩날리는 잿빛 불꽃 꽃잎 (고스트 오브 쓰시마 × 엘든링 감성)
+	# 화산 불티 + 대각선 잿빛 빗줄기 + 바람에 흩날리는 불꽃 꽃잎 (다크 판타지 명작 타이틀 대기 연출!)
+	for rn_t: int in range(28):
+		var rp_t: float = fmod(title_clock * (1.25 + float(rn_t % 4) * 0.22) + float(rn_t) * 0.19, 1.0)
+		var rx_t: float = fmod(float(rn_t * 149) + rp_t * -180.0 + 1440.0, 1440.0) - 80.0
+		var ry_t: float = lerpf(-30.0, 750.0, rp_t)
+		draw_line(Vector2(rx_t, ry_t), Vector2(rx_t - 9.0, ry_t + 26.0), Color(0.74, 0.80, 0.92, 0.14), 1.1)
 	for e: Dictionary in embers:
 		var ep_t: Vector2 = (e["pos"] as Vector2) + title_mouse_norm * 14.0
 		var esz: float = float(e["sz"])
-		draw_circle(ep_t, esz * 2.4, Color(1.0, 0.42, 0.14, 0.14))
-		draw_circle(ep_t, esz * 0.85, Color(1.0, 0.78, 0.36, 0.72))
+		draw_circle(ep_t, esz * 2.6, Color(1.0, 0.42, 0.14, 0.16))
+		draw_circle(ep_t, esz * 0.90, Color(1.0, 0.80, 0.38, 0.78))
 	for pi_t: int in range(14):
 		var p_prog: float = fmod(title_clock * (0.09 + float(pi_t % 4) * 0.025) + float(pi_t) * 0.137, 1.0)
 		var px_t: float = lerpf(-40.0, 1320.0, p_prog)
@@ -11111,13 +11208,16 @@ func _draw_title(font: Font) -> void:
 		var dir_p: Vector2 = Vector2(cos(p_ang), sin(p_ang)) * 5.5
 		draw_line(Vector2(px_t, py_t) - dir_p, Vector2(px_t, py_t) + dir_p, Color(1.0, 0.46, 0.22, 0.56), 2.4)
 
-	# 좌상단 열린 밤하늘 위 일체형 명조 타이틀 로고 (영웅/드래곤과 겹침 없음!)
+	# 좌상단 열린 밤하늘 위 일체형 금박 명조 타이틀 로고 (부드러운 다층 성화 광채 + NotoSerifKR Bold!)
 	var glow_p: float = 0.92 + sin(title_clock * 2.0) * 0.08
-	draw_string_outline(font, Vector2(70.0, 102.0), "THE SEVENTH EMBER", HORIZONTAL_ALIGNMENT_LEFT, 420.0, 12, 3, Color(0.02, 0.01, 0.02, 0.90))
-	draw_string(font, Vector2(70.0, 102.0), "THE SEVENTH EMBER", HORIZONTAL_ALIGNMENT_LEFT, 420.0, 12, Color(0.86, 0.74, 0.50, 0.88))
+	draw_circle(Vector2(215.0, 144.0), 175.0, Color(1.0, 0.46, 0.14, 0.025 * glow_p))
+	draw_circle(Vector2(215.0, 144.0), 125.0, Color(1.0, 0.56, 0.18, 0.032 * glow_p))
+	draw_circle(Vector2(215.0, 144.0), 82.0, Color(1.0, 0.70, 0.28, 0.036 * glow_p))
+	draw_string_outline(font, Vector2(70.0, 102.0), "THE SEVENTH EMBER", HORIZONTAL_ALIGNMENT_LEFT, 420.0, 12, 3, Color(0.02, 0.01, 0.02, 0.92))
+	draw_string(font, Vector2(70.0, 102.0), "THE SEVENTH EMBER", HORIZONTAL_ALIGNMENT_LEFT, 420.0, 12, Color(0.92, 0.78, 0.52, 0.94))
 
-	draw_string_outline(tfont, Vector2(68.0, 158.0), "일곱 번째 불씨", HORIZONTAL_ALIGNMENT_LEFT, 520.0, 50, 7, Color(0.03, 0.015, 0.02, 0.94))
-	draw_string(tfont, Vector2(68.0, 158.0), "일곱 번째 불씨", HORIZONTAL_ALIGNMENT_LEFT, 520.0, 50, Color(0.98 * glow_p, 0.88 * glow_p, 0.64))
+	draw_string_outline(tfont, Vector2(68.0, 158.0), "일곱 번째 불씨", HORIZONTAL_ALIGNMENT_LEFT, 520.0, 52, 8, Color(0.03, 0.012, 0.018, 0.96))
+	draw_string(tfont, Vector2(68.0, 158.0), "일곱 번째 불씨", HORIZONTAL_ALIGNMENT_LEFT, 520.0, 52, Color(1.0 * glow_p, 0.90 * glow_p, 0.66))
 
 	# 가느다란 단조 금빛 검날 구분선 + 중앙 작은 마름모 문장
 	draw_line(Vector2(68.0, 178.0), Vector2(378.0, 178.0), Color(0.88, 0.66, 0.30, 0.72), 1.6)
@@ -11416,8 +11516,10 @@ func _draw_hero_select(font: Font) -> void:
 	draw_rect(back_rect, Color(0.92, 0.72, 0.34, 0.96) if select_back_hovered else Color(0.56, 0.45, 0.30, 0.72), false, 1.5)
 	draw_string(font, back_rect.position + Vector2(0.0, 22.0), "‹  타이틀" if needs_initial_hero_pick else "‹  선술집", HORIZONTAL_ALIGNMENT_CENTER, back_rect.size.x, 14, Color(0.96, 0.92, 0.78))
 
-	draw_string(font, Vector2(220.0, 34.0), "《 일곱 번째 불씨 》  ·  계승자 서약의 전당", HORIZONTAL_ALIGNMENT_CENTER, 760.0, 22, Color(1.0, 0.90, 0.58))
-	draw_string(font, Vector2(220.0, 54.0), "영웅 선택: 클릭 / ↑↓ / 1~7   ·   라이브 시연: [Q]비기 / [E]3타콤보 / [G]링크버스트   ·   출격: [Enter]", HORIZONTAL_ALIGNMENT_CENTER, 760.0, 11, Color(0.74, 0.76, 0.84))
+	var tfont_s: Font = title_font if title_font != null else font
+	draw_string_outline(tfont_s, Vector2(220.0, 34.0), "《 일곱 번째 불씨 》  ·  계승자 서약의 전당", HORIZONTAL_ALIGNMENT_CENTER, 760.0, 23, 4, Color(0.02, 0.01, 0.02, 0.94))
+	draw_string(tfont_s, Vector2(220.0, 34.0), "《 일곱 번째 불씨 》  ·  계승자 서약의 전당", HORIZONTAL_ALIGNMENT_CENTER, 760.0, 23, Color(1.0, 0.92, 0.62))
+	draw_string(font, Vector2(220.0, 54.0), "영웅 선택: 클릭 / ↑↓ / 1~7   ·   실전 시연: [Q]비기 / [E]3타콤보 / [G]메가초월   ·   출격: [Enter]", HORIZONTAL_ALIGNMENT_CENTER, 760.0, 11, Color(0.78, 0.80, 0.88))
 
 	# 2) 좌측: 7인 영웅 고급 초상화 로스터 카드 스택
 	for i: int in range(GameState.HERO_ORDER.size()):
@@ -11453,20 +11555,26 @@ func _draw_hero_select(font: Font) -> void:
 		draw_string(font, Vector2(tx_l, cr.position.y + 47.0), str(dos_l.get("role", str(hd_l["job"]))), HORIZONTAL_ALIGNMENT_LEFT, 152.0, 11, col_l if is_sel_l else Color(0.66, 0.68, 0.76))
 		draw_string(font, Vector2(tx_l, cr.position.y + 66.0), "[%d] %s" % [i + 1, str(dos_l.get("diff", "★ ★ ☆"))], HORIZONTAL_ALIGNMENT_LEFT, 148.0, 10, Color(0.95, 0.82, 0.42, 0.90) if is_sel_l else Color(0.55, 0.56, 0.64))
 
-	# 3) 중앙: 고해상도 일러스트 쇼케이스 모뉴먼트 + 메타포 스타일 대각선 모션 스트라이프
+	# 3) 중앙: 고해상도 일러스트 쇼케이스 모뉴먼트 + 고딕 아치 성당 광선 & 테마 오라 (영웅별 아이덴티티 극대화!)
 	var frame_r: Rect2 = Rect2(338.0, 82.0, 446.0, 368.0)
 	var glow_p: float = 0.82 + sin(anim_clock * 3.0) * 0.18
-	draw_circle(frame_r.get_center(), 245.0 * glow_p, Color(sel_col.r, sel_col.g, sel_col.b, 0.11))
+	draw_circle(frame_r.get_center(), 255.0 * glow_p, Color(sel_col.r, sel_col.g, sel_col.b, 0.14))
 	var m_stripe1: PackedVector2Array = PackedVector2Array([
 		Vector2(306.0, 148.0), Vector2(818.0, 86.0), Vector2(818.0, 108.0), Vector2(306.0, 170.0)
 	])
-	draw_colored_polygon(m_stripe1, Color(sel_col.r, sel_col.g, sel_col.b, 0.22))
+	draw_colored_polygon(m_stripe1, Color(sel_col.r, sel_col.g, sel_col.b, 0.25))
 	var m_stripe2: PackedVector2Array = PackedVector2Array([
 		Vector2(306.0, 396.0), Vector2(818.0, 334.0), Vector2(818.0, 346.0), Vector2(306.0, 408.0)
 	])
-	draw_colored_polygon(m_stripe2, Color(1.0, 0.84, 0.34, 0.20))
+	draw_colored_polygon(m_stripe2, Color(1.0, 0.84, 0.34, 0.22))
 	draw_rect(Rect2(frame_r.position - Vector2(6.0, 6.0), frame_r.size + Vector2(12.0, 12.0)), Color(0.03, 0.025, 0.05, 0.94))
-	draw_rect(frame_r, Color(0.04, 0.035, 0.065, 0.98))
+	draw_rect(frame_r, Color(sel_col.r * 0.12 + 0.03, sel_col.g * 0.10 + 0.025, sel_col.b * 0.14 + 0.045, 0.98))
+	# 고딕 아치 성당 광선 실루엣 (영웅 테마 컬러로 상단에서 내리쬐는 스포트라이트!)
+	var arch_c: Vector2 = Vector2(frame_r.get_center().x, frame_r.position.y + 158.0)
+	draw_circle(arch_c, 162.0 * glow_p, Color(sel_col.r, sel_col.g, sel_col.b, 0.16))
+	draw_arc(arch_c, 150.0, PI, TAU, 36, Color(sel_col.r, sel_col.g, sel_col.b, 0.36), 2.0)
+	draw_line(Vector2(arch_c.x - 150.0, arch_c.y), Vector2(arch_c.x - 150.0, frame_r.end.y - 6.0), Color(sel_col.r, sel_col.g, sel_col.b, 0.28), 2.0)
+	draw_line(Vector2(arch_c.x + 150.0, arch_c.y), Vector2(arch_c.x + 150.0, frame_r.end.y - 6.0), Color(sel_col.r, sel_col.g, sel_col.b, 0.28), 2.0)
 
 	# 고해상도 영웅 일러스트 (자연 비율 유지 + 부드러운 등장 슬라이드 & 미세 호흡!)
 	if hero_portraits.has(sel_hid):
@@ -11497,9 +11605,9 @@ func _draw_hero_select(font: Font) -> void:
 		var cd: PackedVector2Array = PackedVector2Array([cn + Vector2(0.0, -7.0), cn + Vector2(7.0, 0.0), cn + Vector2(0.0, 7.0), cn + Vector2(-7.0, 0.0)])
 		draw_colored_polygon(cd, Color(1.0, 0.84, 0.36, 0.98))
 
-	# 프레임 위 영웅 이름 & 칭호 명판
-	draw_string(font, Vector2(frame_r.position.x + 2.0, frame_r.position.y + frame_r.size.y - 36.0), str(h_sel["name"]), HORIZONTAL_ALIGNMENT_CENTER, frame_r.size.x, 27, Color(0.0, 0.0, 0.0, 0.90))
-	draw_string(font, Vector2(frame_r.position.x, frame_r.position.y + frame_r.size.y - 38.0), str(h_sel["name"]), HORIZONTAL_ALIGNMENT_CENTER, frame_r.size.x, 27, Color(1.0, 0.94, 0.72))
+	# 프레임 위 영웅 이름 & 칭호 명판 (NotoSerifKR Bold 금박 아웃라인!)
+	draw_string_outline(tfont_s, Vector2(frame_r.position.x, frame_r.position.y + frame_r.size.y - 38.0), str(h_sel["name"]), HORIZONTAL_ALIGNMENT_CENTER, frame_r.size.x, 28, 5, Color(0.02, 0.01, 0.02, 0.96))
+	draw_string(tfont_s, Vector2(frame_r.position.x, frame_r.position.y + frame_r.size.y - 38.0), str(h_sel["name"]), HORIZONTAL_ALIGNMENT_CENTER, frame_r.size.x, 28, Color(1.0, 0.95, 0.74))
 	draw_string(font, Vector2(frame_r.position.x, frame_r.position.y + frame_r.size.y - 14.0), "—  %s  —" % str(dos.get("epithet", str(h_sel["job"]))), HORIZONTAL_ALIGNMENT_CENTER, frame_r.size.x, 13, sel_col)
 
 	# 중앙 하단: AAA 미니 던전 실전 전투 무대 (실제 텍스처 석조 배경 + 8프레임 실전 모션 + 피격 더미/스타버스트/데미지 팝업!)
@@ -11549,12 +11657,14 @@ func _draw_hero_select(font: Font) -> void:
 	var hop_d: float = sin(anim_clock * 3.2) * 2.2
 	var sway_d: float = sin(anim_clock * 2.4) * 0.03
 	var sc_anim_d: Vector2 = Vector2.ONE
-	# 실제 8프레임 영웅 애니메이션 자동 연동!
+	# 실제 8프레임 / 2프레임 통합 32비트 영웅 애니메이션 자동 연동!
 	var spr_tex: Texture2D = hero_textures[sel_hid] as Texture2D if hero_textures.has(sel_hid) else null
 	if hero_anim_frames.has(sel_hid):
 		var ha_s: Array = hero_anim_frames[sel_hid] as Array
 		if ha_s.size() >= 8:
 			spr_tex = (ha_s[5] as Texture2D) if p_demo < 0.28 else ((ha_s[6] as Texture2D) if p_demo < 0.68 else (ha_s[7] as Texture2D))
+		elif ha_s.size() >= 2:
+			spr_tex = (ha_s[1] as Texture2D) if (p_demo >= 0.24 and p_demo < 0.78) else (ha_s[0] as Texture2D)
 
 	var demo_lunge_x: float = 0.0
 	var tgt_hit: bool = (p_demo > 0.32 and p_demo < 0.72)
@@ -11790,7 +11900,7 @@ func _draw_hero_select(font: Font) -> void:
 
 	# 특화 기믹 + 공통 전투 태세/오의 2줄 요약
 	draw_string(font, Vector2(px, 582.0), "★ " + str(dos.get("gimmick", "")), HORIZONTAL_ALIGNMENT_LEFT, pw, 11, Color(1.0, 0.82, 0.44))
-	draw_string(font, Vector2(px, 602.0), "⚔ [Z] 강공↔질풍 태세  ·  [F] 간파·흡혈처형  ·  [G] 링크버스트", HORIZONTAL_ALIGNMENT_LEFT, pw, 10, Color(0.48, 0.94, 1.0))
+	draw_string(font, Vector2(px, 602.0), "⚔ [SPACE] 회피 · [E] 처형/링크오의 · [F] Ω 메가초월 · [R] 물약", HORIZONTAL_ALIGNMENT_LEFT, pw, 10, Color(0.92, 0.86, 0.70))
 
 	# 하단 대장급 황금 출격 버튼 (흐르는 광택 쉰 애니메이션!)
 	var c_btn: Rect2 = Rect2(866.0, 616.0, 366.0, 54.0)
@@ -13712,11 +13822,15 @@ func _draw_npc(pos: Vector2, key: String, sz: float, fallback: Color) -> void:
 		draw_circle(pos, sz * 0.35, fallback)
 
 func _get_player_draw_texture(hid: String) -> Texture2D:
-	# 8프레임 풀 애니메이션 영웅 (팔라딘 레온 / 드워프 광전사 토린 / 대마법사 리아)
+	# 대드루이드 노아 변신 스프라이트 최우선 연결
+	if hid == "druid" and GameState.druid_form > 0 and druid_form_textures.has(GameState.druid_form):
+		return druid_form_textures[GameState.druid_form] as Texture2D
+
+	# 8프레임 풀 애니메이션(레온/토린/리아) & 2프레임 액션 애니메이션(세라/카일/노아/릴리스)
 	if hero_anim_frames.has(hid):
 		var frames: Array = hero_anim_frames[hid] as Array
 		if frames.size() >= 8:
-			if is_guarding or roll_timer > 0.0 or hurt_invuln > 0.35 or phantom_timer > 0.0 and swing_anim > 0.72:
+			if is_guarding or roll_timer > 0.0 or hurt_invuln > 0.35 or (phantom_timer > 0.0 and swing_anim > 0.72):
 				return frames[7] as Texture2D
 			if swing_anim > 0.62 or omega_holding:
 				return frames[5] as Texture2D
@@ -13726,10 +13840,10 @@ func _get_player_draw_texture(hid: String) -> Texture2D:
 				var frame_idx: int = int(floor(walk_phase * 0.78)) % 4
 				return frames[frame_idx] as Texture2D
 			return frames[4] as Texture2D
-
-	# 대드루이드 노아 변신 스프라이트 연결
-	if hid == "druid" and GameState.druid_form > 0 and druid_form_textures.has(GameState.druid_form):
-		return druid_form_textures[GameState.druid_form] as Texture2D
+		elif frames.size() >= 2:
+			if swing_anim > 0.0 or omega_holding or (phantom_timer > 0.0 and is_guarding):
+				return frames[1] as Texture2D
+			return frames[0] as Texture2D
 
 	if hero_textures.has(hid):
 		return hero_textures[hid] as Texture2D
@@ -14600,6 +14714,7 @@ func _draw_fx_and_texts(font: Font) -> void:
 		draw_line(brutal_slash_from, brutal_slash_to, Color(1.50, 1.42, 1.28, bt_a), 10.0 * bt_a)
 
 	# 상업용 탄성 팝업 & 검은 외곽선 데미지 숫자 (크리티컬/오메가/브루탈 대확대!)
+	var tfont_d: Font = title_font if title_font != null else font
 	for d: Dictionary in dmg_texts:
 		var dpos: Vector2 = d["pos"] as Vector2
 		var dtxt: String = str(d["txt"])
@@ -14607,10 +14722,14 @@ func _draw_fx_and_texts(font: Font) -> void:
 		var dlife: float = float(d["life"])
 		var dmax: float = maxf(0.25, float(d.get("max_life", 0.78)))
 		var age: float = maxf(0.0, dmax - dlife)
-		var pop_sc: float = 1.0 + maxf(0.0, 1.0 - age / 0.14) * 0.56
-		var da: float = clampf(dlife / 0.24, 0.0, 1.0)
 		var fsz: int = int(d.get("size", 16))
+		var is_big_crit: bool = (fsz >= 20)
+		var pop_sc: float = 1.0 + maxf(0.0, 1.0 - age / 0.15) * (0.72 if is_big_crit else 0.56)
+		var da: float = clampf(dlife / 0.24, 0.0, 1.0)
 		draw_set_transform(dpos, 0.0, Vector2(pop_sc, pop_sc))
-		draw_string_outline(font, Vector2.ZERO, dtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, 5, Color(0.02, 0.015, 0.03, 0.92 * da))
-		draw_string(font, Vector2.ZERO, dtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, Color(dcol.r, dcol.g, dcol.b, da))
+		if is_big_crit:
+			draw_circle(Vector2(18.0, -6.0), 22.0, Color(dcol.r, dcol.g, dcol.b, 0.18 * da))
+		var use_f: Font = tfont_d if is_big_crit else font
+		draw_string_outline(use_f, Vector2.ZERO, dtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, 7 if is_big_crit else 5, Color(0.02, 0.012, 0.028, 0.96 * da))
+		draw_string(use_f, Vector2.ZERO, dtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, Color(dcol.r, dcol.g, dcol.b, da))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

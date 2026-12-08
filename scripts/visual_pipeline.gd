@@ -12,30 +12,42 @@ static func _try_load_bundled_font(candidates: Array[String]) -> Font:
 				return res as Font
 	return null
 
+static func _wrap_variation(base_font: Font, wght: int, glyph_sp: int = 0) -> Font:
+	if base_font == null:
+		return null
+	var fv: FontVariation = FontVariation.new()
+	fv.base_font = base_font
+	fv.variation_opentype = {"wght": wght}
+	if glyph_sp != 0:
+		fv.spacing_glyph = glyph_sp
+	return fv
+
 static func create_typography() -> Dictionary:
-	# Steam/크로스플랫폼 번들 폰트 자동 로더 (res://assets/fonts/ 우선 탐색 -> 시스템 폰트 폴백)
-	var ui_f: Font = _try_load_bundled_font([
+	# Steam/크로스플랫폼 번들 폰트 자동 로더 (NotoSansKR / NotoSerifKR 가변 폰트 굵기·자간 정밀 튜닝!)
+	var ui_raw: Font = _try_load_bundled_font([
 		"ui.ttf", "ui.otf",
 		"Pretendard-Bold.otf", "Pretendard-Bold.ttf",
 		"Pretendard-SemiBold.otf", "Pretendard-SemiBold.ttf",
 		"NotoSansKR-Bold.otf", "NotoSansKR-Bold.ttf"
 	])
+	var ui_f: Font = _wrap_variation(ui_raw, 680, 0)
 	if ui_f == null:
 		var sf_ui: SystemFont = SystemFont.new()
-		sf_ui.font_names = PackedStringArray(["Pretendard", "NanumSquare Neo", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR"])
+		sf_ui.font_names = PackedStringArray(["Noto Sans KR", "Pretendard", "NanumSquare Neo", "Malgun Gothic", "Apple SD Gothic Neo"])
 		sf_ui.font_weight = 700
 		sf_ui.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
 		ui_f = sf_ui
 
-	var title_f: Font = _try_load_bundled_font([
+	var title_raw: Font = _try_load_bundled_font([
 		"title.ttf", "title.otf",
 		"KoPubWorldBatangBold.ttf", "KoPubBatangBold.ttf",
 		"NotoSerifKR-Bold.otf", "NotoSerifKR-Bold.ttf",
 		"MapoGoldenPier.ttf"
 	])
+	var title_f: Font = _wrap_variation(title_raw, 780, 1)
 	if title_f == null:
 		var sf_title: SystemFont = SystemFont.new()
-		sf_title.font_names = PackedStringArray(["KoPubBatang", "Noto Serif KR", "Batang", "Gungsuh", "Malgun Gothic"])
+		sf_title.font_names = PackedStringArray(["Noto Serif KR", "KoPubBatang", "Batang", "Gungsuh", "Malgun Gothic"])
 		sf_title.font_weight = 700
 		sf_title.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
 		title_f = sf_title

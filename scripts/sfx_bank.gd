@@ -29,7 +29,13 @@ static func build_streams() -> Dictionary:
 		"ui_hover": _make_harmonic_chime(0.05, 740.0, 1110.0, 0.0, 0.14),
 		"guard_up": _make_metal_clash(0.11, 560.0, 0.30),
 		"guard_block": _make_metal_clash(0.20, 480.0, 0.54),
-		"parry": _make_metal_clash(0.46, 1320.0, 0.66)
+		"parry": _make_metal_clash(0.46, 1320.0, 0.66),
+		"boot_ember": _make_boot_ember(1.65, 0.58),
+		"mega_evolve": _make_mega_evolve(0.88, 0.72),
+		"boss_horn": _make_boss_horn(0.95, 0.70),
+		"potion": _make_harmonic_chime(0.32, 587.33, 880.0, 1318.51, 0.38),
+		"level_up": _make_harmonic_chime(0.62, 523.25, 783.99, 1046.50, 0.48),
+		"ui_click": _make_heavy_boom(0.06, 320.0, 140.0, 0.28, false)
 	}
 	# Steam 출시용 실녹음 Foley 효과음 자동 로더:
 	var exts: Array[String] = [".wav", ".ogg", ".mp3"]
@@ -170,4 +176,68 @@ static func _make_harmonic_chime(dur: float, f1: float, f2: float, f3: float, vo
 			p3 += TAU * f3 / float(MIX_RATE)
 			sig += (sin(p3) * 0.66 + sin(p3 * 2.0) * 0.20) * exp(-t3 * 4.5) * 0.65
 		out[i] = clampf(sig * vol, -1.0, 1.0)
+	return _pack_pcm16(out)
+
+static func _make_boot_ember(dur: float, vol: float) -> AudioStreamWAV:
+	# 부트 오프닝 시네마틱 사운드: 웅장한 다크 오케스트라 D2-A2 저음 드론 + 성화 점화 황금 차임!
+	var count: int = int(dur * float(MIX_RATE))
+	var out: PackedFloat32Array = PackedFloat32Array()
+	out.resize(count)
+	var p_d2: float = 0.0
+	var p_a2: float = 0.0
+	var p_d3: float = 0.0
+	var p_ch: float = 0.0
+	for i: int in range(count):
+		var t: float = float(i) / float(maxi(1, count))
+		p_d2 += TAU * 73.42 / float(MIX_RATE)
+		p_a2 += TAU * 110.0 / float(MIX_RATE)
+		p_d3 += TAU * 146.83 / float(MIX_RATE)
+		p_ch += TAU * 587.33 / float(MIX_RATE)
+		var env_d: float = clampf(t * 2.4, 0.0, 1.0) * clampf((1.0 - t) * 2.2, 0.0, 1.0)
+		var drone: float = (sin(p_d2) * 0.45 + sin(p_d2 * 2.0) * 0.22 + sin(p_a2) * 0.28 + sin(p_d3) * 0.16) * env_d
+		var chime: float = 0.0
+		if t > 0.36:
+			var tc: float = (t - 0.36) / 0.64
+			chime = (sin(p_ch) * 0.42 + sin(p_ch * 1.5) * 0.24 + sin(p_ch * 2.0) * 0.14) * exp(-tc * 4.5) * clampf(tc * 30.0, 0.0, 1.0)
+		out[i] = tanh((drone + chime) * 1.35) * vol
+	return _pack_pcm16(out)
+
+static func _make_mega_evolve(dur: float, vol: float) -> AudioStreamWAV:
+	# Ω 메가진화 전용: 수정 공명 상승 아르페지오 + 42Hz 서브베이스 각성 대폭발!
+	var count: int = int(dur * float(MIX_RATE))
+	var out: PackedFloat32Array = PackedFloat32Array()
+	out.resize(count)
+	var p_sub: float = 0.0
+	var p_riser: float = 0.0
+	var p_bell: float = 0.0
+	for i: int in range(count):
+		var t: float = float(i) / float(maxi(1, count))
+		var rf: float = lerpf(240.0, 1180.0, pow(t, 1.5))
+		p_riser += TAU * rf / float(MIX_RATE)
+		var sub_f: float = lerpf(110.0, 38.0, clampf((t - 0.28) * 1.6, 0.0, 1.0))
+		p_sub += TAU * sub_f / float(MIX_RATE)
+		p_bell += TAU * 880.0 / float(MIX_RATE)
+		var riser: float = (sin(p_riser) * 0.34 + sin(p_riser * 1.5) * 0.20) * clampf(t * 5.0, 0.0, 1.0) * clampf((0.42 - t) * 4.0, 0.0, 1.0)
+		var boom: float = 0.0
+		if t >= 0.28:
+			var tb: float = (t - 0.28) / 0.72
+			boom = (sin(p_sub) * 0.68 + sin(p_bell) * 0.26 * exp(-tb * 4.2) + sin(p_bell * 1.498) * 0.20 * exp(-tb * 5.0)) * exp(-tb * 3.8)
+		out[i] = tanh((riser + boom) * 1.5) * vol
+	return _pack_pcm16(out)
+
+static func _make_boss_horn(dur: float, vol: float) -> AudioStreamWAV:
+	# 보스 등장 · 심연 메가 폭주 웅장한 브라스 워혼(War Horn)!
+	var count: int = int(dur * float(MIX_RATE))
+	var out: PackedFloat32Array = PackedFloat32Array()
+	out.resize(count)
+	var p1: float = 0.0
+	var p2: float = 0.0
+	for i: int in range(count):
+		var t: float = float(i) / float(maxi(1, count))
+		var f: float = lerpf(68.0, 62.0, t)
+		p1 += TAU * f / float(MIX_RATE)
+		p2 += TAU * (f * 1.498) / float(MIX_RATE)
+		var brass: float = sin(p1) * 0.45 + sin(p1 * 2.0) * 0.32 + sin(p1 * 3.0) * 0.22 + sin(p1 * 4.0) * 0.14 + sin(p2) * 0.26
+		var env: float = clampf(t * 8.0, 0.0, 1.0) * exp(-t * 2.1)
+		out[i] = tanh(brass * 1.65) * env * vol
 	return _pack_pcm16(out)

@@ -440,17 +440,10 @@ func _draw_top_left_bars(font: Font) -> void:
 	draw_string_outline(font, Vector2(cx - 14.0, cy + 5.0), str(hero_level), HORIZONTAL_ALIGNMENT_CENTER, 28.0, 14, 3, Color(0.02, 0.01, 0.02, 0.95))
 	draw_string(font, Vector2(cx - 14.0, cy + 5.0), str(hero_level), HORIZONTAL_ALIGNMENT_CENTER, 28.0, 14, Color(1.0, 0.94, 0.72))
 
-	# 상단 행: 영웅 이름 + 인라인 태세 표시 (외곽 박스 없이 선명한 아웃라인 타이포!)
+	# 상단 행: 영웅 이름 (불필요한 태세 잡키 제거 -> 깔끔한 다크판타지 타이포!)
 	var bx: float = 64.0
-	draw_string_outline(font, Vector2(bx, 24.0), hero_name, HORIZONTAL_ALIGNMENT_LEFT, 160.0, 13, 3, Color(0.02, 0.01, 0.02, 0.94))
-	draw_string(font, Vector2(bx, 24.0), hero_name, HORIZONTAL_ALIGNMENT_LEFT, 160.0, 13, Color(0.98, 0.93, 0.78))
-	var is_swift_h: bool = (combat_stance == 1)
-	var st_c: Color = Color(0.45, 0.95, 1.0) if is_swift_h else Color(1.0, 0.70, 0.30)
-	var st_txt_h: String = "질풍 [Z]" if is_swift_h else "강공 [Z]"
-	draw_circle(Vector2(bx + 186.0, 19.5), 3.4, Color(st_c.r, st_c.g, st_c.b, 0.36))
-	draw_circle(Vector2(bx + 186.0, 19.5), 2.1, st_c)
-	draw_string_outline(font, Vector2(bx + 193.0, 24.0), st_txt_h, HORIZONTAL_ALIGNMENT_LEFT, 68.0, 11, 3, Color(0.02, 0.01, 0.02, 0.92))
-	draw_string(font, Vector2(bx + 193.0, 24.0), st_txt_h, HORIZONTAL_ALIGNMENT_LEFT, 68.0, 11, st_c)
+	draw_string_outline(font, Vector2(bx, 24.0), hero_name, HORIZONTAL_ALIGNMENT_LEFT, 220.0, 14, 3, Color(0.02, 0.01, 0.02, 0.94))
+	draw_string(font, Vector2(bx, 24.0), hero_name, HORIZONTAL_ALIGNMENT_LEFT, 220.0, 14, Color(0.98, 0.93, 0.78))
 
 	# 1) 검날형 진홍 HP 바
 	_draw_tapered_bar(
@@ -579,9 +572,9 @@ func _draw_bottom_left_slots(font: Font) -> void:
 		draw_texture_rect(icon_guard, Rect2(c1 - Vector2(19.0, 19.0), Vector2(38.0, 38.0)), false, gtint)
 	if parry_active or guard_flash > 0.1:
 		draw_circle(c1, 21.0, Color(1.0, 0.92, 0.48, 0.24))
-	_draw_keycap(font, Vector2(c1.x, cy + 38.0), "RMB")
+	_draw_keycap(font, Vector2(c1.x, cy + 38.0), "우클릭")
 
-	# 슬롯 2: 8각 영혼 회피 대시 메달 [SHFT]
+	# 슬롯 2: 8각 영혼 회피 대시 메달 [SPACE] (Shift 호환)
 	var c2: Vector2 = Vector2(174.0, cy)
 	var dash_ready: bool = dash_cd <= 0.0
 	_draw_oct_socket(c2, 25.0, Color(0.46, 0.84, 0.98, 0.92) if dash_ready else Color(0.38, 0.36, 0.44, 0.78), false, false)
@@ -592,7 +585,7 @@ func _draw_bottom_left_slots(font: Font) -> void:
 		draw_arc(c2, 20.0, -PI * 0.5, -PI * 0.5 + TAU * dr, 24, Color(0.42, 0.86, 1.0, 0.88), 3.2)
 		draw_string_outline(font, c2 + Vector2(-20.0, 5.0), "%.1f" % dash_cd, HORIZONTAL_ALIGNMENT_CENTER, 40.0, 13, 3, Color(0.02, 0.01, 0.02, 0.95))
 		draw_string(font, c2 + Vector2(-20.0, 5.0), "%.1f" % dash_cd, HORIZONTAL_ALIGNMENT_CENTER, 40.0, 13, Color(0.75, 0.96, 1.0))
-	_draw_keycap(font, Vector2(c2.x, cy + 38.0), "SHFT")
+	_draw_keycap(font, Vector2(c2.x, cy + 38.0), "SPACE")
 
 	# 슬롯 3: 8각 로열 골드 영웅 고유 비기 [Q]
 	var c3: Vector2 = Vector2(238.0, cy - 1.0)
@@ -1135,7 +1128,7 @@ func _draw_khazan_spirit_orbs(font: Font) -> void:
 		var pr_pos: Vector2 = Vector2(base_x - 10.0, base_y - 68.0)
 		var bar_c: Color = Color(1.0, 0.82, 0.24, 0.98) if true_seventh else Color(1.0, 0.44, 0.16, 0.96)
 		_draw_tapered_bar(pr_pos, 232.0, 16.0, 10.0, phantom_ratio, Color(0.10, 0.03, 0.03, 0.92), bar_c, Color(1.0, 0.96, 0.72, 0.55), Color(1.0, 0.92, 0.46, 0.96))
-		var p_txt: String = "✦ 진(眞) 일곱 번째 불씨 · [V] 초신성!" if true_seventh else "🔥 불씨 점화 · 처치연장 · [V] 초신성"
+		var p_txt: String = "✦ 진(眞) 일곱 번째 불씨 · [F] 초신성!" if true_seventh else "🔥 불씨 점화 · 처치연장 · [F] 초신성"
 		draw_string(font, pr_pos + Vector2(0.0, 12.0), p_txt, HORIZONTAL_ALIGNMENT_CENTER, 224.0, 10, Color(0.12, 0.05, 0.02) if true_seventh else Color(1.0, 0.98, 0.88))
 
 	for oi: int in range(7):
@@ -1184,11 +1177,11 @@ func _draw_khazan_spirit_orbs(font: Font) -> void:
 			draw_circle(Vector2(lx, ly - 3.5), 2.2 if is_seventh else 1.7, Color(1.0, 0.44, 0.14, 0.62))
 
 	var res_pct: int = full_embers * 3
-	var hint_s: String = "[V] 불씨 해방 (2:일섬 · 4:각성 · 7:Ω) · +%d%%" % res_pct
+	var hint_s: String = "[F] 불씨 해방 (2:일섬 · 4:각성 · 7:Ω) · +%d%%" % res_pct
 	draw_string_outline(font, Vector2(base_x - 10.0, base_y + 20.0), hint_s, HORIZONTAL_ALIGNMENT_LEFT, 236.0, 10, 3, Color(0.02, 0.01, 0.02, 0.94))
 	draw_string(font, Vector2(base_x - 10.0, base_y + 20.0), hint_s, HORIZONTAL_ALIGNMENT_LEFT, 236.0, 10, Color(1.0, 0.90, 0.42) if full_embers >= 7 else (Color(1.0, 0.78, 0.36) if full_embers >= 4 else Color(0.82, 0.78, 0.76)))
 
-	# 전용 'Ω 성화 공명석(메가 스톤)' 원형 발동 메달 (클릭 또는 [V] 즉시 발동!)
+	# 전용 'Ω 성화 공명석(메가 스톤)' 원형 발동 메달 (클릭 또는 [F]/[V] 즉시 발동!)
 	var ms_c: Vector2 = Vector2(534.0, 668.0)
 	var ms_r: float = 24.0
 	var mega_ready: bool = (spirit_gauge >= 7.0 and phantom_ratio <= 0.0)
@@ -1214,11 +1207,11 @@ func _draw_khazan_spirit_orbs(font: Font) -> void:
 	draw_arc(ms_c, ms_r, 0.0, TAU, 32, Color(0.26, 0.22, 0.30, 0.78), 2.0)
 	if ms_arc_rat > 0.01:
 		draw_arc(ms_c, ms_r, -PI * 0.5, -PI * 0.5 + TAU * ms_arc_rat, 32, ms_arc_col, 2.8)
-	var ms_lbl: String = "초신성[V]" if is_mega_on else ("Ω초월[V]" if mega_ready else ("각성[V]" if ignite_ready else ("일섬[V]" if slash_ready else "Ω [V]")))
+	var ms_lbl: String = "초신성[F]" if is_mega_on else ("Ω초월[F]" if mega_ready else ("각성[F]" if ignite_ready else ("일섬[F]" if slash_ready else "Ω [F]")))
 	draw_string_outline(font, Vector2(ms_c.x - 32.0, 704.0), ms_lbl, HORIZONTAL_ALIGNMENT_CENTER, 64.0, 10, 3, Color(0.02, 0.01, 0.02, 0.95))
 	draw_string(font, Vector2(ms_c.x - 32.0, 704.0), ms_lbl, HORIZONTAL_ALIGNMENT_CENTER, 64.0, 10, Color(1.0, 0.94, 0.44) if (mega_ready or is_mega_on) else (Color(1.0, 0.76, 0.36) if ignite_ready else Color(0.84, 0.80, 0.78)))
 
-	# 우측 사선 검날형 링크 오의 게이지 ([G] / [E] 스마트 통합!)
+	# 우측 사선 검날형 링크 오의 게이지 ([E] 스마트 통합 / 클릭 발동!)
 	var link_pos: Vector2 = Vector2(578.0, 660.0)
 	var link_rat: float = clampf(link_gauge / 100.0, 0.0, 1.0)
 	var link_rdy: bool = link_gauge >= 100.0
@@ -1230,7 +1223,7 @@ func _draw_khazan_spirit_orbs(font: Font) -> void:
 		Color(0.035, 0.032, 0.062, 0.88), lf_col, lhi_col,
 		Color(1.0, 0.92, 0.44, 0.98 * lp_p) if link_rdy else Color(0.72, 0.58, 0.32, 0.82)
 	)
-	var l_txt: String = ("✦ [G] 합동 오의!" if link_dual else "✦ [G] LINK BURST!") if link_rdy else ("LINK %d%%  [G]" % int(roundf(link_gauge)))
+	var l_txt: String = ("✦ [E] 합동 오의!" if link_dual else "✦ [E] 링크 오의!") if link_rdy else ("링크 오의 %d%%" % int(roundf(link_gauge)))
 	draw_string_outline(font, link_pos + Vector2(0.0, 14.5), l_txt, HORIZONTAL_ALIGNMENT_CENTER, 144.0, 11, 2, Color(0.02, 0.01, 0.02, 0.90))
 	draw_string(font, link_pos + Vector2(0.0, 14.5), l_txt, HORIZONTAL_ALIGNMENT_CENTER, 144.0, 11, Color(0.10, 0.05, 0.02) if link_rdy else Color(0.94, 0.96, 1.0))
 

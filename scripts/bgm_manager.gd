@@ -29,25 +29,40 @@ const TRACK_KEYWORDS: Dictionary = {
 	"boss": ["boss", "battle"]
 }
 
+var player_a: AudioStreamPlayer = null
+var player_b: AudioStreamPlayer = null
 var player: AudioStreamPlayer = null
+var using_a: bool = true
 var current_key: String = ""
 var current_path: String = ""
 var user_volume_db: float = 0.0
 var base_track_db: float = -7.0
+var base_pitch: float = 1.0
 var is_muted: bool = false
 var bgm_bus_name: String = "BGM"
 var bgm_bus_idx: int = 0
 var lowpass_fx: AudioEffectLowPassFilter = null
+var reverb_fx: AudioEffectReverb = null
 var fade_tween: Tween = null
+var tension_tween: Tween = null
+var tension_mode: int = 0 # 0: 평시, 1: 보스 2페이즈/메가 초월 고조, 2: 플레이어 빈사 위기
 var discovered_files: Array[String] = []
 
 func _ready() -> void:
 	_setup_audio_bus()
-	player = AudioStreamPlayer.new()
-	player.bus = StringName(bgm_bus_name)
-	player.volume_db = -30.0
-	add_child(player)
-	player.finished.connect(_on_track_finished)
+	player_a = AudioStreamPlayer.new()
+	player_a.bus = StringName(bgm_bus_name)
+	player_a.volume_db = -40.0
+	add_child(player_a)
+	player_a.finished.connect(_on_track_finished_a)
+
+	player_b = AudioStreamPlayer.new()
+	player_b.bus = StringName(bgm_bus_name)
+	player_b.volume_db = -40.0
+	add_child(player_b)
+	player_b.finished.connect(_on_track_finished_b)
+
+	player = player_a
 	_refresh_audio_index()
 
 func _setup_audio_bus() -> void:
@@ -59,11 +74,21 @@ func _setup_audio_bus() -> void:
 		AudioServer.set_bus_send(idx, &"Master")
 	bgm_bus_idx = idx
 	if AudioServer.get_bus_effect_count(bgm_bus_idx) == 0:
+		# 0번 슬롯: 빈사·따뜻한 실내 머플링 로우패스
 		lowpass_fx = AudioEffectLowPassFilter.new()
-		lowpass_fx.cutoff_hz = 1450.0
-		lowpass_fx.resonance = 0.45
+		lowpass_fx.cutoff_hz = 1280.0
+		lowpass_fx.resonance = 0.42
 		AudioServer.add_bus_effect(bgm_bus_idx, lowpass_fx, 0)
-	AudioServer.set_bus_effect_enabled(bgm_bus_idx, 0, false)
+		AudioServer.set_bus_effect_enabled(bgm_bus_idx, 0, false)
+		# 1번 슬롯: 다크판타지 오케스트라 콘서트홀 공간감 리버브
+		reverb_fx = AudioEffectReverb.new()
+		reverb_fx.room_size = 0.42
+		reverb_fx.damping = 0.48
+		reverb_fx.spread = 0.85
+		reverb_fx.wet = 0.13
+		reverb_fx.dry = 0.92
+		AudioServer.add_bus_effect(bgm_bus_idx, reverb_fx, 1)
+		AudioServer.set_bus_effect_enabled(bgm_bus_idx, 1, true)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
@@ -88,72 +113,87 @@ func adjust_volume(delta_db: float) -> void:
 	is_muted = false
 	_apply_volume(0.15)
 
-func stop_bgm(fade_sec: float = 0.35) -> void:
+func set_tension_mode(mode_lv: int) -> void:
+	var clamped: int = clampi(mode_lv, 0, 2)
+	if clamped == tension_mode:
+		return
+	tension_mode = clamped
+	if AudioServer.get_bus_effect_count(bgm_bus_idx) > 0:
+		AudioServer.set_bus_effect_enabled(bgm_bus_idx, 0, tension_mode == 2)
 	if player == null:
 		return
+	var target_pitch: float = base_pitch * (1.032 if tension_mode == 1 else (0.975 if tension_mode == 2 else 1.0))
+	if tension_tween != null and tension_tween.is_valid():
+		tension_tween.kill()
+	tension_tween = create_tween()
+	tension_tween.tween_property(player, "pitch_scale", target_pitch, 0.55)
+	_apply_volume(0.45)
+
+func stop_bgm(fade_sec: float = 0.35) -> void:
 	current_key = ""
 	if fade_tween != null and fade_tween.is_valid():
 		fade_tween.kill()
-	if fade_sec <= 0.0:
-		player.stop()
-		return
-	fade_tween = create_tween()
-	fade_tween.tween_property(player, "volume_db", -50.0, fade_sec)
-	fade_tween.tween_callback(func() -> void:
-		if player != null:
-			player.stop()
-	)
+	for pl: AudioStreamPlayer in [player_a, player_b]:
+		if pl == null:
+			continue
+		if fade_sec <= 0.0:
+			pl.stop()
+		else:
+			var tw: Tween = create_tween()
+			tw.tween_property(pl, "volume_db", -50.0, fade_sec)
+			tw.tween_callback(func() -> void:
+				if pl != null:
+					pl.stop()
+			)
 
 func play_track(track_key: String) -> void:
-	if player == null:
+	if player_a == null or player_b == null:
 		return
 	var key: String = track_key.to_lower().strip_edges()
 	if key == "":
 		key = "stage1"
-	if key == current_key and player.playing:
+	if key == current_key and player != null and player.playing:
 		return
 	current_key = key
 
 	var use_warm_filter: bool = false
-	var pitch: float = 1.0
+	base_pitch = 1.0
 	match key:
 		"title":
-			base_track_db = -6.0
+			base_track_db = -5.5
 		"prologue":
-			base_track_db = -6.5
-		"tavern":
-			base_track_db = -8.0
-			use_warm_filter = _find_dedicated_track("tavern") == ""
-			pitch = 0.96 if use_warm_filter else 1.0
-		"shop":
-			base_track_db = -7.5
-			use_warm_filter = false
-			pitch = 1.0
-		"stage1":
-			base_track_db = -7.0
-		"stage2":
-			base_track_db = -7.0
-		"stage3":
-			base_track_db = -6.5
-		"stage4":
-			base_track_db = -6.5
-		"stage5":
 			base_track_db = -6.0
+		"tavern":
+			base_track_db = -7.5
+			use_warm_filter = _find_dedicated_track("tavern") == ""
+			base_pitch = 0.96 if use_warm_filter else 1.0
+		"shop":
+			base_track_db = -7.0
+		"stage1":
+			base_track_db = -6.8
+		"stage2":
+			base_track_db = -6.8
+		"stage3":
+			base_track_db = -6.2
+		"stage4":
+			base_track_db = -6.2
+		"stage5":
+			base_track_db = -5.8
 		"boss":
-			base_track_db = -4.5
+			base_track_db = -4.2
 		_:
 			base_track_db = -7.0
 
 	if AudioServer.get_bus_effect_count(bgm_bus_idx) > 0:
-		AudioServer.set_bus_effect_enabled(bgm_bus_idx, 0, use_warm_filter)
+		AudioServer.set_bus_effect_enabled(bgm_bus_idx, 0, use_warm_filter or tension_mode == 2)
 
 	var path: String = _resolve_track_path(key)
 	if path == "":
 		push_warning("BGMManager: 트랙을 찾지 못했습니다 -> %s" % key)
 		return
 
-	player.pitch_scale = pitch
-	if path == current_path and player.playing:
+	if path == current_path and player != null and player.playing:
+		player.pitch_scale = base_pitch * (1.032 if tension_mode == 1 else 1.0)
 		_apply_volume(0.55)
 		return
 
@@ -164,10 +204,36 @@ func play_track(track_key: String) -> void:
 
 	_enable_stream_loop(stream)
 	current_path = path
-	player.stream = stream
-	player.volume_db = -26.0
-	player.play()
-	_apply_volume(0.85)
+
+	# 듀얼 채널 심리스 크로스페이드(1.10초): 이전 곡이 부드럽게 사라지며 새 곡이 자연스럽게 등장!
+	var prev_pl: AudioStreamPlayer = player
+	using_a = not using_a
+	var next_pl: AudioStreamPlayer = player_a if using_a else player_b
+	player = next_pl
+
+	next_pl.stream = stream
+	next_pl.pitch_scale = base_pitch * (1.032 if tension_mode == 1 else 1.0)
+	next_pl.volume_db = -36.0
+	next_pl.play()
+
+	if fade_tween != null and fade_tween.is_valid():
+		fade_tween.kill()
+	var target_db: float = _calc_target_db()
+	fade_tween = create_tween()
+	fade_tween.set_parallel(true)
+	fade_tween.tween_property(next_pl, "volume_db", target_db, 1.05).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	if prev_pl != null and prev_pl != next_pl and prev_pl.playing:
+		fade_tween.tween_property(prev_pl, "volume_db", -46.0, 0.95).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		fade_tween.chain().tween_callback(func() -> void:
+			if prev_pl != null and prev_pl != player:
+				prev_pl.stop()
+		)
+
+func _calc_target_db() -> float:
+	if is_muted:
+		return -80.0
+	var boost: float = 1.8 if tension_mode == 1 else (-1.2 if tension_mode == 2 else 0.0)
+	return clampf(base_track_db + user_volume_db + boost, -40.0, 4.0)
 
 func get_status_text() -> String:
 	if is_muted:
@@ -210,19 +276,13 @@ func _find_dedicated_track(prefix: String) -> String:
 func _resolve_track_path(key: String) -> String:
 	if discovered_files.is_empty():
 		_refresh_audio_index()
-
-	# 1) 기본 내장 챕터별 전용 오케스트라 경로 우선 확인
 	if TRACK_PATHS.has(key):
 		var direct: String = str(TRACK_PATHS[key])
 		if ResourceLoader.exists(direct) or FileAccess.file_exists(direct):
 			return direct
-
-	# 2) 전용 접두어 파일 검색
 	var dedicated: String = _find_dedicated_track(key)
 	if dedicated != "":
 		return dedicated
-
-	# 3) 키워드 기반 탐색 폴백
 	if TRACK_KEYWORDS.has(key):
 		var kws: Array = TRACK_KEYWORDS[key] as Array
 		for kw_v: Variant in kws:
@@ -230,8 +290,6 @@ func _resolve_track_path(key: String) -> String:
 			for f: String in discovered_files:
 				if f.get_file().to_lower().contains(kw):
 					return f
-
-	# 4) 최후 폴백
 	if not discovered_files.is_empty():
 		return discovered_files[0]
 	return ""
@@ -261,10 +319,14 @@ func _apply_volume(fade_sec: float) -> void:
 		return
 	if fade_tween != null and fade_tween.is_valid():
 		fade_tween.kill()
-	var target_db: float = -80.0 if is_muted else (base_track_db + user_volume_db)
+	var target_db: float = _calc_target_db()
 	fade_tween = create_tween()
 	fade_tween.tween_property(player, "volume_db", target_db, fade_sec)
 
-func _on_track_finished() -> void:
-	if player != null and player.stream != null:
-		player.play()
+func _on_track_finished_a() -> void:
+	if player_a != null and player_a == player and player_a.stream != null:
+		player_a.play()
+
+func _on_track_finished_b() -> void:
+	if player_b != null and player_b == player and player_b.stream != null:
+		player_b.play()
