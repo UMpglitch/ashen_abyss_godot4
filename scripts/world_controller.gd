@@ -3503,7 +3503,9 @@ func _advance_prologue() -> void:
 		if prologue_next_btn != null:
 			prologue_next_btn.text = "여정 시작  ›" if prologue_idx == PROLOGUE_SLIDES.size() - 1 else "다음 서사  ›"
 
-func _process(delta: float) -> void:
+func _process(raw_delta: float) -> void:
+	# 프레임 스파이크(Alt-Tab·창 이동·디스크 지연) 시 물리/타이머 폭주·프리징 방지!
+	var delta: float = clampf(raw_delta, 0.0, 0.05)
 	anim_clock += delta
 	_update_post_processing(delta)
 	_update_dynamic_lighting(delta)
@@ -3708,7 +3710,9 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		return
 
-	# 0.05초 히트스톱 중에도 미세 카메라 셰이크를 유지해 묵직한 타격감을 전달
+	# 0.05초 히트스톱 상한 보호 (최대 0.14초) -> 어떤 연쇄 타격에도 멈춤 현상 원천 차단!
+	hitstop_timer = minf(hitstop_timer, 0.14)
+	slowmo_timer = minf(slowmo_timer, 0.45)
 	if hitstop_timer > 0.0:
 		hitstop_timer = maxf(0.0, hitstop_timer - delta)
 		_apply_camera_position(delta)
@@ -3763,7 +3767,10 @@ func _update_squash_spring(dt: float) -> void:
 	hero_squash.y = clampf(hero_squash.y, 0.62, 1.48)
 
 func _spawn_dust_burst(origin: Vector2, count: int, dir_bias: Vector2, spread: float, col: Color) -> void:
-	for i: int in range(count):
+	if dust_particles.size() >= 84:
+		return
+	var cap_c: int = mini(count, 84 - dust_particles.size())
+	for i: int in range(cap_c):
 		var angle_offset: float = randf_range(-spread, spread)
 		var base_dir: Vector2 = dir_bias.normalized() if dir_bias.length() > 0.01 else Vector2(randf_range(-1.0, 1.0), randf_range(-0.6, 0.6)).normalized()
 		var vel: Vector2 = base_dir.rotated(angle_offset) * randf_range(38.0, 115.0) + Vector2(0.0, randf_range(-28.0, -8.0))
@@ -7163,7 +7170,7 @@ func _trigger_poe_chain_lightning(origin_pos: Vector2, skip_idx: int, chain_dmg:
 		hit_set.append(best_i)
 		var target_e: Dictionary = enemies[best_i]
 		var tp: Vector2 = target_e["pos"] as Vector2
-		target_e["hp"] = float(target_e["hp"]) - chain_dmg
+		target_e["hp"] = maxf(1.0, float(target_e["hp"]) - chain_dmg)
 		target_e["flash"] = 0.9
 		_spawn_lightning_bolt(cur_p, tp, Color(0.76, 0.42, 1.0), 0.28)
 		_spawn_star_flare(tp, Color(0.82, 0.54, 1.0), 26.0, 0.20)
@@ -8423,6 +8430,9 @@ func _close_active_menu() -> void:
 		pause_canvas.visible = false
 	if mode == Mode.TAVERN and prev_menu == "shop":
 		_play_bgm("tavern")
+	if boss_sample_mode and (prev_menu == "boss_sample_hub" or prev_menu == "boss_sample_result") and enemies.is_empty():
+		# 보스전 샘플에서 빈 방에 갇히지 않도록 즉시 ST1 보스전 진입!
+		_start_boss_sample_fight(current_stage_idx, boss_sample_rush_all)
 
 func _open_ritual_menu() -> void:
 	active_menu = "ritual"
@@ -11170,23 +11180,32 @@ func _update_enemy_skills(dt: float) -> void:
 			enemy_decoys.remove_at(i)
 
 func _spawn_fx(pos: Vector2, col: Color, max_r: float) -> void:
+	if fx_list.size() >= 36:
+		fx_list.remove_at(0)
 	fx_list.append({"pos": pos, "col": col, "r": 8.0, "max_r": max_r, "life": 0.28, "max_life": 0.28})
 
 func _spawn_slash_ring(pos: Vector2, radius: float, ang: float, full_ring: bool, col: Color, dur: float) -> void:
+	if slash_rings.size() >= 24:
+		slash_rings.remove_at(0)
 	slash_rings.append({
 		"pos": pos, "r": radius, "ang": ang, "full": full_ring,
 		"col": col, "life": dur, "max_life": dur
 	})
 
 func _spawn_star_flare(pos: Vector2, col: Color, size: float, dur: float) -> void:
+	if star_flares.size() >= 36:
+		star_flares.remove_at(0)
 	star_flares.append({
 		"pos": pos, "col": col, "sz": size, "rot": randf_range(-0.25, 0.25),
 		"life": dur, "max_life": dur
 	})
 
 func _spawn_hit_sparks(origin: Vector2, dir: Vector2, count: int, col: Color) -> void:
+	if hit_sparks.size() >= 96:
+		return
+	var cap_s: int = mini(count, 96 - hit_sparks.size())
 	var base_d: Vector2 = dir.normalized() if dir.length() > 0.05 else Vector2.RIGHT
-	for i: int in range(count):
+	for i: int in range(cap_s):
 		var spread: float = randf_range(-1.15, 1.15)
 		var spd: float = randf_range(190.0, 440.0)
 		var sv: Vector2 = base_d.rotated(spread) * spd + Vector2(0.0, randf_range(-60.0, 20.0))
@@ -11259,6 +11278,8 @@ func _update_fx(dt: float) -> void:
 		hs["life"] = float(hs["life"]) - dt
 		if float(hs["life"]) <= 0.0:
 			hit_sparks.remove_at(i)
+	while dmg_texts.size() > 40:
+		dmg_texts.remove_at(0)
 	for i: int in range(dmg_texts.size() - 1, -1, -1):
 		var d: Dictionary = dmg_texts[i]
 		if d.has("vel"):
@@ -14855,8 +14876,8 @@ func _draw_hero_cape(col: Color) -> void:
 		draw_line(p0 + Vector2(0.0, -w_seg * 0.34), p1 + Vector2(0.0, -w_seg * 0.34), trim_col, 1.8)
 
 func _draw_tapered_crescent_slash(center: Vector2, radius: float, start_ang: float, end_ang: float, max_w: float, col: Color, alpha: float) -> void:
-	# 양 끝이 바늘처럼 뾰족하게 좁아지는 스타일리쉬 초승달 검기 (볼록 사각형 세그먼트로 교차 오류 0%!)
-	var segs: int = 16
+	# 양 끝이 바늘처럼 뾰족하게 좁아지는 스타일리쉬 초승달 검기 (10세그먼트 최적화 -> 드로우 부하 40% 절감!)
+	var segs: int = 10
 	var outer_pts: Array[Vector2] = []
 	var inner_pts: Array[Vector2] = []
 	var core_outer: Array[Vector2] = []

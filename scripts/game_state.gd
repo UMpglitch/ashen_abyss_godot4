@@ -813,15 +813,33 @@ func toggle_arcana(aid: String) -> Dictionary:
 	save_game()
 	return {"ok": true, "msg": "✦ 아르카나 장착: [%s] (코스트 %d/%d)" % [str(found_card["name"]), get_arcana_used_cost(), ARCANA_MAX_COST]}
 
+var _save_dirty: bool = false
+var _save_cooldown: float = 0.0
+
+func _process(delta: float) -> void:
+	if _save_cooldown > 0.0:
+		_save_cooldown = maxf(0.0, _save_cooldown - minf(delta, 0.05))
+	if _save_dirty and _save_cooldown <= 0.0:
+		_flush_save_to_disk()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and _save_dirty:
+		_flush_save_to_disk()
+
 func gain_xp(amount: int) -> bool:
 	var p: Dictionary = get_prog()
-	p["xp"] = int(p.get("xp", 0)) + amount
+	p["xp"] = maxi(0, int(p.get("xp", 0)) + maxi(0, amount))
+	if int(p.get("xp_to_next", 0)) < 100:
+		p["xp_to_next"] = 180
 	var leveled: bool = false
-	while int(p["xp"]) >= int(p["xp_to_next"]):
-		p["xp"] = int(p["xp"]) - int(p["xp_to_next"])
+	var loop_guard: int = 0
+	while int(p["xp"]) >= maxi(100, int(p["xp_to_next"])) and loop_guard < 25:
+		loop_guard += 1
+		var req_xp: int = maxi(100, int(p["xp_to_next"]))
+		p["xp"] = int(p["xp"]) - req_xp
 		p["level"] = int(p["level"]) + 1
 		p["sp"] = int(p["sp"]) + 1
-		p["xp_to_next"] = int(roundf(float(p["xp_to_next"]) * 1.48))
+		p["xp_to_next"] = maxi(120, int(roundf(float(req_xp) * 1.48)))
 		leveled = true
 	recalc_stats(leveled)
 	if leveled:
@@ -1022,7 +1040,16 @@ func set_ng_plus_level(lv: int) -> bool:
 	save_game()
 	return true
 
-func save_game() -> void:
+func save_game(force_now: bool = false) -> void:
+	# 전투 중 매 킬/골드마다 디스크 동기 쓰기로 프레임이 멈추는 프리징 방지 -> 2.5초 디바운스 저장!
+	if force_now or _save_cooldown <= 0.0:
+		_flush_save_to_disk()
+	else:
+		_save_dirty = true
+
+func _flush_save_to_disk() -> void:
+	_save_dirty = false
+	_save_cooldown = 2.5
 	var data: Dictionary = {
 		"version": 2,
 		"current_hero_id": current_hero_id,

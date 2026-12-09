@@ -47,6 +47,7 @@ var fade_tween: Tween = null
 var tension_tween: Tween = null
 var tension_mode: int = 0 # 0: 평시, 1: 보스 2페이즈/메가 초월 고조, 2: 플레이어 빈사 위기
 var discovered_files: Array[String] = []
+var stream_cache: Dictionary = {}
 
 func _ready() -> void:
 	_setup_audio_bus()
@@ -314,18 +315,27 @@ func _resolve_track_path(key: String) -> String:
 	return ""
 
 func _load_audio(res_path: String) -> AudioStream:
+	# 트랙 전환 시 대용량 MP3 디스크 재로딩 프리징 방지 (메모리 캐시!)
+	if stream_cache.has(res_path):
+		return stream_cache[res_path] as AudioStream
+	var loaded: AudioStream = null
 	if ResourceLoader.exists(res_path):
 		var res: Resource = load(res_path)
 		if res is AudioStream:
-			return res as AudioStream
-	var abs_path: String = ProjectSettings.globalize_path(res_path)
-	if FileAccess.file_exists(abs_path):
-		var low: String = res_path.to_lower()
-		if low.ends_with(".mp3"):
-			return AudioStreamMP3.load_from_file(abs_path)
-		if low.ends_with(".ogg"):
-			return AudioStreamOggVorbis.load_from_file(abs_path)
-	return null
+			loaded = res as AudioStream
+	if loaded == null:
+		var abs_path: String = ProjectSettings.globalize_path(res_path)
+		if FileAccess.file_exists(abs_path):
+			var low: String = res_path.to_lower()
+			if low.ends_with(".mp3"):
+				loaded = AudioStreamMP3.load_from_file(abs_path)
+			elif low.ends_with(".ogg"):
+				loaded = AudioStreamOggVorbis.load_from_file(abs_path)
+			elif low.ends_with(".wav"):
+				loaded = AudioStreamWAV.load_from_file(abs_path)
+	if loaded != null:
+		stream_cache[res_path] = loaded
+	return loaded
 
 func _enable_stream_loop(stream: AudioStream) -> void:
 	if stream is AudioStreamMP3:
