@@ -6,14 +6,17 @@ const MIX_RATE: int = 44100
 
 static func build_streams() -> Dictionary:
 	var streams: Dictionary = {
-		# 핵심 근접/타격 사운드 (서브베이스 40~85Hz + 강철 트랜지언트 + 룸 잔향 강화!)
-		"slash": _make_steel_slash(0.16, 1080.0, 175.0, 0.58),
-		"sword_heavy": _make_steel_slash(0.24, 720.0, 115.0, 0.72),
-		"hit": _make_heavy_boom(0.18, 240.0, 44.0, 0.78, false),
-		"crit": _make_heavy_boom(0.30, 560.0, 52.0, 0.88, true),
-		"brutal": _make_heavy_boom(0.54, 380.0, 32.0, 0.94, true),
-		"warn": _make_metal_clash(0.18, 1820.0, 0.48),
-		"roll": _make_steel_slash(0.15, 420.0, 105.0, 0.40),
+		# 핵심 근접/타격 사운드 (묵직한 35~75Hz 서브베이스 + 무거운 강철 절삭음 + 다크 던전 잔향!)
+		"slash": _make_steel_slash(0.20, 780.0, 118.0, 0.66),
+		"sword_heavy": _make_steel_slash(0.30, 520.0, 82.0, 0.82),
+		"hit": _make_heavy_boom(0.24, 195.0, 36.0, 0.88, false),
+		"crit": _make_heavy_boom(0.36, 440.0, 40.0, 0.96, true),
+		"brutal": _make_heavy_boom(0.60, 310.0, 28.0, 0.98, true),
+		"hurt": _make_heavy_boom(0.28, 165.0, 34.0, 0.92, true),
+		"footstep": _make_heavy_boom(0.085, 130.0, 48.0, 0.24, false),
+		"land_thump": _make_heavy_boom(0.16, 150.0, 38.0, 0.56, false),
+		"warn": _make_metal_clash(0.20, 1480.0, 0.54),
+		"roll": _make_steel_slash(0.20, 320.0, 78.0, 0.48),
 		"just_dodge": _make_harmonic_chime(0.32, 587.33, 880.0, 1318.51, 0.52),
 		"magic": _make_arcane_whoosh(0.28, 300.0, 960.0, 0.52),
 		"fairy": _make_harmonic_chime(0.42, 659.25, 987.77, 1318.51, 0.46),
@@ -29,9 +32,9 @@ static func build_streams() -> Dictionary:
 		"shop_deny": _make_heavy_boom(0.16, 190.0, 115.0, 0.38, false),
 		"paper_open": _make_steel_slash(0.13, 620.0, 280.0, 0.26),
 		"ui_hover": _make_harmonic_chime(0.05, 740.0, 1110.0, 0.0, 0.16),
-		"guard_up": _make_metal_clash(0.13, 590.0, 0.38),
-		"guard_block": _make_metal_clash(0.24, 510.0, 0.64),
-		"parry": _make_metal_clash(0.54, 1440.0, 0.78),
+		"guard_up": _make_metal_clash(0.16, 460.0, 0.48),
+		"guard_block": _make_metal_clash(0.30, 390.0, 0.78),
+		"parry": _make_metal_clash(0.62, 1180.0, 0.88),
 		"boot_ember": _make_boot_ember(1.65, 0.64),
 		"mega_evolve": _make_mega_evolve(0.96, 0.82),
 		"boss_horn": _make_boss_horn(1.08, 0.80),
@@ -63,24 +66,36 @@ static func build_streams() -> Dictionary:
 
 static func _pack_pcm16(samples: PackedFloat32Array) -> AudioStreamWAV:
 	var count: int = samples.size()
-	# 짧은 2-탭 다크 던전 공간 잔향(Early Reflection) 추가 -> 건조한 비프음 완전 탈피!
-	var tap1: int = int(0.029 * float(MIX_RATE))
-	var tap2: int = int(0.067 * float(MIX_RATE))
+	# 스튜디오급 스테레오 3-탭 다크 던전 공간 잔향(Early Reflection + Stereo Haas Widening)
+	var tap1: int = int(0.017 * float(MIX_RATE))
+	var tap2: int = int(0.039 * float(MIX_RATE))
+	var tap3: int = int(0.078 * float(MIX_RATE))
 	var data: PackedByteArray = PackedByteArray()
-	data.resize(count * 2)
+	data.resize(count * 4) # Stereo 16-bit PCM
 	for i: int in range(count):
-		var v: float = samples[i]
+		var dry: float = samples[i]
+		var vl: float = dry
+		var vr: float = dry
 		if i >= tap1:
-			v += samples[i - tap1] * 0.16
+			vl += samples[i - tap1] * 0.19
+			vr += samples[i - int(tap1 * 0.72)] * 0.15
 		if i >= tap2:
-			v += samples[i - tap2] * 0.08
-		var s: int = int(clampf(tanh(v * 1.08), -1.0, 1.0) * 32767.0)
-		data[i * 2] = s & 0xFF
-		data[i * 2 + 1] = (s >> 8) & 0xFF
+			vr += samples[i - tap2] * 0.14
+			vl += samples[i - int(tap2 * 0.85)] * 0.09
+		if i >= tap3:
+			vl += samples[i - tap3] * 0.07
+			vr += samples[i - int(tap3 * 0.92)] * 0.07
+		var sl: int = int(clampf(tanh(vl * 1.12), -1.0, 1.0) * 32767.0)
+		var sr: int = int(clampf(tanh(vr * 1.12), -1.0, 1.0) * 32767.0)
+		var off: int = i * 4
+		data[off] = sl & 0xFF
+		data[off + 1] = (sl >> 8) & 0xFF
+		data[off + 2] = sr & 0xFF
+		data[off + 3] = (sr >> 8) & 0xFF
 	var wav: AudioStreamWAV = AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = MIX_RATE
-	wav.stereo = false
+	wav.stereo = true
 	wav.data = data
 	return wav
 

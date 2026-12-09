@@ -4,6 +4,12 @@ const VisualPipelineMod = preload("res://scripts/visual_pipeline.gd")
 
 var hp_ratio: float = 1.0
 var hp_trail_ratio: float = 1.0
+var hp_trail_hold_t: float = 0.0
+var hp_shake_t: float = 0.0
+var prev_hp_cur: int = 180
+var hurt_vignette: float = 0.0
+var hurt_dmg_val: int = 0
+var hurt_dmg_pop: float = 0.0
 var hp_cur: int = 180
 var hp_max: int = 180
 var stamina_ratio: float = 1.0
@@ -83,6 +89,11 @@ var blood_col: Color = Color(1.0, 0.28, 0.28)
 var link_gauge: float = 0.0
 var link_dual: bool = false
 var link_cutin: Dictionary = {}
+var quest_chapter: String = ""
+var quest_objective: String = ""
+var story_dialogue: Dictionary = {}
+var ach_toast: Dictionary = {}
+var hud_keys_hint: String = "[I] 장비 · [U] 무술 · [O] 설정 · [ESC] 메뉴"
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -93,11 +104,23 @@ func _ready() -> void:
 
 func update_state(data: Dictionary, dt: float) -> void:
 	pulse_clock += dt
-	hp_cur = int(data.get("hp", 100))
+	var new_hp: int = int(data.get("hp", 100))
 	hp_max = maxi(1, int(data.get("max_hp", 100)))
+	if new_hp < prev_hp_cur and prev_hp_cur <= hp_max:
+		hp_shake_t = 0.36
+		hp_trail_hold_t = 0.32
+	prev_hp_cur = new_hp
+	hp_cur = new_hp
 	hp_ratio = clampf(float(hp_cur) / float(hp_max), 0.0, 1.0)
+	hp_shake_t = maxf(0.0, hp_shake_t - dt)
+	hurt_vignette = clampf(float(data.get("hurt_vignette", 0.0)), 0.0, 1.0)
+	hurt_dmg_val = int(data.get("hurt_dmg_val", 0))
+	hurt_dmg_pop = maxf(0.0, float(data.get("hurt_dmg_pop", 0.0)))
 	if hp_trail_ratio > hp_ratio:
-		hp_trail_ratio = maxf(hp_ratio, hp_trail_ratio - dt * 0.48)
+		if hp_trail_hold_t > 0.0:
+			hp_trail_hold_t = maxf(0.0, hp_trail_hold_t - dt)
+		else:
+			hp_trail_ratio = maxf(hp_ratio, hp_trail_ratio - dt * 0.36)
 	else:
 		hp_trail_ratio = hp_ratio
 
@@ -203,6 +226,19 @@ func update_state(data: Dictionary, dt: float) -> void:
 		mega_cutin = mc_v as Dictionary
 	else:
 		mega_cutin = {}
+	quest_chapter = str(data.get("quest_chapter", ""))
+	quest_objective = str(data.get("quest_objective", ""))
+	var sd_v: Variant = data.get("story_dialogue", {})
+	if sd_v is Dictionary:
+		story_dialogue = sd_v as Dictionary
+	else:
+		story_dialogue = {}
+	var ac_v: Variant = data.get("ach_toast", {})
+	if ac_v is Dictionary:
+		ach_toast = ac_v as Dictionary
+	else:
+		ach_toast = {}
+	hud_keys_hint = str(data.get("hud_keys_hint", "[I] 장비 · [U] 무술 · [O] 설정 · [ESC] 메뉴"))
 	auto_slots.clear()
 	var as_v: Variant = data.get("auto_slots", [])
 	if as_v is Array:
@@ -220,6 +256,7 @@ func update_state(data: Dictionary, dt: float) -> void:
 func _draw() -> void:
 	var font: Font = ui_font if ui_font != null else ThemeDB.fallback_font
 	var tfont: Font = title_font if title_font != null else font
+	_draw_hurt_vignette()
 	# 2D 카잔 미니멀 다크 액션 HUD (뱀서류 좌측 자동스킬·우상단 레이더/목적지 스포일러 제거!)
 	_draw_top_left_bars(font)
 	_draw_shrine_buff_bar(font)
@@ -233,6 +270,8 @@ func _draw() -> void:
 	_draw_elden_banner(tfont)
 	_draw_link_burst_cutin(tfont, font)
 	_draw_boss_intro_cutin(tfont)
+	_draw_story_dialogue(tfont, font)
+	_draw_achievement_toast(tfont, font)
 	_draw_screen_wipe()
 
 func _draw_link_burst_cutin(tfont: Font, font: Font) -> void:
@@ -385,14 +424,41 @@ func _draw_boss_intro_cutin(font: Font) -> void:
 		var fl_a: float = clampf((prog - 0.84) / 0.16, 0.0, 1.0) * (1.0 - prog) * 3.2
 		draw_rect(Rect2(0.0, 0.0, 1280.0, 720.0), Color(1.0, 0.24, 0.18, clampf(fl_a, 0.0, 0.38)))
 
+func _draw_hurt_vignette() -> void:
+	# 상시 묵직한 다크판타지 외곽 시네마틱 비네트 (화면 전체에 깊이감·중량감 부여!)
+	for di_v: int in range(3):
+		var d_in: float = float(di_v) * 28.0
+		var d_th: float = 30.0
+		var d_a: float = 0.26 - float(di_v) * 0.08
+		var dark_v: Color = Color(0.010, 0.008, 0.016, d_a)
+		draw_rect(Rect2(d_in, d_in, 1280.0 - d_in * 2.0, d_th), dark_v)
+		draw_rect(Rect2(d_in, 720.0 - d_in - d_th, 1280.0 - d_in * 2.0, d_th), dark_v)
+		draw_rect(Rect2(d_in, d_in + d_th, d_th, 720.0 - (d_in + d_th) * 2.0), dark_v)
+		draw_rect(Rect2(1280.0 - d_in - d_th, d_in + d_th, d_th, 720.0 - (d_in + d_th) * 2.0), dark_v)
+
+	# 하데스 II · 디아블로 IV · 할로우 나이트 스타일 피격 화면 외곽 진홍 비네트 + 저체력 심박 경고!
+	var low_hp_pulse: float = 0.0
+	if hp_ratio < 0.30 and hp_cur > 0:
+		low_hp_pulse = (0.35 + 0.30 * absf(sin(pulse_clock * 3.8))) * clampf((0.30 - hp_ratio) / 0.25, 0.35, 1.0)
+	var v_a: float = maxf(hurt_vignette * 0.85, low_hp_pulse)
+	if v_a <= 0.01:
+		return
+	for vi: int in range(4):
+		var inset: float = float(vi) * 26.0
+		var thick: float = 28.0
+		var layer_a: float = v_a * (0.28 - float(vi) * 0.062)
+		var col_v: Color = Color(0.72, 0.04, 0.06, layer_a)
+		draw_rect(Rect2(inset, inset, 1280.0 - inset * 2.0, thick), col_v)
+		draw_rect(Rect2(inset, 720.0 - inset - thick, 1280.0 - inset * 2.0, thick), col_v)
+		draw_rect(Rect2(inset, inset + thick, thick, 720.0 - (inset + thick) * 2.0), col_v)
+		draw_rect(Rect2(1280.0 - inset - thick, inset + thick, thick, 720.0 - (inset + thick) * 2.0), col_v)
+
 func _draw_screen_wipe() -> void:
 	if wipe_t <= 0.01:
 		return
-	var ease_w: float = pow(wipe_t, 1.35)
-	draw_rect(Rect2(0.0, 0.0, 1280.0, 720.0), Color(0.015, 0.010, 0.020, 0.88 * ease_w))
-	var sx_w: float = lerpf(1460.0, -180.0, 1.0 - wipe_t)
-	draw_line(Vector2(sx_w, 0.0), Vector2(sx_w - 260.0, 720.0), Color(wipe_col.r, wipe_col.g, wipe_col.b, 0.92 * wipe_t), 18.0 * wipe_t)
-	draw_line(Vector2(sx_w, 0.0), Vector2(sx_w - 260.0, 720.0), Color(1.0, 0.96, 0.82, 0.96 * wipe_t), 4.0 * wipe_t)
+	# 깔끔한 다크판타지 흑요석 암전 페이드 (화면 가로지르는 대각선 붉은 줄 완전 제거!)
+	var ease_w: float = clampf(wipe_t * wipe_t * (3.0 - 2.0 * wipe_t), 0.0, 1.0)
+	draw_rect(Rect2(0.0, 0.0, 1280.0, 720.0), Color(0.014, 0.010, 0.020, 0.86 * ease_w))
 
 func _draw_tapered_bar(pos: Vector2, w: float, h: float, slant: float, fill_ratio: float, bg_col: Color, fill_col: Color, hi_col: Color, border_col: Color, trail_ratio: float = -1.0, trail_col: Color = Color(0.95, 0.72, 0.24, 0.90)) -> void:
 	# 딱딱한 90° 직사각형 탈피 -> 검날처럼 우측 끝이 사선으로 깎인 유기적 다크 판타지 게이지 바!
@@ -450,14 +516,23 @@ func _draw_top_left_bars(font: Font) -> void:
 	draw_string_outline(font, Vector2(bx, 24.0), hero_name, HORIZONTAL_ALIGNMENT_LEFT, 220.0, 14, 3, Color(0.02, 0.01, 0.02, 0.94))
 	draw_string(font, Vector2(bx, 24.0), hero_name, HORIZONTAL_ALIGNMENT_LEFT, 220.0, 14, Color(0.98, 0.93, 0.78))
 
-	# 1) 검날형 진홍 HP 바
+	# 1) 검날형 진홍 HP 바 (피격 시 흔들림 + 백금 잔상 지연 감소 + '-XX' 즉시 표시!)
+	var shk_p: float = clampf(hp_shake_t / 0.36, 0.0, 1.0)
+	var hp_off: Vector2 = Vector2(sin(pulse_clock * 64.0) * 5.0 * shk_p, cos(pulse_clock * 52.0) * 2.4 * shk_p) if shk_p > 0.0 else Vector2.ZERO
+	var hp_fill_c: Color = Color(1.0, 0.34, 0.30, 0.98) if shk_p > 0.45 else Color(0.76, 0.12, 0.16, 0.98)
+	var hp_border_c: Color = Color(1.0, 0.92, 0.84, 0.98) if shk_p > 0.35 else (Color(1.0, 0.30, 0.28, 0.95) if hp_ratio < 0.30 else Color(0.86, 0.68, 0.32, 0.88))
 	_draw_tapered_bar(
-		Vector2(bx, 29.0), 258.0, 15.0, 11.0, hp_ratio,
-		Color(0.04, 0.025, 0.045, 0.88), Color(0.74, 0.12, 0.16, 0.98), Color(0.98, 0.36, 0.34, 0.72),
-		Color(0.86, 0.68, 0.32, 0.88), hp_trail_ratio
+		Vector2(bx, 29.0) + hp_off, 258.0, 15.0, 11.0, hp_ratio,
+		Color(0.04, 0.025, 0.045, 0.88), hp_fill_c, Color(0.98, 0.36, 0.34, 0.72),
+		hp_border_c, hp_trail_ratio, Color(1.0, 0.92, 0.56, 0.96)
 	)
-	draw_string_outline(font, Vector2(bx + 174.0, 40.5), "%d / %d" % [hp_cur, hp_max], HORIZONTAL_ALIGNMENT_RIGHT, 70.0, 11, 2, Color(0.02, 0.01, 0.02, 0.92))
-	draw_string(font, Vector2(bx + 174.0, 40.5), "%d / %d" % [hp_cur, hp_max], HORIZONTAL_ALIGNMENT_RIGHT, 70.0, 11, Color(1.0, 0.96, 0.92, 0.96))
+	draw_string_outline(font, Vector2(bx + 174.0, 40.5) + hp_off, "%d / %d" % [hp_cur, hp_max], HORIZONTAL_ALIGNMENT_RIGHT, 70.0, 11, 2, Color(0.02, 0.01, 0.02, 0.92))
+	draw_string(font, Vector2(bx + 174.0, 40.5) + hp_off, "%d / %d" % [hp_cur, hp_max], HORIZONTAL_ALIGNMENT_RIGHT, 70.0, 11, Color(1.0, 0.56, 0.52, 1.0) if shk_p > 0.25 else Color(1.0, 0.96, 0.92, 0.96))
+	if hurt_dmg_pop > 0.0 and hurt_dmg_val > 0:
+		var pop_a: float = clampf(hurt_dmg_pop / 0.45, 0.0, 1.0)
+		var pop_y: float = 41.0 - (1.05 - hurt_dmg_pop) * 14.0
+		draw_string_outline(font, Vector2(bx + 264.0, pop_y), "-%d" % hurt_dmg_val, HORIZONTAL_ALIGNMENT_LEFT, 68.0, 15, 3, Color(0.02, 0.005, 0.01, 0.96 * pop_a))
+		draw_string(font, Vector2(bx + 264.0, pop_y), "-%d" % hurt_dmg_val, HORIZONTAL_ALIGNMENT_LEFT, 68.0, 15, Color(1.0, 0.32, 0.28, pop_a))
 
 	# 2) 검날형 에메랄드 스태미나 바 + 성광 바
 	var st_border: Color = Color(1.0, 0.92, 0.48, 0.98) if parry_active else (Color(0.55, 0.88, 1.0, 0.95) if is_guarding else Color(0.52, 0.46, 0.32, 0.76))
@@ -631,8 +706,180 @@ func _draw_top_right_badges(font: Font) -> void:
 	# 유려한 금빛 구분선 + 중앙 마름모
 	draw_line(Vector2(rx, 36.0), Vector2(rx + rw, 36.0), Color(0.86, 0.68, 0.32, 0.72), 1.3)
 	draw_circle(Vector2(rx + rw, 36.0), 2.2, Color(1.0, 0.88, 0.44, 0.94))
-	draw_string_outline(font, Vector2(rx, 52.0), "[I] 장비   ·   [U] 무술   ·   [ESC] 메뉴", HORIZONTAL_ALIGNMENT_RIGHT, rw, 10, 3, Color(0.02, 0.01, 0.02, 0.92))
-	draw_string(font, Vector2(rx, 52.0), "[I] 장비   ·   [U] 무술   ·   [ESC] 메뉴", HORIZONTAL_ALIGNMENT_RIGHT, rw, 10, Color(0.88, 0.82, 0.64))
+	draw_string_outline(font, Vector2(rx - 44.0, 52.0), hud_keys_hint, HORIZONTAL_ALIGNMENT_RIGHT, rw + 44.0, 10, 3, Color(0.02, 0.01, 0.02, 0.92))
+	draw_string(font, Vector2(rx - 44.0, 52.0), hud_keys_hint, HORIZONTAL_ALIGNMENT_RIGHT, rw + 44.0, 10, Color(0.88, 0.82, 0.64))
+	# 요즘 게임 스타일 미니멀 현재 챕터·목표 트래커 (우상단 1줄 내비게이션!)
+	if quest_objective != "" and not bool(story_dialogue.get("active", false)):
+		var qy: float = 68.0
+		var qr_w: float = 316.0
+		var qr_x: float = 1262.0 - qr_w
+		draw_rect(Rect2(qr_x, qy, qr_w, 36.0), Color(0.03, 0.024, 0.042, 0.66))
+		draw_line(Vector2(qr_x + qr_w, qy + 2.0), Vector2(qr_x + qr_w, qy + 34.0), Color(0.98, 0.78, 0.32, 0.92), 2.5)
+		var q_pulse: float = 0.72 + 0.28 * sin(pulse_clock * 3.8)
+		var dm_q: PackedVector2Array = PackedVector2Array([
+			Vector2(qr_x + 12.0, qy + 13.0), Vector2(qr_x + 17.0, qy + 18.0),
+			Vector2(qr_x + 12.0, qy + 23.0), Vector2(qr_x + 7.0, qy + 18.0)
+		])
+		draw_colored_polygon(dm_q, Color(1.0, 0.84, 0.36, q_pulse))
+		if quest_chapter != "":
+			draw_string_outline(font, Vector2(qr_x + 24.0, qy + 14.0), quest_chapter, HORIZONTAL_ALIGNMENT_LEFT, qr_w - 32.0, 10, 2, Color(0.02, 0.01, 0.02, 0.94))
+			draw_string(font, Vector2(qr_x + 24.0, qy + 14.0), quest_chapter, HORIZONTAL_ALIGNMENT_LEFT, qr_w - 32.0, 10, Color(1.0, 0.84, 0.42))
+		draw_string_outline(font, Vector2(qr_x + 24.0, qy + 30.0), quest_objective, HORIZONTAL_ALIGNMENT_LEFT, qr_w - 32.0, 12, 3, Color(0.02, 0.01, 0.02, 0.95))
+		draw_string(font, Vector2(qr_x + 24.0, qy + 30.0), quest_objective, HORIZONTAL_ALIGNMENT_LEFT, qr_w - 32.0, 12, Color(0.95, 0.94, 0.90))
+
+func _draw_story_dialogue(tfont: Font, font: Font) -> void:
+	if not bool(story_dialogue.get("active", false)):
+		return
+	var elapsed: float = maxf(0.0, float(story_dialogue.get("elapsed", 0.0)))
+	var fade: float = clampf(elapsed / 0.22, 0.0, 1.0)
+	var slide_y: float = lerpf(24.0, 0.0, 1.0 - pow(1.0 - fade, 3.0))
+	var accent: Color = story_dialogue.get("col", Color(0.92, 0.76, 0.38)) as Color
+	var gold: Color = Color(0.84, 0.68, 0.36)
+	var speaker: String = str(story_dialogue.get("speaker", ""))
+	var role: String = str(story_dialogue.get("role", ""))
+	var full_txt: String = str(story_dialogue.get("text", ""))
+	var vis_chars: int = int(story_dialogue.get("vis_chars", full_txt.length()))
+	var shown_txt: String = full_txt.substr(0, clampi(vis_chars, 0, full_txt.length()))
+	var cur_i: int = int(story_dialogue.get("idx", 0))
+	var total_i: int = maxi(1, int(story_dialogue.get("total", 1)))
+	var done_typing: bool = vis_chars >= full_txt.length()
+
+	# 부드러운 하단 그라데이션 시네마틱 비네팅 (투박한 검은 직사각형 띠 제거!)
+	for gi: int in range(6):
+		var gf: float = float(gi + 1) / 6.0
+		draw_rect(Rect2(0.0, 480.0 + float(gi) * 40.0, 1280.0, 42.0), Color(0.012, 0.010, 0.020, 0.14 * gf * fade))
+
+	# 디아블로 IV × 하데스 II 스타일 중앙 부유 조각 흑요석-금박 대화판 (좌우 여백 + 이중 필리그리 프레임!)
+	var box: Rect2 = Rect2(190.0, 534.0 + slide_y, 900.0, 152.0)
+	# 부드러운 외곽 드롭 섀도우
+	draw_rect(Rect2(box.position + Vector2(-4.0, 6.0), box.size + Vector2(8.0, 6.0)), Color(0.0, 0.0, 0.0, 0.56 * fade))
+	# 다층 흑요석 글래스 바탕
+	draw_rect(box, Color(0.048, 0.040, 0.064, 0.94 * fade))
+	draw_rect(Rect2(box.position.x, box.position.y, box.size.x, 42.0), Color(0.09, 0.072, 0.115, 0.42 * fade))
+	# 이중 앤티크 골드 필리그리 테두리
+	draw_rect(box, Color(gold.r, gold.g, gold.b, 0.72 * fade), false, 1.5)
+	draw_rect(box.grow(-4.0), Color(gold.r, gold.g, gold.b, 0.24 * fade), false, 1.0)
+	# 4모서리 브론즈 다이아몬드 세공 브래킷
+	var corners: Array[Vector2] = [
+		box.position, Vector2(box.end.x, box.position.y),
+		box.end, Vector2(box.position.x, box.end.y)
+	]
+	for cp_d: Vector2 in corners:
+		var dm_c: PackedVector2Array = PackedVector2Array([
+			cp_d + Vector2(0.0, -4.0), cp_d + Vector2(4.0, 0.0),
+			cp_d + Vector2(0.0, 4.0), cp_d + Vector2(-4.0, 0.0)
+		])
+		draw_colored_polygon(dm_c, Color(0.95, 0.80, 0.44, 0.92 * fade))
+	# 상단 중앙 문장 다이아몬드
+	var mid_top: Vector2 = Vector2(box.get_center().x, box.position.y)
+	draw_line(mid_top + Vector2(-90.0, 0.0), mid_top + Vector2(90.0, 0.0), Color(accent.r, accent.g, accent.b, 0.85 * fade), 2.0)
+	draw_colored_polygon(PackedVector2Array([
+		mid_top + Vector2(0.0, -5.0), mid_top + Vector2(6.0, 0.0),
+		mid_top + Vector2(0.0, 5.0), mid_top + Vector2(-6.0, 0.0)
+	]), Color(1.0, 0.90, 0.56, 0.96 * fade))
+
+	# 좌측 돌출형 조각 초상화 메달 프레임 (화자 클래스 은은한 후광 + 이중 브론즈 베벨!)
+	var tx_start: float = box.position.x + 34.0
+	var ptex: Texture2D = story_dialogue.get("portrait", null) as Texture2D
+	if ptex != null:
+		var pr: Rect2 = Rect2(box.position.x + 24.0, box.position.y - 20.0, 126.0, 150.0)
+		draw_rect(Rect2(pr.position + Vector2(0.0, 6.0), pr.size + Vector2(4.0, 4.0)), Color(0.0, 0.0, 0.0, 0.62 * fade))
+		draw_rect(pr.grow(4.0), Color(0.035, 0.028, 0.048, 0.98 * fade))
+		draw_rect(pr, Color(0.075, 0.062, 0.105, 0.96 * fade))
+		draw_texture_rect(ptex, pr, false, Color(1.0, 1.0, 1.0, fade))
+		# 초상화 하단 은은한 암전 그라데이션 & 이중 금테
+		draw_rect(Rect2(pr.position.x, pr.end.y - 24.0, pr.size.x, 24.0), Color(0.02, 0.015, 0.03, 0.46 * fade))
+		draw_rect(pr.grow(4.0), Color(gold.r, gold.g, gold.b, 0.84 * fade), false, 1.6)
+		draw_rect(pr, Color(accent.r, accent.g, accent.b, 0.58 * fade), false, 1.2)
+		tx_start = box.position.x + 174.0
+
+	# 화자 이름 & 세련된 반투명 직함 칩 + 하단 헤어라인 구분선
+	var title_y: float = box.position.y + 34.0
+	draw_string_outline(tfont, Vector2(tx_start, title_y), speaker, HORIZONTAL_ALIGNMENT_LEFT, 420.0, 19, 3, Color(0.02, 0.01, 0.02, 0.96 * fade))
+	draw_string(tfont, Vector2(tx_start, title_y), speaker, HORIZONTAL_ALIGNMENT_LEFT, 420.0, 19, Color(0.98, 0.92, 0.74, fade))
+	if role != "":
+		var sp_w: float = tfont.get_string_size(speaker, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
+		var pill_x: float = tx_start + sp_w + 14.0
+		var role_w: float = clampf(font.get_string_size(role, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 18.0, 64.0, 260.0)
+		var pill_r: Rect2 = Rect2(pill_x, title_y - 16.0, role_w, 20.0)
+		draw_rect(pill_r, Color(accent.r * 0.24, accent.g * 0.20, accent.b * 0.16, 0.65 * fade))
+		draw_rect(pill_r, Color(accent.r, accent.g, accent.b, 0.45 * fade), false, 1.0)
+		draw_string(font, Vector2(pill_x, title_y - 2.5), role, HORIZONTAL_ALIGNMENT_CENTER, role_w, 11, Color(0.94, 0.88, 0.76, 0.92 * fade))
+	draw_line(Vector2(tx_start, box.position.y + 44.0), Vector2(box.end.x - 28.0, box.position.y + 44.0), Color(gold.r, gold.g, gold.b, 0.28 * fade), 1.0)
+
+	# 대사 본문 (축복/보상 줄 '✦'는 고급 반투명 골드 칩 배지로 자동 스타일링!)
+	var body_w: float = box.end.x - tx_start - 30.0
+	var lines: PackedStringArray = shown_txt.split("\n")
+	var line_y: float = box.position.y + 70.0
+	for li: int in range(mini(3, lines.size())):
+		var lstr: String = lines[li].strip_edges()
+		if lstr.begins_with("✦"):
+			var chip_w: float = clampf(font.get_string_size(lstr, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 24.0, 140.0, body_w)
+			var chip_r: Rect2 = Rect2(tx_start, line_y + float(li) * 26.0 - 16.0, chip_w, 23.0)
+			draw_rect(chip_r, Color(0.24, 0.18, 0.08, 0.72 * fade))
+			draw_rect(chip_r, Color(0.92, 0.76, 0.38, 0.62 * fade), false, 1.1)
+			draw_string(font, Vector2(tx_start + 10.0, line_y + float(li) * 26.0 - 0.5), lstr, HORIZONTAL_ALIGNMENT_LEFT, chip_w - 16.0, 13, Color(1.0, 0.92, 0.62, fade))
+		else:
+			draw_string_outline(font, Vector2(tx_start, line_y + float(li) * 26.0), lstr, HORIZONTAL_ALIGNMENT_LEFT, body_w, 15, 3, Color(0.015, 0.01, 0.02, 0.96 * fade))
+			draw_string(font, Vector2(tx_start, line_y + float(li) * 26.0), lstr, HORIZONTAL_ALIGNMENT_LEFT, body_w, 15, Color(0.98, 0.96, 0.91, fade))
+
+	# 하단 페이지 다이아몬드 마커 & 키캡 스타일 조작 가이드
+	var dot_x0: float = tx_start + 4.0
+	var dot_y: float = box.end.y - 16.0
+	for di: int in range(total_i):
+		var active_d: bool = (di == cur_i)
+		var dc: Vector2 = Vector2(dot_x0 + float(di) * 15.0, dot_y)
+		var dr: float = 4.2 if active_d else 2.8
+		draw_colored_polygon(PackedVector2Array([
+			dc + Vector2(0.0, -dr), dc + Vector2(dr, 0.0), dc + Vector2(0.0, dr), dc + Vector2(-dr, 0.0)
+		]), Color(0.96, 0.82, 0.44, 0.96 * fade) if active_d else Color(0.46, 0.44, 0.52, 0.50 * fade))
+	var p_blink: float = 0.66 + 0.34 * sin(pulse_clock * 4.6) if done_typing else 0.52
+	var next_act: String = "계속" if cur_i + 1 < total_i else "닫기"
+	var kc_r1: Rect2 = Rect2(box.end.x - 210.0, box.end.y - 26.0, 52.0, 18.0)
+	draw_rect(kc_r1, Color(0.14, 0.12, 0.18, 0.86 * fade))
+	draw_rect(kc_r1, Color(gold.r, gold.g, gold.b, 0.56 * fade), false, 1.0)
+	draw_string(font, Vector2(kc_r1.position.x, kc_r1.position.y + 13.0), "SPACE", HORIZONTAL_ALIGNMENT_CENTER, kc_r1.size.x, 10, Color(1.0, 0.92, 0.64, p_blink * fade))
+	draw_string(font, Vector2(kc_r1.end.x + 6.0, kc_r1.position.y + 13.0), next_act, HORIZONTAL_ALIGNMENT_LEFT, 48.0, 11, Color(0.92, 0.88, 0.78, p_blink * fade))
+	var kc_r2: Rect2 = Rect2(box.end.x - 104.0, box.end.y - 26.0, 34.0, 18.0)
+	draw_rect(kc_r2, Color(0.12, 0.10, 0.16, 0.76 * fade))
+	draw_rect(kc_r2, Color(0.54, 0.50, 0.60, 0.45 * fade), false, 1.0)
+	draw_string(font, Vector2(kc_r2.position.x, kc_r2.position.y + 13.0), "ESC", HORIZONTAL_ALIGNMENT_CENTER, kc_r2.size.x, 10, Color(0.76, 0.76, 0.82, 0.84 * fade))
+	draw_string(font, Vector2(kc_r2.end.x + 6.0, kc_r2.position.y + 13.0), "건너뛰기", HORIZONTAL_ALIGNMENT_LEFT, 60.0, 11, Color(0.70, 0.70, 0.78, 0.82 * fade))
+
+func _draw_achievement_toast(tfont: Font, font: Font) -> void:
+	if not bool(ach_toast.get("active", false)):
+		return
+	var rem: float = float(ach_toast.get("t", 0.0))
+	var max_t: float = maxf(0.5, float(ach_toast.get("max_t", 3.8)))
+	var age: float = max_t - rem
+	var fade: float = clampf(age / 0.25, 0.0, 1.0) * clampf(rem / 0.35, 0.0, 1.0)
+	var slide_x: float = lerpf(360.0, 0.0, 1.0 - pow(1.0 - clampf(age / 0.32, 0.0, 1.0), 3.0))
+	# 우하단 Steam · 디아블로 IV 스타일 독립 글래스 토스트 (상단 배너·대화창과 겹침 0%!)
+	var box: Rect2 = Rect2(916.0 + slide_x, 616.0, 344.0, 74.0)
+	draw_rect(Rect2(box.position + Vector2(-2.0, 4.0), box.size + Vector2(4.0, 4.0)), Color(0.0, 0.0, 0.0, 0.54 * fade))
+	draw_rect(box, Color(0.048, 0.040, 0.064, 0.94 * fade))
+	draw_rect(Rect2(box.position.x, box.position.y, box.size.x, 22.0), Color(0.14, 0.11, 0.07, 0.32 * fade))
+	draw_rect(box, Color(0.84, 0.68, 0.34, 0.76 * fade), false, 1.3)
+	draw_rect(Rect2(box.position.x + 1.0, box.position.y + 1.0, 3.5, box.size.y - 2.0), Color(0.95, 0.78, 0.36, 0.92 * fade))
+	# 좌측 단조 브론즈-골드 문장 메달 (시스템 이모지 클리핑 완전 제거!)
+	var mc_a: Vector2 = box.position + Vector2(36.0, 37.0)
+	draw_circle(mc_a, 20.0, Color(0.10, 0.075, 0.055, 0.96 * fade))
+	draw_arc(mc_a, 20.0, 0.0, TAU, 26, Color(0.88, 0.72, 0.36, 0.86 * fade), 1.5)
+	draw_arc(mc_a, 15.0, 0.0, TAU, 22, Color(0.96, 0.82, 0.42, 0.36 * fade), 1.0)
+	# 중앙 단조 황금 다이아몬드 성화 심볼
+	draw_colored_polygon(PackedVector2Array([
+		mc_a + Vector2(0.0, -9.0), mc_a + Vector2(6.5, 0.0),
+		mc_a + Vector2(0.0, 9.0), mc_a + Vector2(-6.5, 0.0)
+	]), Color(1.0, 0.86, 0.42, 0.96 * fade))
+	draw_colored_polygon(PackedVector2Array([
+		mc_a + Vector2(0.0, -4.5), mc_a + Vector2(3.2, 0.0),
+		mc_a + Vector2(0.0, 4.5), mc_a + Vector2(-3.2, 0.0)
+	]), Color(1.0, 0.97, 0.82, 0.96 * fade))
+	var hdr_raw: String = str(ach_toast.get("header", "도전과제 달성")).replace("🏆", "").replace("!", "").strip_edges()
+	draw_string(font, box.position + Vector2(68.0, 21.0), hdr_raw, HORIZONTAL_ALIGNMENT_LEFT, 264.0, 10, Color(0.90, 0.76, 0.42, 0.92 * fade))
+	draw_string_outline(tfont, box.position + Vector2(68.0, 42.0), str(ach_toast.get("title", "")), HORIZONTAL_ALIGNMENT_LEFT, 264.0, 15, 2, Color(0.02, 0.01, 0.02, 0.94 * fade))
+	draw_string(tfont, box.position + Vector2(68.0, 42.0), str(ach_toast.get("title", "")), HORIZONTAL_ALIGNMENT_LEFT, 264.0, 15, Color(0.98, 0.95, 0.86, fade))
+	draw_string(font, box.position + Vector2(68.0, 61.0), str(ach_toast.get("desc", "")), HORIZONTAL_ALIGNMENT_LEFT, 264.0, 11, Color(0.76, 0.76, 0.84, 0.90 * fade))
 
 func _draw_ritual_badges(font: Font) -> void:
 	if ritual_badges.is_empty():
@@ -1237,8 +1484,8 @@ func _draw_khazan_spirit_orbs(font: Font) -> void:
 		draw_circle(ms_c, ms_r + 6.0, Color(1.0, 0.48, 0.16, 0.20))
 	draw_circle(ms_c, ms_r, Color(0.05, 0.03, 0.08, 0.96))
 	if icon_mega_stone != null:
-		var ms_tint: Color = Color(1.18, 1.12, 1.0, 1.0) if (mega_ready or is_mega_on) else (Color(1.0, 0.92, 0.85, 0.92) if ignite_ready else (Color(0.84, 0.80, 0.86, 0.78) if slash_ready else Color(0.46, 0.44, 0.52, 0.65)))
-		draw_texture_rect(icon_mega_stone, Rect2(ms_c - Vector2(21.0, 21.0), Vector2(42.0, 42.0)), false, ms_tint)
+		var ms_tint: Color = Color(1.22, 1.15, 1.0, 1.0) if (mega_ready or is_mega_on) else (Color(1.06, 0.96, 0.84, 0.96) if ignite_ready else (Color(0.96, 0.90, 0.80, 0.92) if slash_ready else Color(0.70, 0.64, 0.58, 0.84)))
+		draw_texture_rect(icon_mega_stone, Rect2(ms_c - Vector2(20.0, 20.0), Vector2(40.0, 40.0)), false, ms_tint)
 	var ms_arc_rat: float = phantom_ratio if is_mega_on else clampf(spirit_gauge / 7.0, 0.0, 1.0)
 	var ms_arc_col: Color = Color(1.0, 0.90, 0.34, 0.98) if (mega_ready or is_mega_on) else (Color(1.0, 0.56, 0.18, 0.92) if ignite_ready else Color(0.68, 0.56, 0.38, 0.78))
 	draw_arc(ms_c, ms_r, 0.0, TAU, 32, Color(0.26, 0.22, 0.30, 0.78), 2.0)
@@ -1275,40 +1522,40 @@ func _draw_mega_cutin(tfont: Font, font: Font) -> void:
 	if mega_cutin.is_empty():
 		return
 	var prog: float = clampf(float(mega_cutin.get("prog", 0.0)), 0.0, 1.0)
-	var ease_in: float = 1.0 - pow(1.0 - clampf(prog / 0.20, 0.0, 1.0), 3.0)
-	var fade_out: float = clampf((1.0 - prog) / 0.24, 0.0, 1.0)
+	var ease_in: float = 1.0 - pow(1.0 - clampf(prog / 0.22, 0.0, 1.0), 3.0)
+	var fade_out: float = clampf((1.0 - prog) / 0.26, 0.0, 1.0)
 	var a: float = minf(ease_in, fade_out)
 	if a <= 0.02:
 		return
-	var col: Color = mega_cutin.get("col", Color(1.0, 0.84, 0.30)) as Color
+	var col: Color = mega_cutin.get("col", Color(0.94, 0.76, 0.36)) as Color
 	var is_boss_m: bool = bool(mega_cutin.get("is_boss", false))
-	var slide_x: float = lerpf(420.0 if is_boss_m else -420.0, 0.0, ease_in)
-	var y_mid: float = 198.0
-	var band_poly: PackedVector2Array = PackedVector2Array([
-		Vector2(slide_x - 40.0, y_mid - 42.0), Vector2(1320.0 + slide_x, y_mid - 58.0),
-		Vector2(1320.0 + slide_x, y_mid + 34.0), Vector2(slide_x - 40.0, y_mid + 50.0)
-	])
-	draw_colored_polygon(band_poly, Color(0.09, 0.018, 0.036, 0.90 * a) if is_boss_m else Color(0.045, 0.036, 0.078, 0.90 * a))
-	for sli: int in range(3):
-		var sy_off: float = float(sli - 1) * 24.0
-		draw_line(Vector2(slide_x - 20.0, y_mid + sy_off + 6.0), Vector2(1300.0 + slide_x, y_mid + sy_off - 10.0), Color(col.r, col.g, col.b, (0.14 if sli == 1 else 0.08) * a), 2.0 if sli == 1 else 1.2)
-	draw_line(band_poly[0], band_poly[1], Color(col.r, col.g, col.b, 0.98 * a), 3.4)
-	draw_line(band_poly[3], band_poly[2], Color(1.0, 0.95, 0.72, 0.94 * a), 2.4)
-	var ptex: Texture2D = mega_cutin.get("tex", null) as Texture2D
-	var px_c: float = (935.0 if is_boss_m else 198.0) + slide_x
-	if ptex != null:
-		draw_rect(Rect2(px_c - 4.0, y_mid - 47.0, 98.0, 98.0), Color(0.02, 0.015, 0.03, 0.95 * a))
-		draw_texture_rect(ptex, Rect2(px_c, y_mid - 43.0, 90.0, 90.0), false, Color(1.0, 1.0, 1.0, a))
-		draw_rect(Rect2(px_c - 4.0, y_mid - 47.0, 98.0, 98.0), Color(col.r, col.g, col.b, 0.98 * a), false, 2.5)
-	if icon_mega_stone != null:
-		var sx_c: float = px_c + (108.0 if not is_boss_m else -62.0)
-		draw_circle(Vector2(sx_c + 26.0, y_mid - 2.0), 30.0, Color(col.r, col.g, col.b, 0.24 * a))
-		draw_texture_rect(icon_mega_stone, Rect2(sx_c, y_mid - 28.0, 52.0, 52.0), false, Color(1.0, 1.0, 1.0, a))
-	var tx_c: float = (372.0 if not is_boss_m else 210.0) + slide_x
-	var al_c: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT if not is_boss_m else HORIZONTAL_ALIGNMENT_RIGHT
-	var title_m: String = str(mega_cutin.get("title", "Ω 성화 초월 각성!"))
-	var sub_m: String = str(mega_cutin.get("sub", "MEGA EVOLUTION · 전용 메가 비기 해방!"))
-	draw_string_outline(tfont, Vector2(tx_c, y_mid - 2.0), title_m, al_c, 640.0, 28, 5, Color(0.02, 0.01, 0.02, 0.98 * a))
-	draw_string(tfont, Vector2(tx_c, y_mid - 2.0), title_m, al_c, 640.0, 28, Color(1.0, 0.92, 0.44, a) if not is_boss_m else Color(1.0, 0.46, 0.34, a))
-	draw_string_outline(font, Vector2(tx_c, y_mid + 26.0), sub_m, al_c, 640.0, 13, 3, Color(0.02, 0.01, 0.02, 0.95 * a))
-	draw_string(font, Vector2(tx_c, y_mid + 26.0), sub_m, al_c, 640.0, 13, Color(1.0, 0.97, 0.86, a))
+	var y_mid: float = 216.0
+	var line_hw: float = lerpf(160.0, 390.0, ease_in)
+	# 엘든 링 × 블라스퍼머스 II 스타일 풀폭 수묵 페더드 시네마틱 레터박스 (투박한 사선 붉은 박스·이모지·네모 썸네일 완전 제거!)
+	for bi: int in range(5):
+		var pad_b: float = float(bi) * 14.0
+		var ba: float = (0.28 - float(bi) * 0.045) * a
+		draw_rect(Rect2(0.0, y_mid - 42.0 - pad_b, 1280.0, 84.0 + pad_b * 2.0), Color(0.024, 0.012, 0.018, ba) if is_boss_m else Color(0.018, 0.016, 0.028, ba))
+	# 중앙 은은한 진홍/황금 대기 잔광
+	draw_circle(Vector2(640.0, y_mid), 180.0, Color(col.r, col.g, col.b, 0.06 * a))
+	# 상·하단 테이퍼드 앤티크 골드-진홍 필리그리 라인 + 중앙 다이아몬드 문장
+	var top_y: float = y_mid - 42.0
+	var bot_y: float = y_mid + 44.0
+	draw_line(Vector2(640.0 - line_hw, top_y), Vector2(640.0 + line_hw, top_y), Color(col.r, col.g, col.b, 0.78 * a), 1.4)
+	draw_line(Vector2(640.0 - line_hw * 0.72, bot_y), Vector2(640.0 + line_hw * 0.72, bot_y), Color(0.86, 0.72, 0.42, 0.64 * a), 1.2)
+	for dy_m: float in [top_y, bot_y]:
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(640.0, dy_m - 4.5), Vector2(645.5, dy_m),
+			Vector2(640.0, dy_m + 4.5), Vector2(634.5, dy_m)
+		]), Color(1.0, 0.88, 0.54, 0.94 * a))
+	# 상단 절제된 영문 마이크로 키커
+	var kicker: String = "PHASE II  ·  AWAKENING" if is_boss_m else "SEVENTH EMBER  ·  ASCENSION"
+	draw_string(font, Vector2(240.0, y_mid - 22.0), kicker, HORIZONTAL_ALIGNMENT_CENTER, 800.0, 10, Color(0.92, 0.78, 0.48, 0.88 * a))
+	# 중앙 대형 세리프 타이틀 & 시적 부제
+	var title_m: String = str(mega_cutin.get("title", "성화 초월 각성")).replace("🐉", "").replace("🔥", "").replace("⚔", "").replace("❄", "").replace("👁", "").strip_edges()
+	var sub_m: String = str(mega_cutin.get("sub", ""))
+	draw_string_outline(tfont, Vector2(140.0, y_mid + 12.0), title_m, HORIZONTAL_ALIGNMENT_CENTER, 1000.0, 30, 5, Color(0.015, 0.008, 0.014, 0.96 * a))
+	draw_string(tfont, Vector2(140.0, y_mid + 12.0), title_m, HORIZONTAL_ALIGNMENT_CENTER, 1000.0, 30, Color(0.98, 0.90, 0.78, a) if is_boss_m else Color(1.0, 0.94, 0.68, a))
+	if sub_m != "":
+		draw_string_outline(font, Vector2(180.0, y_mid + 34.0), sub_m, HORIZONTAL_ALIGNMENT_CENTER, 920.0, 13, 3, Color(0.02, 0.01, 0.02, 0.94 * a))
+		draw_string(font, Vector2(180.0, y_mid + 34.0), sub_m, HORIZONTAL_ALIGNMENT_CENTER, 920.0, 13, Color(0.86, 0.82, 0.78, 0.92 * a))

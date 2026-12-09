@@ -129,6 +129,7 @@ var current_stage: int = 1
 var gold: int = 120
 var total_kills: int = 0
 var cleared_stages: int = 0
+var doran_quest_stage: int = 0
 
 var level: int = 1
 var xp: int = 0
@@ -217,6 +218,7 @@ var equipped_gear: Dictionary = {}
 var hero_equipped_gear: Dictionary = {}
 var inventory_items: Array[Dictionary] = []
 var gear_uid_seq: int = 100
+var seen_story_ids: Array[String] = []
 
 func _ready() -> void:
 	randomize()
@@ -228,6 +230,7 @@ func _reset_state_in_memory() -> void:
 	gold = 120
 	total_kills = 0
 	cleared_stages = 0
+	doran_quest_stage = 0
 	max_potions = 3
 	potions = max_potions
 	druid_form = 0
@@ -242,7 +245,8 @@ func _reset_state_in_memory() -> void:
 	has_checkpoint = false
 	checkpoint_room = 0
 	unlocked_shortcuts.clear()
-	equipped_arcana = ["ember_oath", "master_counter"]
+	equipped_arcana = []
+	seen_story_ids.clear()
 	learned_skills.clear()
 	skill_levels.clear()
 	mastery_rank = 0
@@ -601,8 +605,17 @@ func recalc_stats(heal_full: bool = false) -> void:
 	if heal_full or hp > max_hp:
 		hp = max_hp
 
-func has_arcana(aid: String) -> bool:
-	return equipped_arcana.has(aid)
+func has_arcana(_aid: String) -> bool:
+	# 중복 덱 시스템(아르카나) 제거 — 스킬 트리[U]·장비[I]·던전 주술로 빌드 집중!
+	return false
+
+func has_seen_story(sid: String) -> bool:
+	return seen_story_ids.has(sid)
+
+func mark_story_seen(sid: String) -> void:
+	if sid != "" and not seen_story_ids.has(sid):
+		seen_story_ids.append(sid)
+		save_game()
 
 func has_khazan_skill(sid: String) -> bool:
 	return get_khazan_skill_level(sid) > 0
@@ -1057,6 +1070,7 @@ func _flush_save_to_disk() -> void:
 		"gold": gold,
 		"total_kills": total_kills,
 		"cleared_stages": cleared_stages,
+		"doran_quest_stage": doran_quest_stage,
 		"potions": potions,
 		"max_potions": max_potions,
 		"hero_progress": hero_progress,
@@ -1082,7 +1096,8 @@ func _flush_save_to_disk() -> void:
 		"equipped_gear": equipped_gear,
 		"hero_equipped_gear": hero_equipped_gear,
 		"inventory_items": inventory_items,
-		"gear_uid_seq": gear_uid_seq
+		"gear_uid_seq": gear_uid_seq,
+		"seen_story_ids": seen_story_ids
 	}
 	var f: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f != null:
@@ -1106,6 +1121,7 @@ func load_game() -> bool:
 	gold = maxi(0, int(data.get("gold", 120)))
 	total_kills = maxi(0, int(data.get("total_kills", 0)))
 	cleared_stages = clampi(int(data.get("cleared_stages", 0)), 0, STAGES.size())
+	doran_quest_stage = clampi(int(data.get("doran_quest_stage", 0)), 0, 3)
 	max_potions = maxi(3, int(data.get("max_potions", 3)))
 	potions = clampi(int(data.get("potions", max_potions)), 0, max_potions)
 
@@ -1151,6 +1167,11 @@ func load_game() -> bool:
 				fallen_corpses.append((c_v as Dictionary).duplicate(true))
 
 	lost_fairies_found = maxi(0, int(data.get("lost_fairies_found", 0)))
+	var ss_v: Variant = data.get("seen_story_ids", [])
+	if ss_v is Array:
+		seen_story_ids.clear()
+		for st_v: Variant in (ss_v as Array):
+			seen_story_ids.append(str(st_v))
 	var us_v: Variant = data.get("unlocked_shortcuts", {})
 	if us_v is Dictionary:
 		unlocked_shortcuts = (us_v as Dictionary).duplicate(true)

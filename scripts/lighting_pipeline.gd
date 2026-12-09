@@ -41,11 +41,14 @@ func setup(host: Node2D) -> void:
 
 func _create_radial_light_tex() -> GradientTexture2D:
 	var grad: Gradient = Gradient.new()
-	grad.offsets = PackedFloat32Array([0.0, 0.28, 0.62, 1.0])
+	# RGB·Alpha 동시 3차 감쇠로 ACES 톤맵 아래에서도 원형 테두리가 전혀 보이지 않는 자연 광원!
+	grad.offsets = PackedFloat32Array([0.0, 0.18, 0.40, 0.64, 0.84, 1.0])
 	grad.colors = PackedColorArray([
 		Color(1.0, 1.0, 1.0, 1.0),
-		Color(1.0, 0.96, 0.90, 0.72),
-		Color(1.0, 0.90, 0.82, 0.24),
+		Color(0.74, 0.70, 0.65, 0.58),
+		Color(0.36, 0.32, 0.28, 0.22),
+		Color(0.11, 0.09, 0.08, 0.06),
+		Color(0.02, 0.015, 0.012, 0.01),
 		Color(0.0, 0.0, 0.0, 0.0)
 	])
 	var tex: GradientTexture2D = GradientTexture2D.new()
@@ -100,19 +103,19 @@ func update_lighting(
 			el0.enabled = false
 		return
 
-	# 분위기 있는 실시간 2D 환경광 (선술집은 따뜻한 촛불 톤, 던전은 스테이지별 심연 분위기!)
-	var target_amb: Color = Color(0.76, 0.70, 0.66, 1.0)
+	# 묵직한 다크판타지 고대비 환경광 (디아블로 IV · 블라스퍼머스 II 감성 — 어둠은 더 깊게, 불꽃·강철 광채는 선명하게!)
+	var target_amb: Color = Color(0.68, 0.62, 0.58, 1.0)
 	if not is_tavern:
 		var stage_ambs: Array[Color] = [
-			Color(0.64, 0.72, 0.68, 1.0), # ST1 황혼의 숲
-			Color(0.60, 0.56, 0.74, 1.0), # ST2 망령 묘지
-			Color(0.72, 0.60, 0.56, 1.0), # ST3 흑요석 성채
-			Color(0.58, 0.68, 0.78, 1.0), # ST4 만년설 신전
-			Color(0.74, 0.56, 0.52, 1.0)  # ST5 적룡 둥지
+			Color(0.52, 0.60, 0.56, 1.0), # ST1 황혼의 숲
+			Color(0.48, 0.44, 0.62, 1.0), # ST2 망령 묘지
+			Color(0.60, 0.48, 0.44, 1.0), # ST3 흑요석 성채
+			Color(0.48, 0.58, 0.68, 1.0), # ST4 만년설 신전
+			Color(0.62, 0.44, 0.40, 1.0)  # ST5 적룡 둥지
 		]
 		target_amb = stage_ambs[clampi(stage_idx, 0, stage_ambs.size() - 1)]
 		if is_curse_fog:
-			target_amb = Color(0.40, 0.36, 0.48, 1.0)
+			target_amb = Color(0.32, 0.28, 0.40, 1.0)
 	ambient_mod.color = ambient_mod.color.lerp(target_amb, clampf(dt * 5.0, 0.0, 1.0))
 
 	# 1) 영웅 등불 + 각성 시 황금 성화 발광!
@@ -124,16 +127,12 @@ func update_lighting(
 		hero_light.energy = (1.18 if true_seventh else 0.96) * flk_h
 		hero_light.texture_scale = 2.95 if true_seventh else 2.55
 	else:
-		hero_light.color = Color(1.0, 0.88, 0.68)
-		hero_light.energy = (0.68 if is_curse_fog else 0.52) * flk_h
-		hero_light.texture_scale = 2.15 if is_curse_fog else 1.85
+		hero_light.color = Color(1.0, 0.90, 0.74)
+		hero_light.energy = (0.52 if is_curse_fog else 0.34) * flk_h
+		hero_light.texture_scale = 2.40 if is_curse_fog else 2.25
 
-	# 2) 추종 불씨 정령 '루멘' 온기 광원
-	companion_light.enabled = true
-	companion_light.position = companion_pos
-	companion_light.color = Color(1.0, 0.68, 0.26)
-	companion_light.energy = 0.56 * (0.90 + sin(clock * 11.4) * 0.10)
-	companion_light.texture_scale = 1.10
+	# 2) 제거된 루멘 반딧불이 잔여 광원 비활성화 (캐릭터 뒤 둥근 얼룩 제거!)
+	companion_light.enabled = false
 
 	# 3) 전투 폭발·크리티컬·메가 진화 실시간 섬광 광원
 	if burst_energy > 0.01:
