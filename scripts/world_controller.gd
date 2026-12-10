@@ -13,6 +13,10 @@ const BossPhase2DirectorMod = preload("res://scripts/boss_phase2_director.gd")
 const StageGimmicksMod = preload("res://scripts/stage_gimmicks.gd")
 const HeroMasteryFxMod = preload("res://scripts/hero_mastery_fx.gd")
 const ModernSettingsUIScript = preload("res://scripts/modern_settings_ui.gd")
+const SteamCommercialUIScript = preload("res://scripts/steam_commercial_ui.gd")
+const DndActionSystemMod = preload("res://scripts/dnd_action_system.gd")
+const DndRingMenuMod = preload("res://scripts/dnd_ring_menu.gd")
+const DndTacticalMouseMod = preload("res://scripts/dnd_tactical_mouse.gd")
 const DoranQuestDirectorMod = preload("res://scripts/doran_quest_director.gd")
 const CameraDirectorMod = preload("res://scripts/camera_director.gd")
 
@@ -573,6 +577,13 @@ var mega_cutin_state: Dictionary = {}
 var title_ui: CanvasLayer = null
 var new_game_btn: Button = null
 var continue_btn: Button = null
+var title_slots_btn: Button = null
+var title_lang_btn: Button = null
+var steam_modal_ui: Control = null
+var dnd_action: DndActionSystem = DndActionSystemMod.new()
+var dnd_ring: DndRingMenu = DndRingMenuMod.new()
+var dnd_mouse: DndTacticalMouse = DndTacticalMouseMod.new()
+var aegis_shield_t: float = 0.0
 var sample_demo_btn: Button = null
 var title_save_label: Label = null
 var prologue_ui: CanvasLayer = null
@@ -770,8 +781,24 @@ func _update_dynamic_lighting(dt: float) -> void:
 
 func _play_bgm(track_key: String) -> void:
 	var bgm_node: Node = get_node_or_null("/root/BGMManager")
-	if bgm_node != null and bgm_node.has_method("play_track"):
-		bgm_node.call("play_track", track_key)
+	if bgm_node != null:
+		if track_key == "boss" and bgm_node.has_method("play_boss_theme"):
+			bgm_node.call("play_boss_theme", current_stage_idx)
+		elif bgm_node.has_method("play_track"):
+			bgm_node.call("play_track", track_key)
+	var sb: Node = get_node_or_null("/root/SteamBridge")
+	if sb != null and sb.has_method("set_rich_presence"):
+		var pres: String = "The Seventh Ember"
+		if track_key == "title":
+			pres = "Title Screen"
+		elif track_key == "tavern":
+			pres = "Dawn Tavern · Preparing Expedition"
+		elif track_key == "boss":
+			var b_nm: String = str(BOSS_SIZES[clampi(current_stage_idx, 0, BOSS_SIZES.size() - 1)].get("name", "Seal Lord"))
+			pres = "Boss Rush · " + b_nm if boss_sample_mode else ("Fighting " + b_nm)
+		elif track_key.begins_with("stage"):
+			pres = "Exploring ST%d (Ascension %d)" % [current_stage_idx + 1, GameState.ng_plus_level]
+		sb.call("set_rich_presence", pres)
 
 func _init_embers() -> void:
 	embers.clear()
@@ -925,10 +952,11 @@ func _load_art_assets() -> void:
 		if eq_img != null and not eq_img.is_empty():
 			equip_icons[ek] = ImageTexture.create_from_image(eq_img)
 
-	# 7종 고퀄리티 선술집·던전 32비트 픽셀 오브젝트 로드 (투명 배경 PNG — 기믹·항아리·등불 오벨리스크 포함!)
+	# 11종 고퀄리티 선술집·던전 32비트 픽셀 오브젝트 로드 (투명 배경 PNG — 잔여 도형 소품 0% 완전 통일!)
 	var hq_prop_keys: Array[String] = [
 		"oath_monument", "training_dummy", "iron_brazier", "rune_pillar",
-		"gimmick_spore_pod", "gimmick_ember_urn", "gimmick_soul_lantern"
+		"gimmick_spore_pod", "gimmick_ember_urn", "gimmick_soul_lantern",
+		"prop_chalice", "prop_barrel", "prop_lever_off", "prop_lever_on"
 	]
 	for pk_h: String in hq_prop_keys:
 		var hp_img: Image = _read_img_file("res://assets/art/props/" + pk_h + ".png")
@@ -1389,7 +1417,7 @@ func _build_ui() -> void:
 	title_ui.add_child(continue_btn)
 
 	sample_demo_btn = Button.new()
-	sample_demo_btn.text = "⚔  보스전 전용 샘플 (Boss Rush)"
+	sample_demo_btn.text = "⚔  군주 연전 (Boss Rush)"
 	sample_demo_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	sample_demo_btn.position = Vector2(68.0, 592.0)
 	sample_demo_btn.size = Vector2(292.0, 42.0)
@@ -1397,9 +1425,26 @@ func _build_ui() -> void:
 	sample_demo_btn.pressed.connect(_on_sample_demo_pressed)
 	title_ui.add_child(sample_demo_btn)
 
+	# 스팀 글로벌 출시용 우하단 컴팩트 유틸 버튼 (3슬롯 세이브 + 한국어/English 실시간 전환!)
+	title_slots_btn = Button.new()
+	title_slots_btn.text = "◈  세이브 슬롯 (3)"
+	title_slots_btn.position = Vector2(900.0, 650.0)
+	title_slots_btn.size = Vector2(182.0, 38.0)
+	_style_fantasy_button(title_slots_btn, Color(0.84, 0.66, 0.30), 13, true)
+	title_slots_btn.pressed.connect(_on_title_slots_pressed)
+	title_ui.add_child(title_slots_btn)
+
+	title_lang_btn = Button.new()
+	title_lang_btn.text = "🌐 한국어 / EN"
+	title_lang_btn.position = Vector2(1094.0, 650.0)
+	title_lang_btn.size = Vector2(146.0, 38.0)
+	_style_fantasy_button(title_lang_btn, Color(0.62, 0.78, 0.94), 13, true)
+	title_lang_btn.pressed.connect(_on_title_lang_pressed)
+	title_ui.add_child(title_lang_btn)
+
 	title_save_label = Label.new()
 	title_save_label.position = Vector2(70.0, 646.0)
-	title_save_label.size = Vector2(400.0, 26.0)
+	title_save_label.size = Vector2(540.0, 26.0)
 	title_save_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	title_save_label.add_theme_font_size_override("font_size", 12)
 	title_save_label.add_theme_color_override("font_color", Color(0.76, 0.78, 0.84, 0.90))
@@ -1408,6 +1453,8 @@ func _build_ui() -> void:
 		new_game_btn.theme = ui_theme
 		continue_btn.theme = ui_theme
 		sample_demo_btn.theme = ui_theme
+		title_slots_btn.theme = ui_theme
+		title_lang_btn.theme = ui_theme
 		title_save_label.theme = ui_theme
 		if title_font != null:
 			new_game_btn.add_theme_font_override("font", title_font)
@@ -1607,7 +1654,16 @@ func _build_ui() -> void:
 	settings_ui.closed.connect(_close_active_menu)
 	settings_ui.open_achievements.connect(_open_achievements_menu)
 	settings_ui.sfx_requested.connect(_play_sfx)
+	settings_ui.language_changed.connect(_on_language_changed)
 	ui_layer.add_child(settings_ui)
+
+	steam_modal_ui = SteamCommercialUIScript.new()
+	steam_modal_ui.slot_chosen.connect(_on_save_slot_chosen)
+	steam_modal_ui.closed.connect(_on_steam_modal_closed)
+	steam_modal_ui.sfx_requested.connect(_play_sfx)
+	steam_modal_ui.start_boss_rush.connect(_on_launch_endgame_boss_rush)
+	steam_modal_ui.ascension_changed.connect(_on_ascension_changed)
+	ui_layer.add_child(steam_modal_ui)
 
 	# 4) 선술집 영웅 클릭 선택 카드 (하단 중앙 다크 판타지 패널)
 	hero_pick_panel = PanelContainer.new()
@@ -1853,6 +1909,13 @@ func _enter_title() -> void:
 		pause_canvas.visible = false
 	if settings_ui != null:
 		settings_ui.call("close_panel")
+	if steam_modal_ui != null:
+		steam_modal_ui.call("close_modal")
+	if mode == Mode.TITLE:
+		ui_layer.visible = false
+		if title_ui != null:
+			title_ui.visible = title_menu_unlocked and title_boot_done
+		_refresh_title_buttons()
 	ui_layer.visible = false
 	prologue_ui.visible = false
 	title_ui.visible = title_menu_unlocked and title_boot_done
@@ -1863,16 +1926,100 @@ func _enter_title() -> void:
 	_refresh_title_buttons()
 	_play_bgm("title")
 
+func _build_onboarding_hints() -> Array[Dictionary]:
+	# D&D 2 현대화 조작 첫 5분 미니멀 키캡 스트립 (각 동작 1회 실행 시 자동 소멸!)
+	var out: Array[Dictionary] = []
+	if active_menu != "" or boss_sample_mode or dnd_ring.is_open:
+		return out
+	if mode != Mode.DUNGEON or current_stage_idx != 0 or cur_room_idx > 2:
+		return out
+	var is_en: bool = (SettingsManagerMod.language == "en")
+	var specs: Array[Array] = [
+		["attack", SettingsManagerMod.get_key_label("attack_z"), "Attack/↑Launch" if is_en else "공격·↑띄우기"],
+		["jump", SettingsManagerMod.get_key_label("jump_x"), "Jump/↓Slide" if is_en else "점프·↓슬라이드"],
+		["parry", SettingsManagerMod.get_key_label("guard_c"), "Guard/Parry" if is_en else "가드·패링"],
+		["ring", SettingsManagerMod.get_key_label("ring_a") + "/" + SettingsManagerMod.get_key_label("use_s"), "Ring/Use" if is_en else "링메뉴·사용"],
+		["ember", SettingsManagerMod.get_key_label("awakening_f"), "Mega/Ember" if is_en else "메가·불씨"]
+	]
+	for sp: Array in specs:
+		if not bool(GameState.onboarding_done.get(str(sp[0]), false)):
+			out.append({"key": str(sp[1]), "label": str(sp[2])})
+	return out
+
 func _refresh_title_buttons() -> void:
+	var is_en: bool = (SettingsManagerMod.language == "en")
 	var has_save: bool = GameState.has_save_file()
+	new_game_btn.text = "✦   NEW EXPEDITION" if is_en else "✦   새 원정 시작"
+	sample_demo_btn.text = "⚔   BOSS RUSH GAUNTLET" if is_en else "⚔   군주 연전 (Boss Rush)"
+	if title_slots_btn != null:
+		title_slots_btn.text = ("◈  SAVE SLOTS (S%d)" if is_en else "◈  세이브 슬롯 (S%d)") % (GameState.active_save_slot + 1)
+	if title_lang_btn != null:
+		title_lang_btn.text = "🌐 EN / 한국어" if is_en else "🌐 한국어 / EN"
 	continue_btn.disabled = not has_save
 	if has_save:
-		var summary: String = GameState.get_save_summary()
-		continue_btn.text = "◈   불씨 이어받기"
-		title_save_label.text = "기록된 불씨: %s" % summary
+		var raw_sum: String = GameState.get_save_summary()
+		var lm: Node = get_node_or_null("/root/LocaleManager")
+		var summary: String = str(lm.call("tr_ui", raw_sum)) if (lm != null and lm.has_method("tr_ui")) else raw_sum
+		continue_btn.text = "◈   CONTINUE" if is_en else "◈   불씨 이어받기"
+		title_save_label.text = ("Saved Ember [Slot %d]: %s" if is_en else "기록된 불씨 [슬롯 %d]: %s") % [GameState.active_save_slot + 1, summary]
 	else:
-		continue_btn.text = "◈   불씨 이어받기 (기록 없음)"
-		title_save_label.text = "새로운 원정을 시작해 일곱 번째 불씨를 밝히십시오."
+		continue_btn.text = "◈   CONTINUE (Empty)" if is_en else "◈   불씨 이어받기 (기록 없음)"
+		title_save_label.text = "Ignite the Seventh Ember and begin your expedition." if is_en else "새로운 원정을 시작해 일곱 번째 불씨를 밝히십시오."
+	if GameState.DEMO_MODE:
+		title_save_label.text = ("[STEAM NEXT FEST DEMO · CH.I] " if is_en else "[스팀 무료 데모 · 제1관문] ") + title_save_label.text
+
+func _on_title_slots_pressed() -> void:
+	_play_sfx("ui_click")
+	if steam_modal_ui != null:
+		if title_ui != null:
+			title_ui.visible = false
+		ui_layer.visible = true
+		active_menu = "steam_slots"
+		steam_modal_ui.call("open_save_slots", ui_font, title_font)
+
+func _on_title_lang_pressed() -> void:
+	SettingsManagerMod.toggle_language()
+	_play_sfx("ui_click")
+	_on_language_changed(SettingsManagerMod.language)
+
+func _on_language_changed(_new_lang: String) -> void:
+	_refresh_title_buttons()
+	if hud_overlay != null:
+		hud_overlay.queue_redraw()
+	queue_redraw()
+
+func _on_save_slot_chosen(slot_idx: int, is_new: bool) -> void:
+	active_menu = ""
+	GameState.select_save_slot(slot_idx)
+	if is_new:
+		_on_new_game_pressed()
+	else:
+		_on_continue_pressed()
+
+func _on_steam_modal_closed() -> void:
+	active_menu = ""
+	if mode == Mode.TITLE:
+		ui_layer.visible = false
+		if title_ui != null:
+			title_ui.visible = true
+		_refresh_title_buttons()
+
+func _open_compendium_modal(tab_idx: int = 0) -> void:
+	if steam_modal_ui == null:
+		return
+	active_menu = "compendium"
+	steam_modal_ui.call("open_compendium", ui_font, title_font, tab_idx)
+
+func _on_launch_endgame_boss_rush() -> void:
+	active_menu = ""
+	_play_sfx("boss_rush_fanfare")
+	_start_boss_sample_fight(0, true)
+
+func _on_ascension_changed(new_lv: int) -> void:
+	if new_lv >= 1:
+		AchievementI18nMod.unlock("ng_plus_hero")
+	var is_en: bool = (SettingsManagerMod.language == "en")
+	_show_toast(("Abyssal Ascension Lv.%d Activated!" if is_en else "심연의 승천 %d단계 적용! (적 강화 · 전리품 보상 대폭 증가)") % new_lv, 3.2)
 
 func _on_new_game_pressed() -> void:
 	_play_sfx("portal")
@@ -2117,6 +2264,10 @@ func _confirm_campfire_hero() -> void:
 	_show_toast("✦ 서약의 계승: [%s] 출격 준비 완료! 선술집에서 [H]로 언제든 영웅 선택의 전당을 열 수 있습니다." % str(hc["name"]), 4.5)
 
 func _enter_tavern() -> void:
+	dnd_action.reset_room()
+	dnd_ring.is_open = false
+	dnd_ring.restock_at_tavern()
+	aegis_shield_t = 0.0
 	mode = Mode.TAVERN
 	_trigger_cinematic_wipe(Color(0.95, 0.68, 0.26))
 	title_ui.visible = false
@@ -2429,6 +2580,9 @@ func _generate_dungeon() -> void:
 
 func _enter_room(idx: int, from_dir: String = "") -> void:
 	cur_room_idx = clampi(idx, 0, rooms.size() - 1)
+	dnd_action.reset_room()
+	dnd_ring.is_open = false
+	dnd_mouse.generate_room_caches(ROOM_W, ROOM_H, current_stage_idx * 31 + cur_room_idx + 7)
 	var room: Dictionary = rooms[cur_room_idx]
 	room["visited"] = true
 	enemies.clear()
@@ -3515,42 +3669,95 @@ func _unhandled_input(event: InputEvent) -> void:
 						show_minimap = false
 					return
 				JOY_BUTTON_B:
-					if active_menu != "":
+					if steam_modal_ui != null and steam_modal_ui.visible:
+						steam_modal_ui.call("close_modal")
+						_on_steam_modal_closed()
+					elif active_menu != "":
 						_close_active_menu()
 					else:
 						_interact()
 					return
 				JOY_BUTTON_A:
-					if active_menu == "":
+					if active_menu == "skills":
+						_try_learn_skill_at(skill_tree_sel_idx)
+					elif active_menu == "pause":
+						_exec_pause_action(pause_sel_idx)
+					elif active_menu == "equip":
+						if equip_sel_kind == "bag" and equip_sel_bag >= 0:
+							_do_equip_selected_bag()
+						elif equip_sel_kind == "slot" and equip_sel_slot != "":
+							_do_enchant_selected_slot()
+					elif active_menu == "":
+						GameState.mark_onboarding_step("dodge")
 						buf_dash = INPUT_BUFFER_TIME
 					return
 				JOY_BUTTON_X, JOY_BUTTON_RIGHT_SHOULDER:
 					if active_menu == "":
+						GameState.mark_onboarding_step("attack")
 						buf_attack = INPUT_BUFFER_TIME
 					return
 				JOY_BUTTON_Y:
 					if active_menu == "":
+						GameState.mark_onboarding_step("skill")
 						buf_skill = INPUT_BUFFER_TIME
 					return
 				JOY_BUTTON_LEFT_SHOULDER:
 					if active_menu == "" and roll_timer <= 0.0 and guard_break_timer <= 0.0:
+						GameState.mark_onboarding_step("parry")
 						is_guarding = true
 						parry_window = 0.25
 						_play_sfx("guard_up")
 					return
+				JOY_BUTTON_DPAD_LEFT:
+					if active_menu == "skills":
+						skill_tree_sel_idx = (skill_tree_sel_idx + 6) % 9
+						_play_sfx("ui_hover")
+					return
+				JOY_BUTTON_DPAD_RIGHT:
+					if active_menu == "skills":
+						skill_tree_sel_idx = (skill_tree_sel_idx + 3) % 9
+						_play_sfx("ui_hover")
+					return
 				JOY_BUTTON_DPAD_UP:
-					if active_menu == "":
+					if active_menu == "skills":
+						var col_ju: int = skill_tree_sel_idx / 3
+						skill_tree_sel_idx = col_ju * 3 + ((skill_tree_sel_idx % 3 + 2) % 3)
+						_play_sfx("ui_hover")
+					elif active_menu == "pause":
+						pause_sel_idx = (pause_sel_idx + 8) % 9
+						_play_sfx("ui_hover")
+					elif active_menu == "":
 						_use_potion()
 					return
 				JOY_BUTTON_DPAD_DOWN:
-					if active_menu == "" and mode == Mode.DUNGEON:
+					if active_menu == "skills":
+						var col_jd: int = skill_tree_sel_idx / 3
+						skill_tree_sel_idx = col_jd * 3 + ((skill_tree_sel_idx % 3 + 1) % 3)
+						_play_sfx("ui_hover")
+					elif active_menu == "pause":
+						pause_sel_idx = (pause_sel_idx + 1) % 9
+						_play_sfx("ui_hover")
+					elif active_menu == "" and mode == Mode.DUNGEON:
+						GameState.mark_onboarding_step("ember")
 						_activate_phantom_mode()
 					return
+
+	if event is InputEventMouseMotion:
+		dnd_mouse.notify_mouse_moved(anim_clock)
+		if dnd_ring.is_open and active_menu == "":
+			var m_ring: Vector2 = get_global_mouse_position()
+			dnd_ring.select_by_angle(m_ring - player_pos)
+			queue_redraw()
+		return
 
 	if event is InputEventKey:
 		var kev: InputEventKey = event as InputEventKey
 		var pk_any: Key = kev.physical_keycode
-		if pk_any == KEY_Q and not kev.pressed:
+		if SettingsManagerMod.matches_key("guard_c", int(pk_any)) and not kev.pressed:
+			is_guarding = false
+			parry_window = 0.0
+			return
+		if SettingsManagerMod.matches_key("skill_q", int(pk_any)) and not kev.pressed:
 			if q_aiming:
 				q_aiming = false
 				q_hold_time = 0.0
@@ -3563,6 +3770,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if pk == KEY_ESCAPE:
 			if preview_hero_id != "":
 				_close_hero_pick_card()
+			elif steam_modal_ui != null and steam_modal_ui.visible:
+				steam_modal_ui.call("close_modal")
+				_on_steam_modal_closed()
 			elif active_menu != "":
 				_close_active_menu()
 			elif mode == Mode.DUNGEON and map_mode == 2:
@@ -3578,6 +3788,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			GameState.save_game()
 			_enter_title()
 			return
+		if pk == KEY_B and mode == Mode.TAVERN and active_menu == "":
+			_open_compendium_modal(0)
+			return
 		if pk == KEY_H and mode == Mode.TAVERN and active_menu == "":
 			_enter_hero_select()
 			return
@@ -3587,13 +3800,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				_open_settings_menu()
 			return
-		if pk == KEY_I:
+		if SettingsManagerMod.matches_key("inventory_i", int(pk)):
 			if active_menu == "equip":
 				_close_active_menu()
 			else:
 				_open_equip_menu()
 			return
-		if pk == KEY_U:
+		if SettingsManagerMod.matches_key("skill_tree_u", int(pk)):
 			if active_menu == "skills":
 				_close_active_menu()
 			else:
@@ -3692,8 +3905,42 @@ func _unhandled_input(event: InputEvent) -> void:
 			_play_sfx("magic")
 			_show_toast("대마법사 리아 원소 전환: [%s] (지금 [Q] 시 5원소 융합 토네이도!)" % elem_names[mage_element], 2.6)
 			return
-		# [X] 키로 리아 5원소 / 노아 7변신 원버튼 순환 전환!
-		if pk == KEY_X:
+		# D&D 2 전술 링 메뉴 열림 상태: 방향키/X/S/A로 0.22배 슬로우모션 중 초고속 전술 선택!
+		if dnd_ring.is_open and active_menu == "":
+			if pk == KEY_ESCAPE or SettingsManagerMod.matches_key("ring_a", int(pk)):
+				dnd_ring.is_open = false
+				_play_sfx("ui_click")
+				return
+			elif SettingsManagerMod.matches_key("move_left", int(pk)) or SettingsManagerMod.matches_key("move_up", int(pk)):
+				dnd_ring.step_selection(-1)
+				_play_sfx("ui_hover")
+				return
+			elif SettingsManagerMod.matches_key("move_right", int(pk)) or SettingsManagerMod.matches_key("move_down", int(pk)):
+				dnd_ring.step_selection(1)
+				_play_sfx("ui_hover")
+				return
+			elif SettingsManagerMod.matches_key("jump_x", int(pk)) or pk == KEY_TAB:
+				dnd_ring.switch_page()
+				_play_sfx("ui_click")
+				return
+			elif SettingsManagerMod.matches_key("use_s", int(pk)) or SettingsManagerMod.matches_key("attack_z", int(pk)) or pk == KEY_ENTER or pk == KEY_SPACE:
+				dnd_ring.is_open = false
+				_execute_dnd_ring_use()
+				return
+			return
+
+		# 방향키 좌/우 더블탭 -> D&D 2 질주 대시(Dash Run) 발동!
+		if SettingsManagerMod.matches_key("move_left", int(pk)):
+			if dnd_action.register_horiz_tap(-1, anim_clock):
+				_spawn_dust_burst(player_pos + Vector2(0.0, 14.0), 6, Vector2.LEFT, 1.0, Color(0.84, 0.78, 0.66, 0.80))
+				_play_sfx("roll")
+		elif SettingsManagerMod.matches_key("move_right", int(pk)):
+			if dnd_action.register_horiz_tap(1, anim_clock):
+				_spawn_dust_burst(player_pos + Vector2(0.0, 14.0), 6, Vector2.RIGHT, 1.0, Color(0.84, 0.78, 0.66, 0.80))
+				_play_sfx("roll")
+
+		# [V] 키로 리아 5원소 / 노아 7변신 원버튼 순환 전환! (X키는 D&D 2 점프/슬라이딩 전용!)
+		if pk == KEY_V:
 			if _get_hero_id() == "mage":
 				mage_prev_element = mage_element
 				mage_fusion_window = 4.6
@@ -3706,38 +3953,96 @@ func _unhandled_input(event: InputEvent) -> void:
 				_spawn_slash_ring(player_pos, 64.0, 0.0, true, ec_x, 0.24)
 				_spawn_star_flare(player_pos, ec_x, 30.0, 0.20)
 				_play_sfx("magic")
-				_show_toast("대마법사 리아 원소 순환 [X]: [%s] ([Q] 융합 준비!)" % e_names_x[mage_element], 2.4)
+				_show_toast("대마법사 리아 원소 순환 [V]: [%s]" % e_names_x[mage_element], 2.4)
 				return
 			elif _get_hero_id() == "druid":
 				_trigger_druid_morph((GameState.druid_form + 1) % 7)
 				return
-		if pk == KEY_E:
-			# 초직관 5코어 통합 [E]: 처형/카운터 -> 링크 100% 전투 중 자동 오의 -> NPC/오브젝트 상호작용!
+
+		# D&D 2 핵심 아케이드 키보드 전투 조작 (Z:공격/↑띄우기/공중베기 · X:점프/↓슬라이딩 · C:가드/패링 · A:링메뉴 · S:링사용 · D:메가크러시/불씨!)
+		if SettingsManagerMod.matches_key("attack_z", int(pk)):
+			GameState.mark_onboarding_step("attack")
+			# Z+X 동시 입력 -> D&D 2 메가 크러시!
+			if SettingsManagerMod.is_action_pressed("jump_x"):
+				_execute_dnd_mega_crush()
+				return
+			if dnd_action.is_airborne():
+				if SettingsManagerMod.is_action_pressed("move_down"):
+					dnd_action.start_plunge_dive()
+					_play_sfx("sword_heavy")
+				else:
+					_execute_dnd_air_attack()
+				return
+			if SettingsManagerMod.is_action_pressed("move_up") and dnd_action.launcher_cd <= 0.0:
+				_execute_dnd_uppercut()
+				return
+			buf_attack = INPUT_BUFFER_TIME
+			return
+		elif SettingsManagerMod.matches_key("jump_x", int(pk)):
+			GameState.mark_onboarding_step("jump")
+			if SettingsManagerMod.is_action_pressed("attack_z"):
+				_execute_dnd_mega_crush()
+				return
+			var mv_j: Vector2 = Vector2(
+				(1.0 if SettingsManagerMod.is_action_pressed("move_right") else 0.0) - (1.0 if SettingsManagerMod.is_action_pressed("move_left") else 0.0),
+				(1.0 if SettingsManagerMod.is_action_pressed("move_down") else 0.0) - (1.0 if SettingsManagerMod.is_action_pressed("move_up") else 0.0)
+			)
+			var act_j: String = dnd_action.try_jump_or_slide(mv_j, facing_sign)
+			if act_j == "slide":
+				_play_sfx("roll")
+				_spawn_dust_burst(player_pos + Vector2(0.0, 14.0), 8, -dnd_action.slide_dir, 1.15, Color(0.88, 0.80, 0.66, 0.88))
+				_impulse_squash(Vector2(1.24, 0.72))
+			elif act_j == "jump" or act_j == "double_jump":
+				_play_sfx("roll")
+				_spawn_dust_burst(player_pos + Vector2(0.0, 14.0), 6, Vector2.UP, 0.85, Color(0.84, 0.80, 0.72, 0.75))
+				_impulse_squash(Vector2(0.84, 1.22))
+			return
+		elif SettingsManagerMod.matches_key("guard_c", int(pk)):
+			GameState.mark_onboarding_step("parry")
+			if roll_timer <= 0.0 and guard_break_timer <= 0.0:
+				atk_timer = 0.0
+				swing_anim = 0.0
+				is_guarding = true
+				parry_window = PARRY_WINDOW_TIME + (0.08 if GameState.has_arcana("master_counter") else 0.0) + (0.08 if GameState.has_khazan_skill("guard_brink") else 0.0)
+				_impulse_squash(Vector2(0.86, 1.14))
+				_play_sfx("guard_up")
+			return
+		elif SettingsManagerMod.matches_key("ring_a", int(pk)):
+			GameState.mark_onboarding_step("ring")
+			dnd_ring.sync_potion_count(GameState.potions, GameState.max_potions)
+			dnd_ring.toggle_open()
+			_play_sfx("paper_open")
+			return
+		elif SettingsManagerMod.matches_key("use_s", int(pk)):
+			GameState.mark_onboarding_step("ring")
+			_execute_dnd_ring_use()
+			return
+		if SettingsManagerMod.matches_key("interact_e", int(pk)):
 			if mode == Mode.DUNGEON and _try_brutal_or_burst_counter(true):
 				return
 			if mode == Mode.DUNGEON and link_gauge >= 100.0 and not enemies.is_empty():
 				_trigger_link_burst()
 				return
 			_interact()
-		elif pk == KEY_R:
+		elif SettingsManagerMod.matches_key("potion_r", int(pk)):
 			_use_potion()
-		elif pk == KEY_F or pk == KEY_V:
-			# 초직관 5코어 [F] (기존 [V] 호환): 불씨 일섬 / 각성 / Ω 메가 초월 / 초신성!
-			_activate_phantom_mode()
-		elif pk == KEY_C:
-			_cast_spirit_slash()
-		elif pk == KEY_Z:
-			# 불필요한 태세 전환([Z]) 제거 — 7영웅 고유 조작에 집중!
-			pass
+		elif SettingsManagerMod.matches_key("awakening_f", int(pk)):
+			GameState.mark_onboarding_step("ember")
+			if spirit_gauge >= 2.0 or phantom_timer > 0.0:
+				_activate_phantom_mode()
+			else:
+				_execute_dnd_mega_crush()
 		elif pk == KEY_G:
 			_trigger_link_burst()
-		elif pk == KEY_Q:
+		elif SettingsManagerMod.matches_key("skill_q", int(pk)):
+			GameState.mark_onboarding_step("skill")
 			if q_timer <= 0.0:
 				q_aiming = true
 				q_hold_time = 0.0
 			else:
 				buf_skill = INPUT_BUFFER_TIME
-		elif pk == KEY_SHIFT or pk == KEY_SPACE:
+		elif SettingsManagerMod.matches_key("dash", int(pk)) or pk == KEY_SHIFT:
+			GameState.mark_onboarding_step("dodge")
 			buf_dash = INPUT_BUFFER_TIME
 	elif event is InputEventMouseButton:
 		var mev: InputEventMouseButton = event as InputEventMouseButton
@@ -3772,16 +4077,25 @@ func _unhandled_input(event: InputEvent) -> void:
 		if mev.pressed and active_menu == "" and mev.button_index == MOUSE_BUTTON_MIDDLE:
 			_toggle_combat_stance()
 			return
-		if mev.pressed and mode == Mode.DUNGEON and active_menu == "":
+		if mev.pressed and active_menu == "" and (mode == Mode.DUNGEON or mode == Mode.TAVERN):
+			# 현대 대작 마우스 휠: 전투 중 멈춤 없이 D&D 링 아이템/마법 슬롯 고속 전환!
 			if mev.button_index == MOUSE_BUTTON_WHEEL_UP:
-				cam_user_zoom_offset = clampf(cam_user_zoom_offset + 0.06, -0.22, 0.22)
+				dnd_ring.step_selection(-1)
+				_play_sfx("ui_hover")
 				return
 			elif mev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-				cam_user_zoom_offset = clampf(cam_user_zoom_offset - 0.06, -0.22, 0.22)
+				dnd_ring.step_selection(1)
+				_play_sfx("ui_hover")
 				return
 		if mev.button_index == MOUSE_BUTTON_RIGHT:
+			if mev.pressed and active_menu == "" and mode == Mode.DUNGEON:
+				# 마우스 우클릭 1순위: 적/보스 전술 집중 타겟 마킹 (+15% 치명타 & 도란 집중 공격!)
+				var mk_i: int = dnd_mouse.try_mark_enemy(get_global_mouse_position(), enemies)
+				if mk_i >= 0:
+					_play_sfx("ui_click")
+					_show_toast("🎯 집중 타겟 지정: [%s] (치명타 +15%% · 도란 우선 공격!)" % str(enemies[mk_i]["name"]), 2.0)
+					return
 			if mev.pressed and active_menu == "" and roll_timer <= 0.0 and guard_break_timer <= 0.0:
-				# 팬텀 블레이드 제로식: 공격 모션 도중에도 즉시 가드/패링으로 캔슬 전환!
 				atk_timer = 0.0
 				swing_anim = 0.0
 				omega_holding = false
@@ -3827,7 +4141,18 @@ func _unhandled_input(event: InputEvent) -> void:
 					show_minimap = false
 					_play_sfx("paper_open")
 					return
+				if dnd_ring.is_open:
+					dnd_ring.select_by_angle(get_global_mouse_position() - player_pos)
+					dnd_ring.is_open = false
+					_execute_dnd_ring_use()
+					return
+				# 드래곤즈 크라운식: 마우스 좌클릭으로 배경의 숨겨진 보물 반짝임 즉시 발굴!
+				var found_cache: Dictionary = dnd_mouse.try_uncover_cache(get_global_mouse_position())
+				if not found_cache.is_empty():
+					_on_dnd_cache_uncovered(found_cache)
+					return
 				if not _try_click_dungeon_portal():
+					GameState.mark_onboarding_step("attack")
 					buf_attack = INPUT_BUFFER_TIME
 					omega_holding = true
 					omega_charge = 0.0
@@ -3909,7 +4234,7 @@ func _process(raw_delta: float) -> void:
 		if title_ignition_t > 0.0:
 			title_ignition_t = maxf(0.0, title_ignition_t - delta)
 		if title_ui != null:
-			title_ui.visible = title_boot_done and title_menu_unlocked
+			title_ui.visible = title_boot_done and title_menu_unlocked and active_menu == ""
 		var mp_t: Vector2 = get_viewport().get_mouse_position()
 		var tgt_norm: Vector2 = Vector2(clampf((mp_t.x - 640.0) / 640.0, -1.0, 1.0), clampf((mp_t.y - 360.0) / 360.0, -1.0, 1.0))
 		title_mouse_norm = title_mouse_norm.lerp(tgt_norm, 1.0 - exp(-6.0 * delta))
@@ -4262,13 +4587,13 @@ func _update_player(dt: float) -> void:
 			aim_dir = (mpos - player_pos).normalized()
 
 	var move: Vector2 = Vector2.ZERO
-	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
+	if SettingsManagerMod.is_action_pressed("move_up"):
 		move.y -= 1.0
-	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
+	if SettingsManagerMod.is_action_pressed("move_down"):
 		move.y += 1.0
-	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
+	if SettingsManagerMod.is_action_pressed("move_left"):
 		move.x -= 1.0
-	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
+	if SettingsManagerMod.is_action_pressed("move_right"):
 		move.x += 1.0
 	var pad_mv: Vector2 = SettingsManagerMod.get_gamepad_move_vector()
 	if pad_mv.length() > 0.05:
@@ -5499,14 +5824,25 @@ func _update_dungeon(dt: float) -> void:
 			_play_sfx("forge_done")
 			_open_veil_duel_result_menu()
 		elif str(room["type"]) == "boss":
+			if GameState.ng_plus_level >= 3:
+				AchievementI18nMod.unlock("ascension_3")
 			if boss_sample_mode:
 				boss_sample_clears += 1
+				if boss_sample_rush_all and current_stage_idx >= 4:
+					GameState.boss_rush_clears += 1
+					if GameState.boss_rush_best_sec <= 0.01 or boss_sample_timer < GameState.boss_rush_best_sec:
+						GameState.boss_rush_best_sec = boss_sample_timer
+					GameState.save_game(true)
+					AchievementI18nMod.unlock("boss_rush_clear")
+					_play_sfx("boss_rush_fanfare")
 				_play_sfx("forge_done")
 				_play_sfx("level_up")
 				slowmo_timer = maxf(slowmo_timer, 0.25)
 				_trigger_impact_juice(0.92, Color(1.0, 0.84, 0.30), 0.28)
 				_open_boss_sample_result(true)
 			else:
+				if GameState.DEMO_MODE and current_stage_idx == 0:
+					_show_area_banner("STEAM NEXT FEST DEMO CLEAR!", "제1관문 군주 토벌 완료 — 정식 버전에서 5대 군주와 진 엔딩을 만나세요!", Color(1.0, 0.88, 0.36), 6.0)
 				var binfo: Dictionary = BOSS_SIZES[current_stage_idx]
 				var solo_cleared: bool = not doran_summoned
 				doran_summoned = false
@@ -7563,6 +7899,7 @@ func _hit_enemy(idx: int, dmg: float, is_crit: bool, heavy_break: bool = false) 
 			_spawn_xp_gem(epos, "xp", xp_unit)
 		_spawn_xp_gem(epos, "gold", gold_gain)
 		var leveled: bool = GameState.add_kill(is_boss and kind != "veil_boss", current_stage_idx + 1)
+		GameState.record_enemy_kill_bestiary(kind, str(en.get("name", kind)), is_boss)
 		AchievementI18nMod.unlock("first_blood")
 		if is_boss and kind != "veil_boss":
 			var lord_achs: Array[String] = ["lord_grom", "lord_lich", "lord_dark", "lord_wyvern", "lord_ignis"]
@@ -7680,8 +8017,12 @@ func _add_holy_gauge(amount: float) -> void:
 		_show_toast("✦ 성광 해방! 주변 적 격퇴 + 체력 +%d 회복!" % int(heal_amt), 3.0)
 
 func _damage_player(raw_dmg: int, is_env: bool) -> void:
-	if not is_env and (roll_timer > 0.0 or hurt_invuln > 0.0):
+	if is_env and dnd_action.is_invulnerable_from_dnd():
 		return
+	if not is_env and (roll_timer > 0.0 or hurt_invuln > 0.0 or dnd_action.slide_timer > 0.14):
+		return
+	if aegis_shield_t > 0.0:
+		raw_dmg = maxi(1, int(roundf(float(raw_dmg) * 0.50)))
 
 	# 우클릭 막기(가드 -65%) & 0.25초 저스트 패링 판정
 	if not is_env and is_guarding and guard_break_timer <= 0.0:
@@ -8582,7 +8923,7 @@ func _interact() -> void:
 			_open_forge()
 			return
 		if player_pos.distance_to(monument_pos) < 88.0:
-			_open_monument_menu()
+			_open_compendium_modal(1)
 			return
 		# 등불 기사 도란 대화 & 3단계 최후의 건배(황금 등불 서약) 완료!
 		if player_pos.distance_to(doran_tavern_pos) < 96.0:
@@ -8595,6 +8936,7 @@ func _interact() -> void:
 				_play_sfx("fairy")
 				_spawn_light_pillar(doran_tavern_pos, 72.0, Color(1.0, 0.88, 0.36), 0.72)
 				AchievementI18nMod.unlock("fellowship")
+				AchievementI18nMod.unlock("doran_savior")
 				_start_story_seq("doran_quest_3", DoranQuestDirectorMod.get_stage_dialogue(3), true)
 			else:
 				_start_story_seq("doran_chat_" + str(GameState.doran_quest_stage), DoranQuestDirectorMod.get_tavern_chat(GameState.doran_quest_stage), true)
@@ -8939,6 +9281,13 @@ func _close_active_menu() -> void:
 		pause_canvas.visible = false
 	if settings_ui != null:
 		settings_ui.call("close_panel")
+	if steam_modal_ui != null:
+		steam_modal_ui.call("close_modal")
+	if mode == Mode.TITLE:
+		ui_layer.visible = false
+		if title_ui != null:
+			title_ui.visible = title_menu_unlocked and title_boot_done
+		_refresh_title_buttons()
 	if mode == Mode.TAVERN and prev_menu == "shop":
 		_play_bgm("tavern")
 	if boss_sample_mode and (prev_menu == "boss_sample_hub" or prev_menu == "boss_sample_result") and enemies.is_empty():
@@ -9014,6 +9363,13 @@ func _set_menu_ui(title: String, subtitle: String, items: Array[Dictionary]) -> 
 		pause_canvas.visible = false
 	if settings_ui != null:
 		settings_ui.call("close_panel")
+	if steam_modal_ui != null:
+		steam_modal_ui.call("close_modal")
+	if mode == Mode.TITLE:
+		ui_layer.visible = false
+		if title_ui != null:
+			title_ui.visible = title_menu_unlocked and title_boot_done
+		_refresh_title_buttons()
 	if menu_title_label != null:
 		menu_title_label.text = title
 	if menu_text != null:
@@ -9034,6 +9390,9 @@ func _set_menu_ui(title: String, subtitle: String, items: Array[Dictionary]) -> 
 func _open_settings_menu() -> void:
 	var was_open: bool = (active_menu == "settings")
 	active_menu = "settings"
+	if mode == Mode.TITLE and title_ui != null:
+		title_ui.visible = false
+		ui_layer.visible = true
 	if menu_panel != null:
 		menu_panel.visible = false
 	if pause_canvas != null:
@@ -9051,6 +9410,13 @@ func _open_achievements_menu() -> void:
 	active_menu = "achievements"
 	if settings_ui != null:
 		settings_ui.call("close_panel")
+	if steam_modal_ui != null:
+		steam_modal_ui.call("close_modal")
+	if mode == Mode.TITLE:
+		ui_layer.visible = false
+		if title_ui != null:
+			title_ui.visible = title_menu_unlocked and title_boot_done
+		_refresh_title_buttons()
 	_play_sfx("paper_open")
 	var cnt: int = AchievementI18nMod.get_unlocked_count()
 	var tot: int = AchievementI18nMod.get_total_count()
@@ -9634,6 +10000,13 @@ func _open_skill_tree_menu() -> void:
 		pause_canvas.visible = false
 	if settings_ui != null:
 		settings_ui.call("close_panel")
+	if steam_modal_ui != null:
+		steam_modal_ui.call("close_modal")
+	if mode == Mode.TITLE:
+		ui_layer.visible = false
+		if title_ui != null:
+			title_ui.visible = title_menu_unlocked and title_boot_done
+		_refresh_title_buttons()
 	if not was_open:
 		_play_sfx("paper_open")
 		skill_tree_hover_idx = -1
@@ -10214,6 +10587,13 @@ func _open_equip_menu() -> void:
 		pause_canvas.visible = false
 	if settings_ui != null:
 		settings_ui.call("close_panel")
+	if steam_modal_ui != null:
+		steam_modal_ui.call("close_modal")
+	if mode == Mode.TITLE:
+		ui_layer.visible = false
+		if title_ui != null:
+			title_ui.visible = title_menu_unlocked and title_boot_done
+		_refresh_title_buttons()
 	if not was_open:
 		_play_sfx("paper_open")
 		if mode == Mode.TAVERN and tavern_tut_step == 2:
@@ -12195,6 +12575,7 @@ func _update_hud(dt: float) -> void:
 		"true_seventh": true_seventh_active,
 		"context_prompt": ctx_prompt,
 		"context_col": ctx_col,
+		"onboarding_hints": _build_onboarding_hints(),
 		"boss_intro": boss_intro_d,
 		"lord_mode": ({
 			"active": true,
@@ -12238,21 +12619,15 @@ func _update_floor_sign_hint() -> void:
 	sign_label.text = found
 
 func _get_floor_signs() -> Array[Dictionary]:
-	if mode == Mode.DUNGEON and cur_room_idx == 0 and GameState.cleared_stages == 0:
-		return [
-			{"pos": Vector2(310.0, ROOM_H * 0.5), "msg": "✦ 좌클릭(공격) · 우클릭(패링) · SPACE(회피) · Q(비기) · Tab(지도)"}
-		]
+	# 하단 HUD 링크 오의와 겹치던 구버전 안내 문구 제거 -> 상단 스마트 온보딩 키캡 스트립으로 일원화!
 	return []
 
 func _draw_cinematic_wipe() -> void:
 	if screen_wipe_t <= 0.0:
 		return
 	var wt: float = clampf(screen_wipe_t / 0.56, 0.0, 1.0)
-	var ease_w: float = pow(wt, 1.35)
-	draw_rect(Rect2(0.0, 0.0, 1280.0, 720.0), Color(0.015, 0.010, 0.020, 0.88 * ease_w))
-	var sx_w: float = lerpf(1460.0, -180.0, 1.0 - wt)
-	draw_line(Vector2(sx_w, 0.0), Vector2(sx_w - 260.0, 720.0), Color(screen_wipe_col.r, screen_wipe_col.g, screen_wipe_col.b, 0.92 * wt), 18.0 * wt)
-	draw_line(Vector2(sx_w, 0.0), Vector2(sx_w - 260.0, 720.0), Color(1.0, 0.96, 0.82, 0.96 * wt), 4.0 * wt)
+	var ease_w: float = clampf(wt * wt * (3.0 - 2.0 * wt), 0.0, 1.0)
+	draw_rect(Rect2(0.0, 0.0, 1280.0, 720.0), Color(0.014, 0.010, 0.020, 0.86 * ease_w))
 
 func _draw() -> void:
 	var font: Font = ui_font if ui_font != null else ThemeDB.fallback_font
@@ -13169,7 +13544,10 @@ func _draw_hero_select(font: Font) -> void:
 	draw_string(font, c_btn.position + Vector2(0.0, 33.0), "✦  심연으로 출격  [Enter]  ✦", HORIZONTAL_ALIGNMENT_CENTER, c_btn.size.x, 17, Color(1.0, 0.96, 0.78))
 
 func _draw_world_tag(font: Font, pos_top: Vector2, txt: String, col: Color, highlight: bool = false) -> void:
-	# 깔끔한 미니멀 명판: 원거리에서는 어지러운 사각 박스 제거(은은한 아웃라인 텍스트만), 근접·호버 시에만 황금 하이라이트 배지 점등!
+	# 깔끔한 미니멀 명판 + 글로벌 다국어(KO/EN) 자동 번역!
+	var lm_w: Node = get_node_or_null("/root/LocaleManager")
+	if lm_w != null and lm_w.has_method("tr_ui"):
+		txt = str(lm_w.call("tr_ui", txt))
 	var fsz: int = 12 if highlight else 11
 	var measured_w: float = font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x
 	var est_w: float = clampf(measured_w + 22.0, 74.0, 340.0)
@@ -13751,21 +14129,20 @@ func _draw_dungeon_floor_and_props(font: Font) -> void:
 				if gk == "tavern" and player_pos.distance_to(ppos) < 130.0:
 					_draw_world_tag(font, ppos + in_vec * 48.0, "여명의 선술집으로 귀환", Color(1.0, 0.88, 0.48), true)
 
-		# 철창 숏컷 레버 렌더링 (정예 회랑 [6] 내부)
+		# 철창 숏컷 레버 렌더링 (32비트 단조 석조·청동 레버 스프라이트!)
 		if bool(room.get("has_lever", false)):
 			var lvp: Vector2 = room.get("lever_pos", Vector2(ROOM_W * 0.5, ROOM_H - 126.0)) as Vector2
 			var lv_near: bool = player_pos.distance_to(lvp) < 105.0
-			_draw_ellipse_shadow(lvp + Vector2(0.0, 14.0), 22.0, 8.0, 0.52)
-			draw_rect(Rect2(lvp + Vector2(-14.0, -4.0), Vector2(28.0, 18.0)), Color(0.20, 0.19, 0.24))
-			draw_rect(Rect2(lvp + Vector2(-14.0, -4.0), Vector2(28.0, 18.0)), Color(0.76, 0.62, 0.34), false, 1.6)
-			var handle_end: Vector2 = lvp + (Vector2(18.0, -24.0) if shortcut_gate_open else Vector2(-18.0, -24.0))
-			draw_line(lvp + Vector2(0.0, -2.0), handle_end, Color(0.84, 0.78, 0.64), 4.0)
-			draw_circle(handle_end, 6.5, Color(0.42, 0.96, 0.62) if shortcut_gate_open else Color(1.0, 0.78, 0.30))
-			if not shortcut_gate_open:
-				draw_circle(lvp + Vector2(0.0, -10.0), 28.0, Color(1.0, 0.80, 0.30, 0.14 * pulse))
-				_draw_world_tag(font, lvp + Vector2(0.0, -34.0), "철창 숏컷 레버 [E]" if lv_near else "숏컷 레버", Color(1.0, 0.88, 0.44), lv_near)
+			_draw_ellipse_shadow(lvp + Vector2(0.0, 16.0), 22.0, 8.0, 0.52)
+			var lv_key: String = "prop_lever_on" if shortcut_gate_open else "prop_lever_off"
+			if prop_textures.has(lv_key):
+				draw_texture_rect(prop_textures[lv_key] as Texture2D, Rect2(lvp.x - 26.0, lvp.y - 36.0, 52.0, 52.0), false)
 			else:
-				_draw_world_tag(font, lvp + Vector2(0.0, -34.0), "숏컷 개방 완료", Color(0.52, 0.94, 0.64), false)
+				draw_rect(Rect2(lvp + Vector2(-14.0, -4.0), Vector2(28.0, 18.0)), Color(0.20, 0.19, 0.24))
+			if not shortcut_gate_open:
+				_draw_world_tag(font, lvp + Vector2(0.0, -38.0), "철창 숏컷 레버 [E]" if lv_near else "숏컷 레버", Color(1.0, 0.88, 0.44), lv_near)
+			else:
+				_draw_world_tag(font, lvp + Vector2(0.0, -38.0), "숏컷 개방 완료", Color(0.52, 0.94, 0.64), false)
 
 		# 도란 퀘스트 2단계: 선대 원정대의 고대 화로 (미점화 -> [E] 점화 시 황금 불꽃 점등!)
 		if doran_event_kind == "brazier":
@@ -13814,24 +14191,23 @@ func _draw_dungeon_floor_and_props(font: Font) -> void:
 			draw_rect(Rect2(plp - Vector2(18.0, 40.0), Vector2(36.0, 62.0)), Color(0.28, 0.26, 0.32))
 			draw_rect(Rect2(plp - Vector2(18.0, 40.0), Vector2(36.0, 62.0)), Color(0.54, 0.50, 0.58), false, 2.0)
 
-	# 디아블로식 축복 성소 (광란 / 신속 / 수호 성소 [E])
+	# 디아블로식 축복 성소 (32비트 단조 고대 성소 오벨리스크 스프라이트!)
 	if bool(room.get("has_shrine", false)):
 		var sp_p: Vector2 = room["shrine_pos"] as Vector2
 		var used_s: bool = bool(room.get("shrine_used", false))
 		var sk: String = str(room.get("shrine_kind", "frenzy"))
 		var scol: Color = Color(1.0, 0.38, 0.22) if sk == "frenzy" else (Color(0.38, 0.94, 1.0) if sk == "haste" else Color(1.0, 0.88, 0.38))
 		var sname: String = "🔥 광란의 성소 [E]" if sk == "frenzy" else ("⚡ 신속의 성소 [E]" if sk == "haste" else "🛡 수호의 성소 [E]")
-		_draw_ellipse_shadow(sp_p + Vector2(0.0, 22.0), 26.0, 11.0, 0.45)
-		draw_rect(Rect2(sp_p + Vector2(-14.0, -18.0), Vector2(28.0, 38.0)), Color(0.20, 0.18, 0.24))
-		draw_rect(Rect2(sp_p + Vector2(-14.0, -18.0), Vector2(28.0, 38.0)), Color(scol.r, scol.g, scol.b, 0.35 if used_s else 0.92), false, 2.0)
-		if not used_s:
-			var sbob: float = sin(anim_clock * 5.0) * 4.0
-			draw_rect(Rect2(sp_p.x - 10.0, sp_p.y - 145.0, 20.0, 145.0), Color(scol.r, scol.g, scol.b, 0.16))
-			draw_circle(sp_p + Vector2(0.0, -28.0 + sbob), 12.0, Color(scol.r, scol.g, scol.b, 0.55))
-			draw_circle(sp_p + Vector2(0.0, -28.0 + sbob), 6.0, Color(1.0, 0.98, 0.90, 0.96))
-			draw_string(font, sp_p + Vector2(-62.0, -48.0), sname, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, scol)
+		_draw_ellipse_shadow(sp_p + Vector2(0.0, 22.0), 26.0, 11.0, 0.48)
+		if prop_textures.has("gimmick_soul_lantern"):
+			var sh_tint: Color = Color(0.45, 0.44, 0.50, 0.88) if used_s else Color(0.55 + scol.r * 0.65, 0.55 + scol.g * 0.65, 0.55 + scol.b * 0.65, 1.0)
+			draw_texture_rect(prop_textures["gimmick_soul_lantern"] as Texture2D, Rect2(sp_p.x - 32.0, sp_p.y - 54.0, 64.0, 74.0), false, sh_tint)
 		else:
-			draw_string(font, sp_p + Vector2(-38.0, -30.0), "성소 사용됨", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.62, 0.62, 0.68))
+			draw_rect(Rect2(sp_p + Vector2(-14.0, -18.0), Vector2(28.0, 38.0)), Color(0.20, 0.18, 0.24))
+		if not used_s:
+			_draw_world_tag(font, sp_p + Vector2(0.0, -58.0), sname, scol, player_pos.distance_to(sp_p) < 110.0)
+		else:
+			_draw_world_tag(font, sp_p + Vector2(0.0, -54.0), "성소 사용됨", Color(0.62, 0.62, 0.68), false)
 
 	if rtype_cur == "well":
 		_draw_ellipse_shadow(Vector2(ROOM_W * 0.5, ROOM_H * 0.5 + 32.0), 42.0, 18.0, 0.45)
@@ -13989,24 +14365,16 @@ func _draw_dungeon_floor_and_props(font: Font) -> void:
 		draw_arc(Vector2.ZERO, tr, 0.0, TAU, 36, Color(c.r, c.g, c.b, 0.95), 2.8)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# 선택형 하이리스크 기믹: '심연의 시련 성배' (방 클리어 후 원할 때만 [E]로 도전!)
+	# 선택형 하이리스크 기믹: '심연의 시련 성배' (32비트 룬 제단 혈성배 스프라이트!)
 	if bool(room.get("has_trial", false)) and bool(room["cleared"]) and int(room.get("trial_state", 0)) == 0:
 		var trp: Vector2 = room["trial_pos"] as Vector2
-		var tr_p: float = 0.78 + sin(anim_clock * 4.2) * 0.22
-		draw_rect(Rect2(trp.x - 12.0, trp.y - 160.0, 24.0, 160.0), Color(0.82, 0.22, 0.92, 0.14 * tr_p))
-		draw_set_transform(trp + Vector2(0.0, 14.0), 0.0, Vector2(1.0, 0.56))
-		draw_arc(Vector2.ZERO, 34.0, anim_clock * 1.2, anim_clock * 1.2 + PI * 1.6, 26, Color(0.92, 0.32, 1.0, 0.86 * tr_p), 2.4)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		var cup: PackedVector2Array = PackedVector2Array([
-			trp + Vector2(-14.0, -18.0), trp + Vector2(14.0, -18.0),
-			trp + Vector2(6.0, 2.0), trp + Vector2(-6.0, 2.0)
-		])
-		draw_colored_polygon(cup, Color(0.42, 0.14, 0.48, 0.95))
-		draw_rect(Rect2(trp + Vector2(-4.0, 2.0), Vector2(8.0, 12.0)), Color(0.55, 0.40, 0.34))
-		draw_circle(trp + Vector2(0.0, -22.0), 7.5 * tr_p, Color(1.0, 0.30, 0.92, 0.85))
-		draw_string(font, trp + Vector2(-96.0, -40.0), "🩸 심연의 시련 성배 [E] (선택 도전)", HORIZONTAL_ALIGNMENT_CENTER, 192.0, 12, Color(0.96, 0.62, 1.0))
+		var tr_p: float = 0.86 + sin(anim_clock * 4.2) * 0.14
+		_draw_ellipse_shadow(trp + Vector2(0.0, 20.0), 28.0, 11.0, 0.52)
+		if prop_textures.has("prop_chalice"):
+			draw_texture_rect(prop_textures["prop_chalice"] as Texture2D, Rect2(trp.x - 32.0, trp.y - 44.0, 64.0, 64.0), false, Color(1.08 * tr_p, 0.94 * tr_p, 1.06 * tr_p, 1.0))
+		_draw_world_tag(font, trp + Vector2(0.0, -48.0), "🩸 심연의 시련 성배 [E]", Color(0.96, 0.62, 1.0), player_pos.distance_to(trp) < 110.0)
 
-	# 파괴 가능한 던전 소품 (32비트 단조 흑요석 불씨 항아리 · 고대 광석 수정 · 보급 나무통)
+	# 파괴 가능한 던전 소품 (32비트 단조 흑요석 불씨 항아리 · 고대 광석 수정 · 철테 오크통)
 	for rp: Dictionary in room_props:
 		var ppos: Vector2 = rp["pos"] as Vector2
 		var flash: float = float(rp.get("flash", 0.0))
@@ -14026,14 +14394,11 @@ func _draw_dungeon_floor_and_props(font: Font) -> void:
 			else:
 				draw_rect(Rect2(ppos + Vector2(-10.0, -16.0), Vector2(20.0, 28.0)), Color(0.26, 0.76, 0.94, 0.96))
 		else:
-			# 고딕 철테 보급 오크통 (입체 음영 + 상단 뚜껑)
-			var bcol: Color = Color(1.0, 0.95, 0.85) if flash > 0.2 else Color(0.32, 0.20, 0.12)
-			draw_rect(Rect2(ppos + Vector2(-12.0, -14.0), Vector2(24.0, 26.0)), bcol)
-			draw_rect(Rect2(ppos + Vector2(-12.0, -14.0), Vector2(7.0, 26.0)), Color(0.50, 0.34, 0.20, 0.45))
-			draw_rect(Rect2(ppos + Vector2(5.0, -14.0), Vector2(7.0, 26.0)), Color(0.06, 0.04, 0.04, 0.45))
-			draw_rect(Rect2(ppos + Vector2(-12.0, -14.0), Vector2(24.0, 26.0)), Color(0.14, 0.09, 0.06), false, 1.8)
-			draw_line(ppos + Vector2(-13.0, -6.0), ppos + Vector2(13.0, -6.0), Color(0.56, 0.54, 0.50), 2.8)
-			draw_line(ppos + Vector2(-13.0, 5.0), ppos + Vector2(13.0, 5.0), Color(0.56, 0.54, 0.50), 2.8)
+			if prop_textures.has("prop_barrel"):
+				var bar_tint: Color = Color(1.5, 1.45, 1.35, 1.0) if flash > 0.2 else Color.WHITE
+				draw_texture_rect(prop_textures["prop_barrel"] as Texture2D, Rect2(ppos.x - 24.0, ppos.y - 30.0, 48.0, 48.0), false, bar_tint)
+			else:
+				draw_rect(Rect2(ppos + Vector2(-12.0, -14.0), Vector2(24.0, 26.0)), Color(0.32, 0.20, 0.12))
 
 func _draw_floor_zones() -> void:
 	# 보스방 바닥 와이어프레임 대원(430/396) 완전 제거 — 원화 아레나·실시간 광원·보스 본체 연출에 집중!

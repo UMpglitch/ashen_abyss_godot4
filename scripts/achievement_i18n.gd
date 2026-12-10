@@ -28,7 +28,10 @@ const ACHIEVEMENTS: Array[Dictionary] = [
 	{"id": "skill_savant", "icon": "✦", "ko_t": "무술의 극의", "ko_d": "스킬 트리에서 5개 이상의 무술을 습득.", "en_t": "Martial Savant", "en_d": "Learn 5 or more skills in the Skill Tree."},
 	{"id": "druid_shifter", "icon": "🐺", "ko_t": "만물의 주인", "ko_d": "대드루이드 노아로 야수 변신 전투 수행.", "en_t": "Master of Forms", "en_d": "Shapeshift in battle as Archdruid Noah."},
 	{"id": "fellowship", "icon": "🕯", "ko_t": "여명의 동지애", "ko_d": "선술집 동료와 대화를 나눠 유대 축복 획득.", "en_t": "Fellowship of Dawn", "en_d": "Bond with a companion hero in the Tavern."},
-	{"id": "ng_plus_hero", "icon": "🔥", "ko_t": "잿빛 각성자", "ko_d": "다회차 고난도 잿빛 각성(NG+) 활성화!", "en_t": "Ashen Ascendant", "en_d": "Activate Ashen Awakening (NG+)."}
+	{"id": "ng_plus_hero", "icon": "🔥", "ko_t": "잿빛 각성자", "ko_d": "다회차 고난도 심연의 승천 활성화!", "en_t": "Ashen Ascendant", "en_d": "Activate Abyssal Ascension."},
+	{"id": "boss_rush_clear", "icon": "⚔", "ko_t": "군주 연전 정복", "ko_d": "보스 러시 5군주 연속 토벌 완료!", "en_t": "Gauntlet Sovereign", "en_d": "Conquer all 5 Seal Lords in Boss Rush."},
+	{"id": "ascension_3", "icon": "💀", "ko_t": "심연의 지배자", "ko_d": "심연의 승천 3단계 이상으로 군주 격파!", "en_t": "Master of the Abyss", "en_d": "Defeat a Seal Lord on Ascension III+."},
+	{"id": "doran_savior", "icon": "🛡", "ko_t": "꺼지지 않는 등불", "ko_d": "등불 기사 도란의 3단계 연대기를 완결했습니다.", "en_t": "Unextinguished Lantern", "en_d": "Complete Lantern Knight Doran's 3-part chronicle."}
 ]
 
 const UI_STRINGS: Dictionary = {
@@ -82,6 +85,11 @@ static func unlock(ach_id: String) -> bool:
 		return false
 	unlocked[ach_id] = Time.get_datetime_string_from_system()
 	save_achievements()
+	var ml: MainLoop = Engine.get_main_loop()
+	if ml is SceneTree:
+		var sb: Node = (ml as SceneTree).root.get_node_or_null("SteamBridge")
+		if sb != null and sb.has_method("unlock_achievement"):
+			sb.call("unlock_achievement", ach_id)
 	toast_queue.append({
 		"icon": str(meta["icon"]),
 		"title": str(meta["en_t"] if lang == "en" else meta["ko_t"]),

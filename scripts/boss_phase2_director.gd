@@ -4,44 +4,50 @@ class_name BossPhase2Director
 # 《일곱 번째 불씨》 5대 군주 2페이즈 각성 연출 · 시그니처 패턴 · 7영웅 고유 엔딩 에필로그 모듈
 
 static func get_phase2_meta(boss_idx: int) -> Dictionary:
+	var is_en: bool = false
+	var ml: MainLoop = Engine.get_main_loop()
+	if ml is SceneTree:
+		var lm: Node = (ml as SceneTree).root.get_node_or_null("LocaleManager")
+		if lm != null and lm.has_method("is_en"):
+			is_en = bool(lm.call("is_en"))
 	match boss_idx:
 		0:
 			return {
-				"title": "피의 광전사 · 대군주 그롬",
-				"sub": "용암빛 분노가 대도끼에 깃들며 대지가 갈라집니다",
-				"quote": "크아아악!! 뼈째로 갈아버려 주마!! 피의 대도끼를 받아라!!",
+				"title": "BLOOD WARLORD · GROM" if is_en else "피의 광전사 · 대군주 그롬",
+				"sub": "Molten fury ignites his greataxe, shattering the earth" if is_en else "용암빛 분노가 대도끼에 깃들며 대지가 갈라집니다",
+				"quote": "RAAAGH!! I'll crush your bones to ash!! Taste the Blood Greataxe!!" if is_en else "크아아악!! 뼈째로 갈아버려 주마!! 피의 대도끼를 받아라!!",
 				"col": Color(0.96, 0.44, 0.20),
 				"pattern": "seismic_ring"
 			}
 		1:
 			return {
-				"title": "심연의 진안 · 리치 로드",
-				"sub": "금단의 진안이 열리며 저주받은 영혼들이 소용돌이칩니다",
-				"quote": "어리석은 필멸자여... 심연의 진안 앞에서 영원히 썩어가라!",
+				"title": "EYE OF THE ABYSS · LICH LORD" if is_en else "심연의 진안 · 리치 로드",
+				"sub": "The Forbidden Eye opens as cursed souls spiral outward" if is_en else "금단의 진안이 열리며 저주받은 영혼들이 소용돌이칩니다",
+				"quote": "Foolish mortal... rot forever beneath the Abyssal Eye!" if is_en else "어리석은 필멸자여... 심연의 진안 앞에서 영원히 썩어가라!",
 				"col": Color(0.76, 0.44, 0.96),
 				"pattern": "soul_spiral"
 			}
 		2:
 			return {
-				"title": "흑요석의 폭군 · 다크로드",
-				"sub": "성채의 검은 불길이 대검 끝에 응축됩니다",
-				"quote": "재로 돌아갈 시간이다! 나의 흑요석 검이 하늘을 가르리라!",
+				"title": "OBSIDIAN TYRANT · DARK LORD" if is_en else "흑요석의 폭군 · 다크로드",
+				"sub": "Black flames of the citadel condense upon his greatsword" if is_en else "성채의 검은 불길이 대검 끝에 응축됩니다",
+				"quote": "Return to ash! My Obsidian Blade shall cleave the sky!" if is_en else "재로 돌아갈 시간이다! 나의 흑요석 검이 하늘을 가르리라!",
 				"col": Color(0.96, 0.30, 0.24),
 				"pattern": "obsidian_cross"
 			}
 		3:
 			return {
-				"title": "절대영도의 날개 · 프로스트 와이번",
-				"sub": "만년설의 폭풍이 신전 전체를 얼어붙게 만듭니다",
-				"quote": "키이이이익—!! 숨결 하나 남기지 않고 영원한 얼음 속에 가두리라!",
+				"title": "ABSOLUTE ZERO · FROST WYVERN" if is_en else "절대영도의 날개 · 프로스트 와이번",
+				"sub": "A permafrost tempest freezes the entire sanctum" if is_en else "만년설의 폭풍이 신전 전체를 얼어붙게 만듭니다",
+				"quote": "SKREEE—!! Not a single breath shall escape eternal frost!" if is_en else "키이이이익—!! 숨결 하나 남기지 않고 영원한 얼음 속에 가두리라!",
 				"col": Color(0.46, 0.90, 1.0),
 				"pattern": "blizzard_barrage"
 			}
 		_:
 			return {
-				"title": "종말의 화신 · 고대 적룡왕 이그니스",
-				"sub": "화산의 심장이 깨어나며 태초의 업화가 쏟아집니다",
-				"quote": "오백 년의 분노를 온몸으로 받아내라!! 세상이여, 재로 돌아가라!!",
+				"title": "AVATAR OF RUIN · DRAGON KING IGNIS" if is_en else "종말의 화신 · 고대 적룡왕 이그니스",
+				"sub": "The volcanic heart awakens in primordial hellfire" if is_en else "화산의 심장이 깨어나며 태초의 업화가 쏟아집니다",
+				"quote": "Endure five centuries of wrath!! World, return to ash!!" if is_en else "오백 년의 분노를 온몸으로 받아내라!! 세상이여, 재로 돌아가라!!",
 				"col": Color(0.98, 0.32, 0.18),
 				"pattern": "cataclysm_ring"
 			}

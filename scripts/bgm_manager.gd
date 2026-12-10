@@ -43,6 +43,8 @@ var bgm_bus_name: String = "BGM"
 var bgm_bus_idx: int = 0
 var lowpass_fx: AudioEffectLowPassFilter = null
 var reverb_fx: AudioEffectReverb = null
+var eq_fx_ref: AudioEffectEQ6 = null
+var current_boss_profile: int = -1
 var fade_tween: Tween = null
 var tension_tween: Tween = null
 var tension_mode: int = 0 # 0: 평시, 1: 보스 2페이즈/메가 초월 고조, 2: 플레이어 빈사 위기
@@ -91,14 +93,9 @@ func _setup_audio_bus() -> void:
 		AudioServer.add_bus_effect(bgm_bus_idx, reverb_fx, 1)
 		AudioServer.set_bus_effect_enabled(bgm_bus_idx, 1, true)
 		# 2번 슬롯: 6밴드 오케스트라 마스터링 EQ (저역 첼로·팀파니 무게감 + 고역 합창/현악 광채!)
-		var eq_fx: AudioEffectEQ6 = AudioEffectEQ6.new()
-		eq_fx.set_band_gain_db(0, 2.2)  # 32Hz 서브 저음
-		eq_fx.set_band_gain_db(1, 2.8)  # 100Hz 팀파니·첼로 펀치
-		eq_fx.set_band_gain_db(2, -1.0) # 320Hz 탁함 정리
-		eq_fx.set_band_gain_db(3, 0.4)  # 1kHz 멜로디 윤곽
-		eq_fx.set_band_gain_db(4, 1.8)  # 3.2kHz 브라스·합창 존재감
-		eq_fx.set_band_gain_db(5, 2.2)  # 10kHz 공기감 광채
-		AudioServer.add_bus_effect(bgm_bus_idx, eq_fx, 2)
+		eq_fx_ref = AudioEffectEQ6.new()
+		_apply_eq_profile([2.2, 2.8, -1.0, 0.4, 1.8, 2.2], 0.46, 0.15)
+		AudioServer.add_bus_effect(bgm_bus_idx, eq_fx_ref, 2)
 		AudioServer.set_bus_effect_enabled(bgm_bus_idx, 2, true)
 		# 3번 슬롯: 마스터 글루 컴프레서 (보스전 웅장한 펀치 유지 + 클리핑 방지!)
 		var comp_fx: AudioEffectCompressor = AudioEffectCompressor.new()
@@ -166,12 +163,47 @@ func stop_bgm(fade_sec: float = 0.35) -> void:
 					pl.stop()
 			)
 
+func _apply_eq_profile(gains: Array[float], room_sz: float, rev_wet: float) -> void:
+	if eq_fx_ref != null:
+		for bi: int in range(mini(6, gains.size())):
+			eq_fx_ref.set_band_gain_db(bi, gains[bi])
+	if reverb_fx != null:
+		reverb_fx.room_size = room_sz
+		reverb_fx.wet = rev_wet
+
+func play_boss_theme(stage_idx: int) -> void:
+	# 5대 봉인 군주별 고유 음향 시그니처 (피치·6밴드 EQ·공간 리버브·박력 차별화!)
+	var s_idx: int = clampi(stage_idx, 0, 4)
+	current_boss_profile = s_idx
+	var profiles: Array[Dictionary] = [
+		{"pitch": 0.96, "db": -3.2, "eq": [3.5, 4.4, 0.5, 0.2, 1.0, 0.8], "room": 0.34, "wet": 0.12},  # ST1 그롬: 원시 전쟁북 저음
+		{"pitch": 0.91, "db": -3.4, "eq": [2.8, 1.6, -1.8, 1.2, 3.0, 3.6], "room": 0.82, "wet": 0.28}, # ST2 리치 로드: 대성당 고딕 오르간
+		{"pitch": 1.00, "db": -2.8, "eq": [4.0, 3.6, -0.6, 1.5, 2.8, 1.6], "room": 0.52, "wet": 0.16}, # ST3 다크로드: 흑요석 강철 금관
+		{"pitch": 1.05, "db": -3.0, "eq": [1.4, 1.8, -1.6, 1.0, 2.6, 4.8], "room": 0.70, "wet": 0.24}, # ST4 와이번: 만년설 결정 고역
+		{"pitch": 1.07, "db": -2.2, "eq": [4.6, 4.2, -0.4, 1.4, 3.4, 3.2], "room": 0.64, "wet": 0.20}  # ST5 적룡왕 이그니스: 최종 심포니
+	]
+	var pf: Dictionary = profiles[s_idx]
+	var eq_arr: Array[float] = []
+	for gv: Variant in (pf["eq"] as Array):
+		eq_arr.append(float(gv))
+	_apply_eq_profile(eq_arr, float(pf["room"]), float(pf["wet"]))
+	current_key = ""
+	play_track("boss")
+	base_pitch = float(pf["pitch"])
+	base_track_db = float(pf["db"])
+	if player != null:
+		player.pitch_scale = base_pitch * (1.036 if tension_mode == 1 else 1.0)
+	_apply_volume(0.50)
+
 func play_track(track_key: String) -> void:
 	if player_a == null or player_b == null:
 		return
 	var key: String = track_key.to_lower().strip_edges()
 	if key == "":
 		key = "stage1"
+	if key != "boss" and current_boss_profile != -1:
+		current_boss_profile = -1
+		_apply_eq_profile([2.2, 2.8, -1.0, 0.4, 1.8, 2.2], 0.46, 0.15)
 	if key == current_key and player != null and player.playing:
 		return
 	current_key = key

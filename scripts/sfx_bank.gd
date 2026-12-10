@@ -9,10 +9,10 @@ static func build_streams() -> Dictionary:
 		# 핵심 근접/타격 사운드 (묵직한 35~75Hz 서브베이스 + 무거운 강철 절삭음 + 다크 던전 잔향!)
 		"slash": _make_steel_slash(0.20, 780.0, 118.0, 0.66),
 		"sword_heavy": _make_steel_slash(0.30, 520.0, 82.0, 0.82),
-		"hit": _make_heavy_boom(0.24, 195.0, 36.0, 0.88, false),
-		"crit": _make_heavy_boom(0.36, 440.0, 40.0, 0.96, true),
+		"hit": _make_layered_combat_hit(0.24, 185.0, 36.0, 0.90, false),
+		"crit": _make_layered_combat_hit(0.38, 420.0, 38.0, 0.98, true),
 		"brutal": _make_heavy_boom(0.60, 310.0, 28.0, 0.98, true),
-		"hurt": _make_heavy_boom(0.28, 165.0, 34.0, 0.92, true),
+		"hurt": _make_layered_combat_hit(0.28, 165.0, 34.0, 0.92, true),
 		"footstep": _make_heavy_boom(0.085, 130.0, 48.0, 0.24, false),
 		"land_thump": _make_heavy_boom(0.16, 150.0, 38.0, 0.56, false),
 		"warn": _make_metal_clash(0.20, 1480.0, 0.54),
@@ -40,7 +40,8 @@ static func build_streams() -> Dictionary:
 		"boss_horn": _make_boss_horn(1.08, 0.80),
 		"potion": _make_harmonic_chime(0.34, 587.33, 880.0, 1318.51, 0.44),
 		"level_up": _make_harmonic_chime(0.68, 523.25, 783.99, 1046.50, 0.56),
-		"ui_click": _make_heavy_boom(0.07, 340.0, 130.0, 0.32, false),
+		"ui_click": _make_parchment_anvil_click(0.085, 0.38),
+		"boss_rush_fanfare": _make_harmonic_chime(0.95, 293.66, 440.0, 587.33, 0.72),
 		# 신규 스킬 임팩트 전용 스튜디오급 효과음 8종!
 		"chain_impact": _make_chain_impact(0.52, 0.86),
 		"fire_meteor": _make_fire_meteor(0.66, 0.84),
@@ -63,6 +64,50 @@ static func build_streams() -> Dictionary:
 					streams[key] = res as AudioStream
 					break
 	return streams
+
+static func _make_layered_combat_hit(dur: float, f0: float, f1: float, vol: float, is_crit: bool) -> AudioStreamWAV:
+	# 3레이어 오가닉 타격 Foley: (1) 36~70Hz 묵직한 흉곽 서브펀치 + (2) 가죽/갑옷 크런치 노이즈 + (3) 강철 잔향 링!
+	var count: int = int(dur * float(MIX_RATE))
+	var out: PackedFloat32Array = PackedFloat32Array()
+	out.resize(count)
+	var p_sub: float = 0.0
+	var p_ring1: float = 0.0
+	var p_ring2: float = 0.0
+	var lp: float = 0.0
+	var bp: float = 0.0
+	for i: int in range(count):
+		var t: float = float(i) / float(maxi(1, count))
+		var freq: float = lerpf(f0, f1, pow(t, 0.42))
+		p_sub += TAU * freq / float(MIX_RATE)
+		p_ring1 += TAU * (1420.0 if is_crit else 960.0) / float(MIX_RATE)
+		p_ring2 += TAU * (2180.0 if is_crit else 1480.0) / float(MIX_RATE)
+		var raw: float = randf_range(-1.0, 1.0)
+		lp += (raw - lp) * 0.24
+		bp += (lp - bp) * 0.14
+		var crunch: float = (lp - bp) * (1.35 if is_crit else 1.05) * exp(-t * 28.0)
+		var snap: float = raw * exp(-t * 62.0) * (1.10 if is_crit else 0.78)
+		var sub: float = sin(p_sub) * 0.84 * exp(-t * (5.2 if is_crit else 7.2))
+		var steel: float = (sin(p_ring1) * 0.26 + sin(p_ring2) * 0.16) * exp(-t * (7.5 if is_crit else 14.0)) * (1.0 if is_crit else 0.42)
+		var attack: float = clampf(t * 180.0, 0.0, 1.0)
+		out[i] = tanh((sub + crunch + snap + steel) * 1.55) * attack * vol
+	return _pack_pcm16(out)
+
+static func _make_parchment_anvil_click(dur: float, vol: float) -> AudioStreamWAV:
+	# 다크판타지 UI 클릭: 짧은 흑요석·황동 탭 + 미세 고역 금속 반짝임
+	var count: int = int(dur * float(MIX_RATE))
+	var out: PackedFloat32Array = PackedFloat32Array()
+	out.resize(count)
+	var p1: float = 0.0
+	var p2: float = 0.0
+	for i: int in range(count):
+		var t: float = float(i) / float(maxi(1, count))
+		p1 += TAU * lerpf(520.0, 190.0, t) / float(MIX_RATE)
+		p2 += TAU * 1840.0 / float(MIX_RATE)
+		var tap: float = sin(p1) * 0.65 * exp(-t * 32.0)
+		var brass: float = sin(p2) * 0.24 * exp(-t * 22.0)
+		var grit: float = randf_range(-1.0, 1.0) * 0.22 * exp(-t * 55.0)
+		out[i] = clampf((tap + brass + grit) * vol, -1.0, 1.0)
+	return _pack_pcm16(out)
 
 static func _pack_pcm16(samples: PackedFloat32Array) -> AudioStreamWAV:
 	var count: int = samples.size()

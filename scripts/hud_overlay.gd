@@ -1,6 +1,17 @@
 extends Control
 
 const VisualPipelineMod = preload("res://scripts/visual_pipeline.gd")
+const SettingsManagerMod = preload("res://scripts/settings_manager.gd")
+
+var onboarding_hints: Array[Dictionary] = []
+var dnd_ring_hud: Dictionary = {}
+var show_go_arrow: bool = false
+
+func _t(ko_s: String) -> String:
+	var lm: Node = get_node_or_null("/root/LocaleManager")
+	if lm != null and lm.has_method("tr_ui"):
+		return str(lm.call("tr_ui", ko_s))
+	return ko_s
 
 var hp_ratio: float = 1.0
 var hp_trail_ratio: float = 1.0
@@ -186,6 +197,15 @@ func update_state(data: Dictionary, dt: float) -> void:
 	true_seventh = bool(data.get("true_seventh", false))
 	context_prompt = str(data.get("context_prompt", ""))
 	context_col = data.get("context_col", Color(1.0, 0.86, 0.36)) as Color
+	var ob_v: Variant = data.get("onboarding_hints", [])
+	onboarding_hints.clear()
+	if ob_v is Array:
+		for ob_it: Variant in (ob_v as Array):
+			if ob_it is Dictionary:
+				onboarding_hints.append(ob_it as Dictionary)
+	var rh_v: Variant = data.get("dnd_ring_hud", {})
+	dnd_ring_hud = (rh_v as Dictionary) if (rh_v is Dictionary) else {}
+	show_go_arrow = bool(data.get("show_go_arrow", false))
 	var rd_v: Variant = data.get("radar_data", {})
 	if rd_v is Dictionary:
 		radar_data = rd_v as Dictionary
@@ -513,8 +533,9 @@ func _draw_top_left_bars(font: Font) -> void:
 
 	# 상단 행: 영웅 이름 (불필요한 태세 잡키 제거 -> 깔끔한 다크판타지 타이포!)
 	var bx: float = 64.0
-	draw_string_outline(font, Vector2(bx, 24.0), hero_name, HORIZONTAL_ALIGNMENT_LEFT, 220.0, 14, 3, Color(0.02, 0.01, 0.02, 0.94))
-	draw_string(font, Vector2(bx, 24.0), hero_name, HORIZONTAL_ALIGNMENT_LEFT, 220.0, 14, Color(0.98, 0.93, 0.78))
+	var hn_t: String = _t(hero_name)
+	draw_string_outline(font, Vector2(bx, 24.0), hn_t, HORIZONTAL_ALIGNMENT_LEFT, 220.0, 14, 3, Color(0.02, 0.01, 0.02, 0.94))
+	draw_string(font, Vector2(bx, 24.0), hn_t, HORIZONTAL_ALIGNMENT_LEFT, 220.0, 14, Color(0.98, 0.93, 0.78))
 
 	# 1) 검날형 진홍 HP 바 (피격 시 흔들림 + 백금 잔상 지연 감소 + '-XX' 즉시 표시!)
 	var shk_p: float = clampf(hp_shake_t / 0.36, 0.0, 1.0)
@@ -560,7 +581,9 @@ func _draw_top_left_bars(font: Font) -> void:
 		])
 		draw_colored_polygon(sp_poly, Color(0.07, 0.04, 0.03, 0.76))
 		draw_line(Vector2(bx, next_y_tl), Vector2(bx, next_y_tl + 18.0), Color(1.0, 0.84, 0.34, 0.72 + 0.28 * sp_p), 2.5)
-		draw_string(font, Vector2(bx + 8.0, next_y_tl + 13.0), "✦ SP %d · [U] 수련" % sp_avail, HORIZONTAL_ALIGNMENT_LEFT, 118.0, 10, Color(1.0, 0.92, 0.56))
+		var u_key_s: String = SettingsManagerMod.get_key_label("skill_tree_u")
+		var sp_txt: String = _t("✦ SP %d · [%s] 수련" % [sp_avail, u_key_s])
+		draw_string(font, Vector2(bx + 8.0, next_y_tl + 13.0), sp_txt, HORIZONTAL_ALIGNMENT_LEFT, 124.0, 10, Color(1.0, 0.92, 0.56))
 		next_y_tl += 21.0
 	if blood_text != "" and blood_ratio > 0.0:
 		var bl_poly: PackedVector2Array = PackedVector2Array([
@@ -640,7 +663,7 @@ func _draw_bottom_left_slots(font: Font) -> void:
 	draw_circle(mc0, 9.5, Color(0.04, 0.025, 0.05, 0.98))
 	draw_arc(mc0, 9.5, 0.0, TAU, 18, Color(0.96, 0.76, 0.34, 0.95) if potions > 0 else Color(0.44, 0.42, 0.48, 0.78), 1.4)
 	draw_string(font, mc0 + Vector2(-9.0, 4.0), str(potions), HORIZONTAL_ALIGNMENT_CENTER, 18.0, 11, Color(1.0, 0.95, 0.80) if potions > 0 else Color(0.55, 0.55, 0.60))
-	_draw_keycap(font, Vector2(c0.x, cy + 38.0), "R")
+	_draw_keycap(font, Vector2(c0.x, cy + 38.0), SettingsManagerMod.get_key_label("potion_r"))
 
 	# 슬롯 1: 8각 가드·직전 패링 메달 [RMB]
 	var c1: Vector2 = Vector2(114.0, cy)
@@ -652,7 +675,7 @@ func _draw_bottom_left_slots(font: Font) -> void:
 		draw_texture_rect(icon_guard, Rect2(c1 - Vector2(19.0, 19.0), Vector2(38.0, 38.0)), false, gtint)
 	if parry_active or guard_flash > 0.1:
 		draw_circle(c1, 21.0, Color(1.0, 0.92, 0.48, 0.24))
-	_draw_keycap(font, Vector2(c1.x, cy + 38.0), "우클릭")
+	_draw_keycap(font, Vector2(c1.x, cy + 38.0), SettingsManagerMod.get_key_label("guard_c"))
 
 	# 슬롯 2: 8각 영혼 회피 대시 메달 [SPACE] (Shift 호환)
 	var c2: Vector2 = Vector2(174.0, cy)
@@ -665,7 +688,7 @@ func _draw_bottom_left_slots(font: Font) -> void:
 		draw_arc(c2, 20.0, -PI * 0.5, -PI * 0.5 + TAU * dr, 24, Color(0.42, 0.86, 1.0, 0.88), 3.2)
 		draw_string_outline(font, c2 + Vector2(-20.0, 5.0), "%.1f" % dash_cd, HORIZONTAL_ALIGNMENT_CENTER, 40.0, 13, 3, Color(0.02, 0.01, 0.02, 0.95))
 		draw_string(font, c2 + Vector2(-20.0, 5.0), "%.1f" % dash_cd, HORIZONTAL_ALIGNMENT_CENTER, 40.0, 13, Color(0.75, 0.96, 1.0))
-	_draw_keycap(font, Vector2(c2.x, cy + 38.0), "SPACE")
+	_draw_keycap(font, Vector2(c2.x, cy + 38.0), SettingsManagerMod.get_key_label("dash"))
 
 	# 슬롯 3: 8각 로열 골드 영웅 고유 비기 [Q]
 	var c3: Vector2 = Vector2(238.0, cy - 1.0)
@@ -681,7 +704,7 @@ func _draw_bottom_left_slots(font: Font) -> void:
 		draw_arc(c3, 22.0, -PI * 0.5, -PI * 0.5 + TAU * qr, 28, Color(1.0, 0.82, 0.34, 0.90), 3.4)
 		draw_string_outline(font, c3 + Vector2(-22.0, 5.0), "%.1f" % q_cd, HORIZONTAL_ALIGNMENT_CENTER, 44.0, 14, 3, Color(0.02, 0.01, 0.02, 0.95))
 		draw_string(font, c3 + Vector2(-22.0, 5.0), "%.1f" % q_cd, HORIZONTAL_ALIGNMENT_CENTER, 44.0, 14, Color(1.0, 0.94, 0.74))
-	_draw_keycap(font, Vector2(c3.x, cy + 38.0), "Q")
+	_draw_keycap(font, Vector2(c3.x, cy + 38.0), SettingsManagerMod.get_key_label("skill_q"))
 
 func _draw_slot_frame(rect: Rect2, border_col: Color, glow: bool) -> void:
 	_draw_oct_socket(rect.get_center(), rect.size.x * 0.48, border_col, glow, false)
@@ -696,8 +719,9 @@ func _draw_top_right_badges(font: Font) -> void:
 	var rx: float = 1006.0
 	var rw: float = 256.0
 	if location_text != "":
-		draw_string_outline(font, Vector2(rx, 28.0), location_text, HORIZONTAL_ALIGNMENT_LEFT, 168.0, 12, 3, Color(0.02, 0.01, 0.02, 0.94))
-		draw_string(font, Vector2(rx, 28.0), location_text, HORIZONTAL_ALIGNMENT_LEFT, 168.0, 12, Color(0.92, 0.90, 0.94))
+		var loc_t: String = _t(location_text)
+		draw_string_outline(font, Vector2(rx, 28.0), loc_t, HORIZONTAL_ALIGNMENT_LEFT, 168.0, 12, 3, Color(0.02, 0.01, 0.02, 0.94))
+		draw_string(font, Vector2(rx, 28.0), loc_t, HORIZONTAL_ALIGNMENT_LEFT, 168.0, 12, Color(0.92, 0.90, 0.94))
 	var cc: Vector2 = Vector2(rx + rw - 64.0, 23.0)
 	draw_circle(cc, 7.2, Color(0.98, 0.78, 0.24, 1.0))
 	draw_arc(cc, 7.2, 0.0, TAU, 18, Color(1.0, 0.95, 0.64, 0.96), 1.3)
@@ -706,8 +730,9 @@ func _draw_top_right_badges(font: Font) -> void:
 	# 유려한 금빛 구분선 + 중앙 마름모
 	draw_line(Vector2(rx, 36.0), Vector2(rx + rw, 36.0), Color(0.86, 0.68, 0.32, 0.72), 1.3)
 	draw_circle(Vector2(rx + rw, 36.0), 2.2, Color(1.0, 0.88, 0.44, 0.94))
-	draw_string_outline(font, Vector2(rx - 44.0, 52.0), hud_keys_hint, HORIZONTAL_ALIGNMENT_RIGHT, rw + 44.0, 10, 3, Color(0.02, 0.01, 0.02, 0.92))
-	draw_string(font, Vector2(rx - 44.0, 52.0), hud_keys_hint, HORIZONTAL_ALIGNMENT_RIGHT, rw + 44.0, 10, Color(0.88, 0.82, 0.64))
+	var kh_t: String = _t(hud_keys_hint)
+	draw_string_outline(font, Vector2(rx - 44.0, 52.0), kh_t, HORIZONTAL_ALIGNMENT_RIGHT, rw + 44.0, 10, 3, Color(0.02, 0.01, 0.02, 0.92))
+	draw_string(font, Vector2(rx - 44.0, 52.0), kh_t, HORIZONTAL_ALIGNMENT_RIGHT, rw + 44.0, 10, Color(0.88, 0.82, 0.64))
 	# 요즘 게임 스타일 미니멀 현재 챕터·목표 트래커 (우상단 1줄 내비게이션!)
 	if quest_objective != "" and not bool(story_dialogue.get("active", false)):
 		var qy: float = 68.0
@@ -722,10 +747,12 @@ func _draw_top_right_badges(font: Font) -> void:
 		])
 		draw_colored_polygon(dm_q, Color(1.0, 0.84, 0.36, q_pulse))
 		if quest_chapter != "":
-			draw_string_outline(font, Vector2(qr_x + 24.0, qy + 14.0), quest_chapter, HORIZONTAL_ALIGNMENT_LEFT, qr_w - 32.0, 10, 2, Color(0.02, 0.01, 0.02, 0.94))
-			draw_string(font, Vector2(qr_x + 24.0, qy + 14.0), quest_chapter, HORIZONTAL_ALIGNMENT_LEFT, qr_w - 32.0, 10, Color(1.0, 0.84, 0.42))
-		draw_string_outline(font, Vector2(qr_x + 24.0, qy + 30.0), quest_objective, HORIZONTAL_ALIGNMENT_LEFT, qr_w - 32.0, 12, 3, Color(0.02, 0.01, 0.02, 0.95))
-		draw_string(font, Vector2(qr_x + 24.0, qy + 30.0), quest_objective, HORIZONTAL_ALIGNMENT_LEFT, qr_w - 32.0, 12, Color(0.95, 0.94, 0.90))
+			var qc_t: String = _t(quest_chapter)
+			draw_string_outline(font, Vector2(qr_x + 24.0, qy + 14.0), qc_t, HORIZONTAL_ALIGNMENT_LEFT, qr_w - 32.0, 10, 2, Color(0.02, 0.01, 0.02, 0.94))
+			draw_string(font, Vector2(qr_x + 24.0, qy + 14.0), qc_t, HORIZONTAL_ALIGNMENT_LEFT, qr_w - 32.0, 10, Color(1.0, 0.84, 0.42))
+		var qo_t: String = _t(quest_objective)
+		draw_string_outline(font, Vector2(qr_x + 24.0, qy + 30.0), qo_t, HORIZONTAL_ALIGNMENT_LEFT, qr_w - 32.0, 12, 3, Color(0.02, 0.01, 0.02, 0.95))
+		draw_string(font, Vector2(qr_x + 24.0, qy + 30.0), qo_t, HORIZONTAL_ALIGNMENT_LEFT, qr_w - 32.0, 12, Color(0.95, 0.94, 0.90))
 
 func _draw_story_dialogue(tfont: Font, font: Font) -> void:
 	if not bool(story_dialogue.get("active", false)):
@@ -1461,9 +1488,10 @@ func _draw_khazan_spirit_orbs(font: Font) -> void:
 			draw_circle(Vector2(lx, ly - 3.5), 2.2 if is_seventh else 1.7, Color(1.0, 0.44, 0.14, 0.62))
 
 	var res_pct: int = full_embers * 3
-	var hint_s: String = "[F] 불씨 해방 (2:일섬 · 4:각성 · 7:Ω) · +%d%%" % res_pct
-	draw_string_outline(font, Vector2(base_x - 10.0, base_y + 20.0), hint_s, HORIZONTAL_ALIGNMENT_LEFT, 236.0, 10, 3, Color(0.02, 0.01, 0.02, 0.94))
-	draw_string(font, Vector2(base_x - 10.0, base_y + 20.0), hint_s, HORIZONTAL_ALIGNMENT_LEFT, 236.0, 10, Color(1.0, 0.90, 0.42) if full_embers >= 7 else (Color(1.0, 0.78, 0.36) if full_embers >= 4 else Color(0.82, 0.78, 0.76)))
+	var f_lbl: String = SettingsManagerMod.get_key_label("awakening_f")
+	var hint_s: String = _t("[%s] 불씨 해방 (2:일섬 · 4:각성 · 7:Ω) · +%d%%" % [f_lbl, res_pct])
+	draw_string_outline(font, Vector2(base_x - 10.0, base_y + 20.0), hint_s, HORIZONTAL_ALIGNMENT_LEFT, 246.0, 10, 3, Color(0.02, 0.01, 0.02, 0.94))
+	draw_string(font, Vector2(base_x - 10.0, base_y + 20.0), hint_s, HORIZONTAL_ALIGNMENT_LEFT, 246.0, 10, Color(1.0, 0.90, 0.42) if full_embers >= 7 else (Color(1.0, 0.78, 0.36) if full_embers >= 4 else Color(0.82, 0.78, 0.76)))
 
 	# 전용 'Ω 성화 공명석(메가 스톤)' 원형 발동 메달 (클릭 또는 [F]/[V] 즉시 발동!)
 	var ms_c: Vector2 = Vector2(534.0, 668.0)
@@ -1491,9 +1519,51 @@ func _draw_khazan_spirit_orbs(font: Font) -> void:
 	draw_arc(ms_c, ms_r, 0.0, TAU, 32, Color(0.26, 0.22, 0.30, 0.78), 2.0)
 	if ms_arc_rat > 0.01:
 		draw_arc(ms_c, ms_r, -PI * 0.5, -PI * 0.5 + TAU * ms_arc_rat, 32, ms_arc_col, 2.8)
-	var ms_lbl: String = "초신성[F]" if is_mega_on else ("Ω초월[F]" if mega_ready else ("각성[F]" if ignite_ready else ("일섬[F]" if slash_ready else "Ω [F]")))
-	draw_string_outline(font, Vector2(ms_c.x - 32.0, 704.0), ms_lbl, HORIZONTAL_ALIGNMENT_CENTER, 64.0, 10, 3, Color(0.02, 0.01, 0.02, 0.95))
-	draw_string(font, Vector2(ms_c.x - 32.0, 704.0), ms_lbl, HORIZONTAL_ALIGNMENT_CENTER, 64.0, 10, Color(1.0, 0.94, 0.44) if (mega_ready or is_mega_on) else (Color(1.0, 0.76, 0.36) if ignite_ready else Color(0.84, 0.80, 0.78)))
+	var d_k_lbl: String = SettingsManagerMod.get_key_label("awakening_f")
+	var ms_lbl: String = ("NOVA[%s]" if SettingsManagerMod.language == "en" else "초신성[%s]") % d_k_lbl if is_mega_on else ((("Ω[%s]" if SettingsManagerMod.language == "en" else "Ω초월[%s]") % d_k_lbl) if mega_ready else ((("Awaken[%s]" if SettingsManagerMod.language == "en" else "각성[%s]") % d_k_lbl) if ignite_ready else ((("Crush[%s]" if SettingsManagerMod.language == "en" else "메가[%s]") % d_k_lbl))))
+	draw_string_outline(font, Vector2(ms_c.x - 36.0, 704.0), ms_lbl, HORIZONTAL_ALIGNMENT_CENTER, 72.0, 10, 3, Color(0.02, 0.01, 0.02, 0.95))
+	draw_string(font, Vector2(ms_c.x - 36.0, 704.0), ms_lbl, HORIZONTAL_ALIGNMENT_CENTER, 72.0, 10, Color(1.0, 0.94, 0.44) if (mega_ready or is_mega_on) else (Color(1.0, 0.76, 0.36) if ignite_ready else Color(0.84, 0.80, 0.78)))
+
+	# D&D 2 시그니처 상시 장착 '전술 링 슬롯' 카드 ([A] 링 열기 · [S] 즉시 사용 · 마우스 휠 전환!)
+	if not dnd_ring_hud.is_empty():
+		var rr_x: float = 752.0
+		var rr_y: float = 642.0
+		var rr_rect: Rect2 = Rect2(rr_x, rr_y, 206.0, 52.0)
+		var rcol: Color = dnd_ring_hud.get("col", Color(1.0, 0.62, 0.24)) as Color
+		var rcnt: int = int(dnd_ring_hud.get("count", 0))
+		var rname: String = str(dnd_ring_hud.get("name", ""))
+		var rtag: String = str(dnd_ring_hud.get("page_tag", "ITEM"))
+		draw_rect(rr_rect, Color(0.042, 0.036, 0.062, 0.92))
+		draw_rect(rr_rect, Color(rcol.r, rcol.g, rcol.b, 0.88 if rcnt > 0 else 0.38), false, 1.5)
+		draw_line(Vector2(rr_x, rr_y), Vector2(rr_x, rr_y + 52.0), Color(rcol.r, rcol.g, rcol.b, 0.96), 3.0)
+		var dr_c: Vector2 = Vector2(rr_x + 24.0, rr_y + 26.0)
+		draw_circle(dr_c, 14.0, Color(0.09, 0.075, 0.12, 0.96))
+		draw_arc(dr_c, 14.0, 0.0, TAU, 20, rcol, 1.6)
+		draw_colored_polygon(PackedVector2Array([
+			dr_c + Vector2(0.0, -7.0), dr_c + Vector2(7.0, 0.0),
+			dr_c + Vector2(0.0, 7.0), dr_c + Vector2(-7.0, 0.0)
+		]), rcol if rcnt > 0 else Color(0.42, 0.40, 0.46))
+		var k_a: String = SettingsManagerMod.get_key_label("ring_a")
+		var k_s: String = SettingsManagerMod.get_key_label("use_s")
+		draw_string(font, Vector2(rr_x + 44.0, rr_y + 18.0), "%s · [%s] Ring / [%s] Use" % [rtag, k_a, k_s], HORIZONTAL_ALIGNMENT_LEFT, 156.0, 9, Color(0.82, 0.78, 0.68))
+		draw_string_outline(font, Vector2(rr_x + 44.0, rr_y + 39.0), "%s  ×%d" % [rname, rcnt], HORIZONTAL_ALIGNMENT_LEFT, 156.0, 13, 3, Color(0.02, 0.01, 0.02, 0.94))
+		draw_string(font, Vector2(rr_x + 44.0, rr_y + 39.0), "%s  ×%d" % [rname, rcnt], HORIZONTAL_ALIGNMENT_LEFT, 156.0, 13, Color(1.0, 0.94, 0.72) if rcnt > 0 else Color(0.62, 0.42, 0.42))
+
+	# D&D 2 아케이드 대작 감성: 구역 섬멸 완료 시 우측 상단 황금 'GO! ❯❯' 진행 화살표!
+	if show_go_arrow and not bool(story_dialogue.get("active", false)):
+		var go_p: float = 0.55 + 0.45 * sin(pulse_clock * 7.5)
+		var go_x: float = 1138.0 + sin(pulse_clock * 6.0) * 6.0
+		var go_y: float = 148.0
+		var arrow_pts: PackedVector2Array = PackedVector2Array([
+			Vector2(go_x, go_y - 16.0), Vector2(go_x + 68.0, go_y - 16.0),
+			Vector2(go_x + 68.0, go_y - 26.0), Vector2(go_x + 102.0, go_y),
+			Vector2(go_x + 68.0, go_y + 26.0), Vector2(go_x + 68.0, go_y + 16.0),
+			Vector2(go_x, go_y + 16.0)
+		])
+		draw_colored_polygon(arrow_pts, Color(0.24, 0.14, 0.05, 0.82 * go_p))
+		draw_polyline(PackedVector2Array([arrow_pts[0], arrow_pts[1], arrow_pts[2], arrow_pts[3], arrow_pts[4], arrow_pts[5], arrow_pts[6], arrow_pts[0]]), Color(1.0, 0.84, 0.32, 0.96 * go_p), 2.0)
+		draw_string_outline(font, Vector2(go_x + 8.0, go_y + 6.0), "GO! ❯", HORIZONTAL_ALIGNMENT_LEFT, 74.0, 17, 4, Color(0.04, 0.02, 0.01, 0.96 * go_p))
+		draw_string(font, Vector2(go_x + 8.0, go_y + 6.0), "GO! ❯", HORIZONTAL_ALIGNMENT_LEFT, 74.0, 17, Color(1.0, 0.94, 0.54, go_p))
 
 	# 우측 사선 검날형 링크 오의 게이지 ([E] 스마트 통합 / 클릭 발동!)
 	var link_pos: Vector2 = Vector2(578.0, 660.0)
@@ -1507,16 +1577,33 @@ func _draw_khazan_spirit_orbs(font: Font) -> void:
 		Color(0.035, 0.032, 0.062, 0.88), lf_col, lhi_col,
 		Color(1.0, 0.92, 0.44, 0.98 * lp_p) if link_rdy else Color(0.72, 0.58, 0.32, 0.82)
 	)
-	var l_txt: String = ("✦ [E] 합동 오의!" if link_dual else "✦ [E] 링크 오의!") if link_rdy else ("링크 오의 %d%%" % int(roundf(link_gauge)))
+	var l_txt: String = _t(("✦ [E] 합동 오의!" if link_dual else "✦ [E] 링크 오의!") if link_rdy else ("링크 오의 %d%%" % int(roundf(link_gauge))))
 	draw_string_outline(font, link_pos + Vector2(0.0, 14.5), l_txt, HORIZONTAL_ALIGNMENT_CENTER, 144.0, 11, 2, Color(0.02, 0.01, 0.02, 0.90))
 	draw_string(font, link_pos + Vector2(0.0, 14.5), l_txt, HORIZONTAL_ALIGNMENT_CENTER, 144.0, 11, Color(0.10, 0.05, 0.02) if link_rdy else Color(0.94, 0.96, 1.0))
+
+	# 첫 5분 자연 온보딩 미니멀 키캡 스트립 (각 동작 1회 실행 시 자동 소멸 — 설명서 텍스트 0%!)
+	if not onboarding_hints.is_empty() and not bool(story_dialogue.get("active", false)):
+		var ob_y: float = 598.0
+		var chip_w: float = 136.0
+		var gap_o: float = 10.0
+		var tot_w: float = float(onboarding_hints.size()) * chip_w + float(maxi(0, onboarding_hints.size() - 1)) * gap_o
+		var ox0: float = 640.0 - tot_w * 0.5
+		for oi_h: int in range(onboarding_hints.size()):
+			var oh: Dictionary = onboarding_hints[oi_h]
+			var cr_o: Rect2 = Rect2(ox0 + float(oi_h) * (chip_w + gap_o), ob_y, chip_w, 24.0)
+			draw_rect(cr_o, Color(0.035, 0.030, 0.052, 0.78))
+			draw_rect(cr_o, Color(0.86, 0.70, 0.34, 0.62), false, 1.1)
+			var k_s: String = str(oh.get("key", ""))
+			var l_s: String = _t(str(oh.get("label", "")))
+			draw_string(font, cr_o.position + Vector2(8.0, 16.5), k_s, HORIZONTAL_ALIGNMENT_LEFT, 48.0, 10, Color(1.0, 0.88, 0.44))
+			draw_string(font, cr_o.position + Vector2(54.0, 16.5), l_s, HORIZONTAL_ALIGNMENT_LEFT, chip_w - 60.0, 10, Color(0.92, 0.90, 0.86))
 
 	# 전투 중 상황별 스마트 키 프롬프트
 	if context_prompt != "":
 		var cp_p: float = 0.78 + sin(pulse_clock * 11.0) * 0.22
 		var cp_pos: Vector2 = Vector2(440.0, 560.0)
 		_draw_tapered_bar(cp_pos, 400.0, 32.0, 16.0, 1.0, Color(0.05, 0.03, 0.06, 0.88 * cp_p), Color(0.06, 0.035, 0.075, 0.84 * cp_p), Color(context_col.r, context_col.g, context_col.b, 0.14), Color(context_col.r, context_col.g, context_col.b, 0.96 * cp_p))
-		draw_string(font, cp_pos + Vector2(0.0, 21.0), context_prompt, HORIZONTAL_ALIGNMENT_CENTER, 390.0, 14, Color(1.0, 0.96, 0.84))
+		draw_string(font, cp_pos + Vector2(0.0, 21.0), _t(context_prompt), HORIZONTAL_ALIGNMENT_CENTER, 390.0, 14, Color(1.0, 0.96, 0.84))
 
 func _draw_mega_cutin(tfont: Font, font: Font) -> void:
 	if mega_cutin.is_empty():

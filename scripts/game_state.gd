@@ -1,6 +1,14 @@
 extends Node
 
 const SAVE_PATH: String = "user://save.json"
+const SAVE_SLOT_COUNT: int = 3
+const DEMO_MODE: bool = false # true 전환 시 스팀 넥스트 페스트 ST1 무료 데모 빌드 즉시 활성화!
+
+var active_save_slot: int = 0
+var boss_rush_best_sec: float = 0.0
+var boss_rush_clears: int = 0
+var seen_enemies: Dictionary = {} # enemy_kind -> {"name": String, "kills": int, "is_boss": bool}
+var onboarding_done: Dictionary = {} # "attack", "parry", "dodge", "skill", "ember" -> bool
 
 # heroes_sprites.png (4x2) 셀 0~6 순서와 정확히 일치하는 플레이어블 영웅 7인
 # (셀 7은 선술집 NPC '정보상 섀도우'로 분리)
@@ -261,17 +269,64 @@ func _reset_state_in_memory() -> void:
 	hero_equipped_gear.clear()
 	inventory_items.clear()
 	gear_uid_seq = 100
+	boss_rush_best_sec = 0.0
+	boss_rush_clears = 0
+	seen_enemies.clear()
+	onboarding_done.clear()
 	_init_starter_gear()
 	_ensure_all_hero_progress()
 	recalc_stats(true)
 
-func has_save_file() -> bool:
-	return FileAccess.file_exists(SAVE_PATH)
+func get_slot_path(slot_idx: int = -1) -> String:
+	var s: int = clampi(active_save_slot if slot_idx < 0 else slot_idx, 0, SAVE_SLOT_COUNT - 1)
+	return "user://save_slot_%d.json" % s
 
-func get_save_summary() -> String:
-	if not FileAccess.file_exists(SAVE_PATH):
+func _migrate_legacy_save_if_needed() -> void:
+	var slot0: String = get_slot_path(0)
+	if not FileAccess.file_exists(slot0) and FileAccess.file_exists(SAVE_PATH):
+		var src: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.READ)
+		if src != null:
+			var raw: String = src.get_as_text()
+			var dst: FileAccess = FileAccess.open(slot0, FileAccess.WRITE)
+			if dst != null:
+				dst.store_string(raw)
+
+func has_save_slot(slot_idx: int) -> bool:
+	_migrate_legacy_save_if_needed()
+	var p: String = get_slot_path(slot_idx)
+	if FileAccess.file_exists(p):
+		return true
+	var sb: Node = get_node_or_null("/root/SteamBridge")
+	if sb != null and sb.has_method("cloud_read_json"):
+		var cloud_txt: String = str(sb.call("cloud_read_json", "save_slot_%d.json" % slot_idx))
+		if cloud_txt != "":
+			var dst: FileAccess = FileAccess.open(p, FileAccess.WRITE)
+			if dst != null:
+				dst.store_string(cloud_txt)
+			return true
+	return false
+
+func has_save_file() -> bool:
+	_migrate_legacy_save_if_needed()
+	for si: int in range(SAVE_SLOT_COUNT):
+		if has_save_slot(si):
+			return true
+	return false
+
+func select_save_slot(slot_idx: int) -> void:
+	active_save_slot = clampi(slot_idx, 0, SAVE_SLOT_COUNT - 1)
+
+func delete_save_slot(slot_idx: int) -> void:
+	var p: String = get_slot_path(slot_idx)
+	if FileAccess.file_exists(p):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+
+func get_slot_summary(slot_idx: int) -> String:
+	_migrate_legacy_save_if_needed()
+	var p: String = get_slot_path(slot_idx)
+	if not FileAccess.file_exists(p):
 		return ""
-	var f: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.READ)
+	var f: FileAccess = FileAccess.open(p, FileAccess.READ)
 	if f == null:
 		return ""
 	var parsed: Variant = JSON.parse_string(f.get_as_text())
@@ -281,7 +336,7 @@ func get_save_summary() -> String:
 	var hid: String = str(data.get("current_hero_id", "paladin"))
 	if not HEROES.has(hid):
 		hid = "paladin"
-	var hero_name: String = str((HEROES[hid] as Dictionary).get("name", "팔라딘 레온"))
+	var hero_name: String = str((HEROES[hid] as Dictionary).get("name", "성기사 레온"))
 	var st: int = clampi(int(data.get("current_stage", 1)), 1, STAGES.size())
 	var g: int = int(data.get("gold", 0))
 	var lv: int = 1
@@ -291,8 +346,35 @@ func get_save_summary() -> String:
 		if hp_dict.has(hid) and hp_dict[hid] is Dictionary:
 			lv = int((hp_dict[hid] as Dictionary).get("level", 1))
 	var ng_lv: int = clampi(int(data.get("ng_plus_level", 0)), 0, 5)
-	var ng_tag: String = " · NG+%d" % ng_lv if ng_lv > 0 else ""
-	return "%s Lv.%d · ST%d%s · %dG" % [hero_name, lv, st, ng_tag, g]
+	var ng_tag: String = " · 승천%d" % ng_lv if ng_lv > 0 else ""
+	var br_c: int = maxi(0, int(data.get("boss_rush_clears", 0)))
+	var br_tag: String = " · ★연전" if br_c > 0 else ""
+	return "%s Lv.%d · ST%d%s%s · %dG" % [hero_name, lv, st, ng_tag, br_tag, g]
+
+func get_save_summary() -> String:
+	return get_slot_summary(active_save_slot)
+
+func record_enemy_kill_bestiary(kind_id: String, disp_name: String, is_boss: bool) -> void:
+	if kind_id == "":
+		return
+	var entry: Dictionary = seen_enemies.get(kind_id, {"name": disp_name, "kills": 0, "is_boss": is_boss}) as Dictionary
+	entry["name"] = disp_name
+	entry["kills"] = int(entry.get("kills", 0)) + 1
+	entry["is_boss"] = is_boss
+	seen_enemies[kind_id] = entry
+
+func mark_onboarding_step(step_id: String) -> void:
+	if not bool(onboarding_done.get(step_id, false)):
+		onboarding_done[step_id] = true
+
+func get_ascension_hp_mult() -> float:
+	return 1.0 + float(clampi(ng_plus_level, 0, 5)) * 0.28
+
+func get_ascension_dmg_mult() -> float:
+	return 1.0 + float(clampi(ng_plus_level, 0, 5)) * 0.20
+
+func get_ascension_gold_mult() -> float:
+	return 1.0 + float(clampi(ng_plus_level, 0, 5)) * 0.25
 
 func reset_for_new_game() -> void:
 	_reset_state_in_memory()
@@ -1097,16 +1179,29 @@ func _flush_save_to_disk() -> void:
 		"hero_equipped_gear": hero_equipped_gear,
 		"inventory_items": inventory_items,
 		"gear_uid_seq": gear_uid_seq,
-		"seen_story_ids": seen_story_ids
+		"seen_story_ids": seen_story_ids,
+		"boss_rush_best_sec": boss_rush_best_sec,
+		"boss_rush_clears": boss_rush_clears,
+		"seen_enemies": seen_enemies,
+		"onboarding_done": onboarding_done
 	}
-	var f: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	var json_str: String = JSON.stringify(data, "\t")
+	var slot_path: String = get_slot_path(active_save_slot)
+	var f: FileAccess = FileAccess.open(slot_path, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify(data, "\t"))
+		f.store_string(json_str)
+	# Steam Cloud 자동 미러 동기화!
+	var sb: Node = get_node_or_null("/root/SteamBridge")
+	if sb != null and sb.has_method("cloud_write_json"):
+		sb.call("cloud_write_json", "save_slot_%d.json" % active_save_slot, json_str)
 
-func load_game() -> bool:
-	if not FileAccess.file_exists(SAVE_PATH):
+func load_game(slot_override: int = -1) -> bool:
+	_migrate_legacy_save_if_needed()
+	if slot_override >= 0:
+		active_save_slot = clampi(slot_override, 0, SAVE_SLOT_COUNT - 1)
+	if not has_save_slot(active_save_slot):
 		return false
-	var f: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.READ)
+	var f: FileAccess = FileAccess.open(get_slot_path(active_save_slot), FileAccess.READ)
 	if f == null:
 		return false
 	var parsed: Variant = JSON.parse_string(f.get_as_text())
@@ -1198,6 +1293,12 @@ func load_game() -> bool:
 	best_clear_sec = maxf(0.0, float(data.get("best_clear_sec", 0.0)))
 	best_combo = maxi(0, int(data.get("best_combo", 0)))
 	finisher_kills = maxi(0, int(data.get("finisher_kills", 0)))
+	boss_rush_best_sec = maxf(0.0, float(data.get("boss_rush_best_sec", 0.0)))
+	boss_rush_clears = maxi(0, int(data.get("boss_rush_clears", 0)))
+	var se_v: Variant = data.get("seen_enemies", {})
+	seen_enemies = (se_v as Dictionary).duplicate(true) if (se_v is Dictionary) else {}
+	var ob_v: Variant = data.get("onboarding_done", {})
+	onboarding_done = (ob_v as Dictionary).duplicate(true) if (ob_v is Dictionary) else {}
 	ss_rank_count = maxi(0, int(data.get("ss_rank_count", 0)))
 	veil_boss_kills = maxi(0, int(data.get("veil_boss_kills", 0)))
 	lord_defenses = maxi(0, int(data.get("lord_defenses", 0)))
