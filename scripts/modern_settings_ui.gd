@@ -465,7 +465,7 @@ func _draw() -> void:
 	var ar: Rect2 = _get_ach_btn_rect()
 	draw_rect(ar, Color(0.16, 0.13, 0.08, 0.96) if hover_btn == "ach" else Color(0.08, 0.075, 0.11, 0.92))
 	draw_rect(ar, Color(0.98, 0.82, 0.36, 0.96) if hover_btn == "ach" else Color(0.66, 0.52, 0.28, 0.78), false, 1.5)
-	var ach_lbl: String = ("🏆 Achievements  %d / %d" if is_en else "🏆 도전과제  %d / %d") % [AchievementI18nMod.get_unlocked_count(), AchievementI18nMod.get_total_count()]
+	var ach_lbl: String = ("Achievements  %d / %d" if is_en else "도전과제  %d / %d") % [AchievementI18nMod.get_unlocked_count(), AchievementI18nMod.get_total_count()]
 	draw_string(font, ar.position + Vector2(0.0, 26.0), ach_lbl, HORIZONTAL_ALIGNMENT_CENTER, ar.size.x, 13, Color(1.0, 0.92, 0.58))
 
 	if active_tab == 1:

@@ -54,6 +54,10 @@ func add_item_stock(item_id: String, amt: int) -> void:
 			it["count"] = mini(int(it["max"]), int(it["count"]) + amt)
 			return
 
+func refill_all_spells() -> void:
+	for sp: Dictionary in spell_slots:
+		sp["count"] = int(sp["max"])
+
 func sync_potion_count(potions_val: int, max_pot: int) -> void:
 	for it: Dictionary in item_slots:
 		if str(it["id"]) == "potion":
@@ -129,16 +133,16 @@ func draw_world_ring(canvas: CanvasItem, center: Vector2, font: Font, tfont: Fon
 	var rad: float = lerpf(32.0, 96.0, a_vis)
 	var sel_i: int = clampi(selected_idx[ring_page], 0, n - 1)
 
-	# 은은한 흑요석 전술 원판 + 앤티크 골드 이중 링
-	canvas.draw_circle(center, rad + 26.0, Color(0.015, 0.012, 0.026, 0.56 * a_vis))
-	canvas.draw_arc(center, rad, 0.0, TAU, 48, Color(0.86, 0.68, 0.32, 0.72 * a_vis), 2.0)
-	canvas.draw_arc(center, rad - 16.0, 0.0, TAU, 40, Color(0.54, 0.42, 0.24, 0.36 * a_vis), 1.0)
+	# 은은한 흑요석 전술 원판 + 앤티크 골드 이중 링 (어두운 던전 조명에서도 또렷한 휘도 보정)
+	canvas.draw_circle(center, rad + 26.0, Color(0.015, 0.012, 0.026, 0.68 * a_vis))
+	canvas.draw_arc(center, rad, 0.0, TAU, 48, Color(1.35, 1.08, 0.52, 0.90 * a_vis), 2.2)
+	canvas.draw_arc(center, rad - 16.0, 0.0, TAU, 40, Color(0.88, 0.68, 0.36, 0.52 * a_vis), 1.0)
 
 	# 상단 링 페이지 탭 헤더 (RING I: ITEMS | RING II: SPELLS)
 	var page_hdr: String = ("RING I · ITEMS  [X/Wheel: Spells]" if ring_page == 0 else "RING II · SPELLS  [X/Wheel: Items]") if is_en else ("링 I · 전술 아이템  [X/휠: 마법 전환]" if ring_page == 0 else "링 II · 메모라이즈 마법  [X/휠: 아이템 전환]")
-	var hdr_col: Color = Color(1.0, 0.86, 0.40, a_vis) if ring_page == 0 else Color(0.62, 0.90, 1.0, a_vis)
-	canvas.draw_string_outline(font, center + Vector2(-160.0, -rad - 44.0), page_hdr, HORIZONTAL_ALIGNMENT_CENTER, 320.0, 11, 3, Color(0.02, 0.01, 0.02, 0.95 * a_vis))
-	canvas.draw_string(font, center + Vector2(-160.0, -rad - 44.0), page_hdr, HORIZONTAL_ALIGNMENT_CENTER, 320.0, 11, hdr_col)
+	var hdr_col: Color = Color(1.55, 1.34, 0.68, a_vis) if ring_page == 0 else Color(0.95, 1.38, 1.55, a_vis)
+	canvas.draw_string_outline(font, center + Vector2(-160.0, -rad - 44.0), page_hdr, HORIZONTAL_ALIGNMENT_CENTER, 320.0, 12, 3, Color(0.02, 0.01, 0.02, 0.98 * a_vis))
+	canvas.draw_string(font, center + Vector2(-160.0, -rad - 44.0), page_hdr, HORIZONTAL_ALIGNMENT_CENTER, 320.0, 12, hdr_col)
 
 	for i: int in range(n):
 		var ang: float = -PI * 0.5 + float(i) * (TAU / float(n))
@@ -147,16 +151,16 @@ func draw_world_ring(canvas: CanvasItem, center: Vector2, font: Font, tfont: Fon
 		var cnt: int = int(ent.get("count", 0))
 		var col: Color = ent.get("col", Color.WHITE) as Color
 		var is_sel: bool = (i == sel_i)
-		var slot_r: float = (26.0 + sin(clock * 8.0) * 1.6) if is_sel else 21.0
+		var slot_r: float = (27.0 + sin(clock * 8.0) * 1.6) if is_sel else 21.0
 
-		canvas.draw_circle(sp, slot_r + 2.0, Color(0.0, 0.0, 0.0, 0.65 * a_vis))
-		canvas.draw_circle(sp, slot_r, Color(0.16, 0.12, 0.08, 0.96 * a_vis) if is_sel else Color(0.055, 0.048, 0.082, 0.92 * a_vis))
-		var rim_c: Color = Color(1.0, 0.88, 0.38, a_vis) if is_sel else Color(col.r * 0.72, col.g * 0.72, col.b * 0.72, 0.74 * a_vis)
-		canvas.draw_arc(sp, slot_r, 0.0, TAU, 24, rim_c, 2.4 if is_sel else 1.4)
+		canvas.draw_circle(sp, slot_r + 2.0, Color(0.0, 0.0, 0.0, 0.72 * a_vis))
+		canvas.draw_circle(sp, slot_r, Color(0.24, 0.18, 0.10, 0.98 * a_vis) if is_sel else Color(0.08, 0.07, 0.12, 0.94 * a_vis))
+		var rim_c: Color = Color(1.55, 1.32, 0.58, a_vis) if is_sel else Color(col.r * 1.15, col.g * 1.15, col.b * 1.15, 0.88 * a_vis)
+		canvas.draw_arc(sp, slot_r, 0.0, TAU, 24, rim_c, 2.6 if is_sel else 1.5)
 
 		# 중앙 원소 코어 다이아몬드 심볼
-		var dr: float = 8.5 if is_sel else 6.5
-		var sym_c: Color = Color(col.r, col.g, col.b, (1.0 if cnt > 0 else 0.30) * a_vis)
+		var dr: float = 9.0 if is_sel else 6.8
+		var sym_c: Color = Color(col.r * 1.4, col.g * 1.4, col.b * 1.4, (1.0 if cnt > 0 else 0.35) * a_vis)
 		canvas.draw_colored_polygon(PackedVector2Array([
 			sp + Vector2(0.0, -dr - 3.0), sp + Vector2(dr, -3.0),
 			sp + Vector2(0.0, dr - 3.0), sp + Vector2(-dr, -3.0)
@@ -164,21 +168,21 @@ func draw_world_ring(canvas: CanvasItem, center: Vector2, font: Font, tfont: Fon
 
 		# 짧은 라벨 + 잔여 횟수
 		var sh_lbl: String = str(ent["short_en"] if is_en else ent["short_ko"])
-		canvas.draw_string_outline(font, sp + Vector2(-28.0, 14.0), sh_lbl, HORIZONTAL_ALIGNMENT_CENTER, 56.0, 9, 2, Color(0.01, 0.01, 0.02, 0.94 * a_vis))
-		canvas.draw_string(font, sp + Vector2(-28.0, 14.0), sh_lbl, HORIZONTAL_ALIGNMENT_CENTER, 56.0, 9, Color(1.0, 0.95, 0.80, a_vis) if is_sel else Color(0.82, 0.80, 0.84, a_vis))
+		canvas.draw_string_outline(font, sp + Vector2(-28.0, 14.0), sh_lbl, HORIZONTAL_ALIGNMENT_CENTER, 56.0, 10, 2, Color(0.01, 0.01, 0.02, 0.96 * a_vis))
+		canvas.draw_string(font, sp + Vector2(-28.0, 14.0), sh_lbl, HORIZONTAL_ALIGNMENT_CENTER, 56.0, 10, Color(1.50, 1.42, 1.15, a_vis) if is_sel else Color(1.25, 1.22, 1.28, a_vis))
 
 		# 우상단 수량 배지
 		var bp: Vector2 = sp + Vector2(slot_r * 0.68, -slot_r * 0.68)
-		canvas.draw_circle(bp, 8.5, Color(0.04, 0.03, 0.06, 0.96 * a_vis))
-		canvas.draw_arc(bp, 8.5, 0.0, TAU, 14, rim_c, 1.2)
-		canvas.draw_string(font, bp + Vector2(-8.0, 3.5), str(cnt), HORIZONTAL_ALIGNMENT_CENTER, 16.0, 10, Color(1.0, 0.94, 0.62, a_vis) if cnt > 0 else Color(0.65, 0.28, 0.28, a_vis))
+		canvas.draw_circle(bp, 9.0, Color(0.04, 0.03, 0.06, 0.98 * a_vis))
+		canvas.draw_arc(bp, 9.0, 0.0, TAU, 14, rim_c, 1.4)
+		canvas.draw_string(font, bp + Vector2(-8.0, 3.8), str(cnt), HORIZONTAL_ALIGNMENT_CENTER, 16.0, 10, Color(1.55, 1.44, 0.88, a_vis) if cnt > 0 else Color(0.85, 0.36, 0.36, a_vis))
 
 	# 하단 선택 항목 상세 툴팁 카드
 	var cur_e: Dictionary = arr[sel_i]
 	var cname: String = str(cur_e["en"] if is_en else cur_e["ko"])
 	var cdesc: String = str(cur_e["desc_en"] if is_en else cur_e["desc_ko"])
-	var tip_r: Rect2 = Rect2(center.x - 154.0, center.y + rad + 26.0, 308.0, 48.0)
-	canvas.draw_rect(tip_r, Color(0.042, 0.036, 0.060, 0.94 * a_vis))
-	canvas.draw_rect(tip_r, Color(0.88, 0.70, 0.34, 0.84 * a_vis), false, 1.4)
-	canvas.draw_string(tfont, tip_r.position + Vector2(0.0, 19.0), "%s  (%d/%d)  ·  [S / Click]" % [cname, int(cur_e["count"]), int(cur_e["max"])], HORIZONTAL_ALIGNMENT_CENTER, tip_r.size.x, 12, Color(1.0, 0.92, 0.56, a_vis))
-	canvas.draw_string(font, tip_r.position + Vector2(8.0, 38.0), cdesc, HORIZONTAL_ALIGNMENT_CENTER, tip_r.size.x - 16.0, 10, Color(0.88, 0.86, 0.84, a_vis))
+	var tip_r: Rect2 = Rect2(center.x - 160.0, center.y + rad + 26.0, 320.0, 50.0)
+	canvas.draw_rect(tip_r, Color(0.05, 0.04, 0.08, 0.96 * a_vis))
+	canvas.draw_rect(tip_r, Color(1.42, 1.14, 0.56, 0.94 * a_vis), false, 1.6)
+	canvas.draw_string(tfont, tip_r.position + Vector2(0.0, 20.0), "%s  (%d/%d)  ·  [S / Click]" % [cname, int(cur_e["count"]), int(cur_e["max"])], HORIZONTAL_ALIGNMENT_CENTER, tip_r.size.x, 12, Color(1.55, 1.40, 0.84, a_vis))
+	canvas.draw_string(font, tip_r.position + Vector2(8.0, 39.0), cdesc, HORIZONTAL_ALIGNMENT_CENTER, tip_r.size.x - 16.0, 10, Color(1.32, 1.30, 1.26, a_vis))

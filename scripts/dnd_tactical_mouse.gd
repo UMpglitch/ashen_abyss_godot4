@@ -23,8 +23,8 @@ func generate_room_caches(room_w: float, room_h: float, seed_val: int) -> void:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = seed_val * 971 + 31337
 	var spots: Array[Vector2] = [
-		Vector2(rng.randf_range(290.0, 560.0), rng.randf_range(210.0, 290.0)),
-		Vector2(rng.randf_range(760.0, room_w - 280.0), rng.randf_range(room_h - 260.0, room_h - 190.0))
+		Vector2(rng.randf_range(260.0, 620.0), rng.randf_range(440.0, 620.0)),
+		Vector2(rng.randf_range(920.0, room_w - 220.0), rng.randf_range(500.0, 670.0))
 	]
 	var kinds: Array[String] = ["gold_pouch", "oil_stash", "dagger_bundle", "holy_vial"]
 	for i: int in range(spots.size()):
@@ -95,7 +95,7 @@ func draw_world_overlays(canvas: CanvasItem, world_mpos: Vector2, enemies: Array
 		canvas.draw_line(cp + Vector2(0.0, -sz), cp + Vector2(0.0, sz), col_s, 1.8 if hover_c else 1.2)
 		canvas.draw_circle(cp, 2.4, Color(1.0, 1.0, 0.88, tw))
 		if hover_c:
-			var h_lbl: String = "✦ Click: Hidden Cache!" if is_en else "✦ 클릭: 숨겨진 보물 발굴!"
+			var h_lbl: String = "Click: Hidden Cache" if is_en else "클릭: 숨겨진 보물 발굴"
 			canvas.draw_string_outline(font, cp + Vector2(-78.0, -18.0), h_lbl, HORIZONTAL_ALIGNMENT_CENTER, 156.0, 11, 2, Color(0.02, 0.01, 0.02, 0.95))
 			canvas.draw_string(font, cp + Vector2(-78.0, -18.0), h_lbl, HORIZONTAL_ALIGNMENT_CENTER, 156.0, 11, Color(1.0, 0.92, 0.48))
 

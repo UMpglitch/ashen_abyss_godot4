@@ -309,7 +309,7 @@ func _draw() -> void:
 			draw_rect(br, Color(0.96, 0.74, 0.30, 0.86) if cleared_b else Color(0.32, 0.30, 0.38, 0.55), false, 1.3)
 			var bn: String = boss_names_en[bi] if is_en else boss_names_ko[bi]
 			draw_string(font, br.position + Vector2(16.0, 30.0), bn, HORIZONTAL_ALIGNMENT_LEFT, 310.0, 14, Color(1.0, 0.94, 0.76) if cleared_b else Color(0.58, 0.58, 0.66))
-			var st_badge: String = ("✦ SLAIN" if is_en else "✦ 토벌 완료") if cleared_b else ("UNCONQUERED" if is_en else "미토벌")
+			var st_badge: String = ("SLAIN" if is_en else "토벌 완료") if cleared_b else ("UNCONQUERED" if is_en else "미토벌")
 			draw_string(font, br.position + Vector2(332.0, 30.0), st_badge, HORIZONTAL_ALIGNMENT_RIGHT, 112.0, 12, Color(0.46, 0.96, 0.64) if cleared_b else Color(0.54, 0.50, 0.58))
 
 		# 우측: 발견한 일반 몬스터 도감 리스트
@@ -358,7 +358,7 @@ func _draw() -> void:
 		var rb: Rect2 = _get_boss_rush_btn_rect()
 		draw_rect(rb, Color(0.34, 0.12, 0.10, 0.98) if hover_btn == "rush" else Color(0.20, 0.08, 0.09, 0.96))
 		draw_rect(rb, Color(1.0, 0.78, 0.32, 0.98) if hover_btn == "rush" else Color(0.92, 0.44, 0.22, 0.88), false, 2.0)
-		var br_title: String = "⚔  LAUNCH SEAL LORDS BOSS RUSH (5 LORDS GAUNTLET)" if is_en else "⚔  군주 연전 (BOSS RUSH — 5대 봉인 군주 연속 토벌) 출정!"
+		var br_title: String = "LAUNCH SEAL LORDS BOSS RUSH (5 LORDS GAUNTLET)" if is_en else "군주 연전 (BOSS RUSH — 5대 봉인 군주 연속 토벌) 출정"
 		draw_string(tfont, rb.position + Vector2(0.0, 38.0), br_title, HORIZONTAL_ALIGNMENT_CENTER, rb.size.x, 16, Color(1.0, 0.94, 0.68))
 
 		var rec_br: String = ""

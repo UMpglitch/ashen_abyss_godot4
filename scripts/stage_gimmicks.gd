@@ -9,9 +9,9 @@ static func spawn_room_gimmicks(stage_idx: int, room_type: String, room_w: float
 		return out
 	var count: int = 2 if room_type == "boss" else 3
 	var pts: Array[Vector2] = [
-		Vector2(room_w * 0.28, room_h * 0.30),
-		Vector2(room_w * 0.72, room_h * 0.68),
-		Vector2(room_w * 0.52, room_h * 0.26)
+		Vector2(room_w * 0.30, room_h * 0.74),
+		Vector2(room_w * 0.72, room_h * 0.86),
+		Vector2(room_w * 0.52, room_h * 0.72)
 	]
 	var kinds: Array[String] = ["spore_pod", "soul_brazier", "lava_vent", "icicle_drop", "ember_crystal"]
 	var gkind: String = kinds[clampi(stage_idx, 0, 4)]
@@ -52,7 +52,7 @@ static func update_gimmicks(gimmicks: Array[Dictionary], dt: float, enemies: Arr
 				g["cooldown"] = 6.5
 				g["cycle_t"] = 2.6
 				var col: Color = Color(0.45, 0.94, 1.0) if gkind == "icicle_drop" else Color(1.0, 0.42, 0.14)
-				var lbl: String = "❄ 고드름 붕괴!" if gkind == "icicle_drop" else "🔥 용암 분출!"
+				var lbl: String = "고드름 붕괴!" if gkind == "icicle_drop" else "용암 분출!"
 				on_burst.call(gpos, 118.0, 58.0, col, lbl, gkind)
 		# 플레이어 근접 공격이나 투사체는 외부 trigger_gimmick_near로 즉시 격발!
 		var _unused_p: Vector2 = player_pos
@@ -71,15 +71,15 @@ static func try_trigger_gimmicks(gimmicks: Array[Dictionary], hit_pos: Vector2, 
 			triggered = true
 			match gkind:
 				"spore_pod":
-					on_burst.call(gpos, 138.0, 62.0, Color(0.45, 0.96, 0.36), "☠ 독포자 연쇄 파열!", gkind)
+					on_burst.call(gpos, 138.0, 62.0, Color(0.45, 0.96, 0.36), "독포자 연쇄 파열!", gkind)
 				"soul_brazier":
-					on_burst.call(gpos, 152.0, 55.0, Color(1.0, 0.88, 0.36), "🕯 성화 화로 점화! 망자 경직!", gkind)
+					on_burst.call(gpos, 152.0, 55.0, Color(1.0, 0.88, 0.36), "성화 화로 점화! 망자 경직!", gkind)
 				"lava_vent":
-					on_burst.call(gpos, 136.0, 72.0, Color(1.0, 0.40, 0.14), "🔥 용암 분출구 격발!", gkind)
+					on_burst.call(gpos, 136.0, 72.0, Color(1.0, 0.40, 0.14), "용암 분출구 격발!", gkind)
 				"icicle_drop":
-					on_burst.call(gpos, 132.0, 68.0, Color(0.48, 0.94, 1.0), "❄ 서리 고드름 파쇄!", gkind)
+					on_burst.call(gpos, 132.0, 68.0, Color(0.48, 0.94, 1.0), "서리 고드름 파쇄!", gkind)
 				_:
-					on_burst.call(gpos, 156.0, 82.0, Color(1.0, 0.62, 0.20), "✦ 흑요석 불씨 핵 폭발!", gkind)
+					on_burst.call(gpos, 156.0, 82.0, Color(1.0, 0.62, 0.20), "흑요석 불씨 핵 폭발!", gkind)
 	return triggered
 
 static func draw_gimmicks(canvas: CanvasItem, gimmicks: Array[Dictionary], anim_clock: float, _font: Font, prop_texs: Dictionary = {}) -> void:
@@ -134,7 +134,7 @@ static func get_companion_bond(hero_id: String, cleared_stages: int) -> Dictiona
 			"name": "성기사 레온", "role": "여명의 방패", "col": Color(0.45, 0.78, 1.0),
 			"buff_id": "bond_def", "buff_desc": "동지애 축복: 방어력 +4 · 패링 성광 +20%",
 			"lines": [
-				"방패는 흔들리지 않는다. 녀석의 첫 일격을 우클릭으로 받아내면 승기가 열릴 걸세.",
+				"방패는 흔들리지 않는다. 녀석의 첫 일격을 [C] 방패로 받아내면 승기가 열릴 걸세.",
 				"벌써 군주들을 꺾고 있군! 내가 곁에 없더라도 내 신념이 자네 방패를 지킬 거야.",
 				"적룡왕의 불길 앞에서도 물러서지 마라. 여명은 반드시 돌아온다."
 			]
@@ -201,7 +201,7 @@ static func get_companion_bond(hero_id: String, cleared_stages: int) -> Dictiona
 		"speaker": str(entry["name"]),
 		"role": str(entry["role"]),
 		"col": entry["col"] as Color,
-		"text": str(ls[clampi(tier, 0, ls.size() - 1)]) + "\n✦ " + str(entry["buff_desc"]),
+		"text": str(ls[clampi(tier, 0, ls.size() - 1)]) + "\n· " + str(entry["buff_desc"]),
 		"buff_id": str(entry["buff_id"]),
 		"buff_desc": str(entry["buff_desc"])
 	}

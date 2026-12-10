@@ -148,7 +148,7 @@ static func _build_profile(hid: String, tier: String, callsign: String, stage_id
 		parry_chance = 0.34
 		flasks = 1
 		wait_kneel = true
-		intro_hint = "...방 중앙에 무릎 꿇고 미동도 없이 기다리고 있다... (⚠ 심연의 고인물!)"
+		intro_hint = "...방 중앙에 무릎 꿇고 미동도 없이 기다리고 있다. (위험: 심연의 고수)"
 
 	var base_hp: float = (440.0 + float(stage_idx) * 230.0) * hp_mult
 	var base_atk: float = (18.0 + float(stage_idx) * 7.5) * atk_mult

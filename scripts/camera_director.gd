@@ -21,83 +21,45 @@ static func compute_dungeon_camera_plan(
 	var rtype: String = str(room.get("type", "combat"))
 	var rlay: String = str(room.get("layout", "plaza"))
 
-	# 1) 5개 스테이지별 고유 카메라 앵글 & 구도 프로필
-	var stage_zoom: float = 1.16
-	var stage_y_bias: float = -14.0
-	var stage_look_w: float = 0.22
+	# 1) 2.5D 사이드뷰 벨트스크롤 전용 시네마틱 카메라 구도 (던드2 × 드래곤즈 크라운 프레이밍!)
+	# 상단 고딕 건축/절경과 하단 보행 도로를 한 화면에 웅장하게 담으며 좌우로 부드럽게 스크롤!
+	var stage_zoom: float = 0.88
+	var stage_y_bias: float = 0.0
+	var stage_look_w: float = 0.14
 	var stage_base_tilt: float = 0.0
-	var stage_bank_gain: float = 0.008
-	var stage_follow_spd: float = 9.2
+	var stage_bank_gain: float = 0.005
+	var stage_follow_spd: float = 9.0
 	match stage_idx:
-		0: # ST1 황혼의 고블린 숲: 밀착 숲속 탐색 구도
-			stage_zoom = 1.18
-			stage_y_bias = -14.0
-			stage_look_w = 0.24
-			stage_base_tilt = sin(anim_clock * 0.55) * 0.004
-			stage_bank_gain = 0.008
-			stage_follow_spd = 9.6
-		1: # ST2 안개 낀 저주받은 묘지: 긴장감 있는 고딕 근접 + 은은한 서스펜스 틸트
-			stage_zoom = 1.24
-			stage_y_bias = -10.0
-			stage_look_w = 0.20
-			stage_base_tilt = 0.011 + sin(anim_clock * 0.42) * 0.004
-			stage_bank_gain = 0.010
-			stage_follow_spd = 7.8
-		2: # ST3 불타는 흑요석 성채: 웅장한 요새 중거리 전술 하이앵글
-			stage_zoom = 1.06
-			stage_y_bias = -26.0
-			stage_look_w = 0.25
-			stage_base_tilt = -0.007
-			stage_bank_gain = 0.009
-			stage_follow_spd = 8.8
-		3: # ST4 설산의 얼어붙은 신전: 광활한 설원 파노라마 와이드 구도
-			stage_zoom = 0.98
-			stage_y_bias = -32.0
-			stage_look_w = 0.30
-			stage_base_tilt = sin(anim_clock * 0.72) * 0.006
-			stage_bank_gain = 0.011
+		0: # ST1 황혼의 고블린 숲
+			stage_zoom = 0.88
+			stage_follow_spd = 9.4
+		1: # ST2 저주받은 고딕 대성당 묘지
+			stage_zoom = 0.88
 			stage_follow_spd = 8.4
-		_: # ST5 화산 심장부 적룡의 둥지: 압도적 스케일 시네마틱 와이드 결전 구도
-			stage_zoom = 0.94
-			stage_y_bias = -36.0
-			stage_look_w = 0.26
-			stage_base_tilt = sin(anim_clock * 0.85) * 0.008
-			stage_bank_gain = 0.013
+		2: # ST3 불타는 흑요석 성채
+			stage_zoom = 0.86
+			stage_follow_spd = 8.8
+		3: # ST4 설산 고룡 신전 회랑
+			stage_zoom = 0.86
+			stage_follow_spd = 8.6
+		_: # ST5 화산 심장부 적룡의 둥지 (압도적 와이드 결전 구도)
+			stage_zoom = 0.84
 			stage_follow_spd = 9.0
 
-	# 2) 방 크기·형태(layout & type)에 따른 자동 카메라 구도 보정
+	# 2) 방 타입별 미세 구도 보정
 	var layout_zoom_delta: float = 0.0
-	var y_center_pull: float = 0.0
-	var focus_center_pull: float = 0.0
-	if rlay == "bridge":
-		# 좁은 석교·지하 통로: 데드셀식 밀착 확대 + 세로 중앙 안정화!
-		layout_zoom_delta += 0.14
-		y_center_pull = 0.36
-		stage_look_w += 0.06
-	elif rlay == "crossroads":
-		# 사방 개방 석주 교차로: 사방 시야 확보를 위해 살짝 넓게!
-		layout_zoom_delta -= 0.05
-		stage_look_w += 0.04
-
 	if rtype == "well" or rtype == "camp" or rtype == "altar" or rtype == "secret" or rtype == "cartographer":
-		# 휴식·화로·제단·비밀 비경: 감성적 클로즈업 + 방 중앙 오브젝트 프레이밍
-		layout_zoom_delta += 0.16
-		focus_center_pull = 0.24
-		stage_look_w = 0.14
+		layout_zoom_delta += 0.06
+		stage_look_w = 0.08
 	elif rtype == "elite":
-		# 정예 오염 회랑: 긴박한 접전 확대
-		layout_zoom_delta += 0.08
-		stage_bank_gain += 0.005
+		layout_zoom_delta += 0.03
 
 	var target_zoom: float = stage_zoom + layout_zoom_delta + user_zoom_offset
-	var focus_pos: Vector2 = player_pos
-	var look_off: Vector2 = (mouse_world_pos - player_pos).limit_length(150.0) * stage_look_w
-	var target_rot: float = stage_base_tilt + clampf(player_vel.x / 260.0, -1.0, 1.0) * stage_bank_gain
-
-	if focus_center_pull > 0.0:
-		focus_pos = focus_pos.lerp(Vector2(room_w * 0.5, room_h * 0.5), focus_center_pull)
-	if y_center_pull > 0.0:
-		focus_pos.y = lerpf(focus_pos.y, room_h * 0.5, y_center_pull)
+	# 2.5D 벨트스크롤 핵심: 수평 X는 영웅 추적, 수직 Y는 배경 절경+바닥이 모두 보이도록 565px 부근 부드럽게 안정화!
+	var belt_y: float = 568.0 + clampf((player_pos.y - 825.0) * 0.22, -36.0, 42.0)
+	var focus_pos: Vector2 = Vector2(player_pos.x, belt_y)
+	var look_off: Vector2 = Vector2(clampf((mouse_world_pos.x - player_pos.x) * stage_look_w, -70.0, 70.0), 0.0)
+	var target_rot: float = stage_base_tilt + clampf(player_vel.x / 280.0, -1.0, 1.0) * stage_bank_gain
 
 	# 3) 보스전 다이내믹 2인 프레이밍 & 거리 반응형 확대/축소 구도!
 	var boss_en: Dictionary = {}
@@ -114,32 +76,29 @@ static func compute_dungeon_camera_plan(
 		var size_corr: float = -0.10 if is_giant_boss else 0.0
 
 		if boss_intro_timer > 0.0:
-			# 보스 조우 시네마틱: 보스 쪽으로 강렬하게 줌인 + 미세 경사 -> 영웅으로 자연 회귀
+			# 보스 조우 시네마틱: 보스 쪽으로 2.5D 줌인 -> 영웅으로 자연 회귀
 			var bi_p: float = clampf(1.0 - boss_intro_timer / maxf(0.1, boss_intro_max), 0.0, 1.0)
 			var pan_w: float = sin(bi_p * PI)
-			focus_pos = player_pos.lerp(bpos, pan_w * 0.80)
-			target_zoom = lerpf(1.18 + size_corr, 1.34 + size_corr, pan_w) + user_zoom_offset * 0.5
+			focus_pos = Vector2(lerpf(player_pos.x, bpos.x, pan_w * 0.80), belt_y - 20.0 * pan_w)
+			target_zoom = lerpf(0.92, 1.06, pan_w) + user_zoom_offset * 0.5
 			look_off = Vector2.ZERO
-			target_rot = (1.0 if bpos.x >= player_pos.x else -1.0) * 0.014 * pan_w
+			target_rot = (1.0 if bpos.x >= player_pos.x else -1.0) * 0.010 * pan_w
 		else:
-			# 실시간 전투 거리 기반 자동 줌: 근접 난타전엔 확 확대(1.26~1.30), 원거리 회피 시 넓게(0.98~1.04)!
-			var dist_t: float = clampf((bdist - 210.0) / 420.0, 0.0, 1.0)
-			var combat_boss_zoom: float = lerpf(1.28, 1.00, dist_t) + size_corr
-			# 보스 공격 선딜·버스트·2페이즈 광폭화 중엔 긴박감 확대!
+			# 2.5D 벨트스크롤 보스전: 보스와 웅장한 배경(용암/성당/신전)을 함께 담는 와이드 듀얼 프레이밍!
+			var dist_t: float = clampf((bdist - 210.0) / 480.0, 0.0, 1.0)
+			var combat_boss_zoom: float = lerpf(0.96, 0.84, dist_t) + (size_corr * 0.4)
 			var b_wind: float = float(boss_en.get("windup", 0.0))
 			var b_burst: float = float(boss_en.get("burst_t", 0.0))
 			if b_wind > 0.0 or b_burst > 0.0:
-				combat_boss_zoom += 0.06
+				combat_boss_zoom += 0.04
 			target_zoom = combat_boss_zoom + user_zoom_offset
-			# 영웅 64% + 보스 36% 듀얼 프레이밍 (두 캐릭터가 늘 황금 비율로 함께 담김!)
 			var dual_w: float = lerpf(0.38, 0.28, dist_t)
-			focus_pos = player_pos.lerp(bpos, dual_w)
-			look_off = (mouse_world_pos - player_pos).limit_length(95.0) * 0.14
-			# 보스전 역동적 미세 뱅킹 틸트
+			focus_pos = Vector2(lerpf(player_pos.x, bpos.x, dual_w), belt_y - 12.0)
+			look_off = Vector2.ZERO
 			var rel_x: float = clampf((bpos.x - player_pos.x) / 480.0, -1.0, 1.0)
-			target_rot = rel_x * 0.010 + clampf(player_vel.x / 260.0, -1.0, 1.0) * 0.008
-			stage_y_bias = -26.0 if is_giant_boss else -14.0
-			stage_follow_spd = 8.0
+			target_rot = rel_x * 0.008 + clampf(player_vel.x / 280.0, -1.0, 1.0) * 0.005
+			stage_y_bias = 0.0
+			stage_follow_spd = 8.2
 
 	var desired_focus: Vector2 = focus_pos + look_off + Vector2(0.0, stage_y_bias)
 	return {

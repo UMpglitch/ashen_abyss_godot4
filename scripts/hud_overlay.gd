@@ -5,6 +5,8 @@ const SettingsManagerMod = preload("res://scripts/settings_manager.gd")
 
 var onboarding_hints: Array[Dictionary] = []
 var dnd_ring_hud: Dictionary = {}
+var dnd_sig_hud: Dictionary = {}
+var mega_crush_cd: float = 0.0
 var show_go_arrow: bool = false
 
 func _t(ko_s: String) -> String:
@@ -205,6 +207,9 @@ func update_state(data: Dictionary, dt: float) -> void:
 				onboarding_hints.append(ob_it as Dictionary)
 	var rh_v: Variant = data.get("dnd_ring_hud", {})
 	dnd_ring_hud = (rh_v as Dictionary) if (rh_v is Dictionary) else {}
+	var sh_v: Variant = data.get("dnd_sig_hud", {})
+	dnd_sig_hud = (sh_v as Dictionary) if (sh_v is Dictionary) else {}
+	mega_crush_cd = maxf(0.0, float(data.get("mega_crush_cd", 0.0)))
 	show_go_arrow = bool(data.get("show_go_arrow", false))
 	var rd_v: Variant = data.get("radar_data", {})
 	if rd_v is Dictionary:
@@ -288,7 +293,6 @@ func _draw() -> void:
 	_draw_diablo_automap(font)
 	_draw_lord_boss_bar(tfont, font)
 	_draw_elden_banner(tfont)
-	_draw_link_burst_cutin(tfont, font)
 	_draw_boss_intro_cutin(tfont)
 	_draw_story_dialogue(tfont, font)
 	_draw_achievement_toast(tfont, font)
@@ -334,18 +338,18 @@ func _draw_link_burst_cutin(tfont: Font, font: Font) -> void:
 
 	# 오의 타이틀 & 영웅 콜아웃
 	var tx_c: float = 352.0 - slide_x * 0.45
-	var sub_c: String = "DUAL CHAIN BURST · 도란 협공 오의!" if is_dual else "GRANBLUE LINK BURST · 5연타 오의 해방!"
+	var sub_c: String = "DUAL CHAIN STRIKE · 도란 협공 오의" if is_dual else "GUILD CHAIN STRIKE · 합동 오의 해방"
 	draw_string(font, Vector2(tx_c, 268.0), sub_c, HORIZONTAL_ALIGNMENT_LEFT, 860.0, 15, Color(1.0, 0.86, 0.38, alpha))
-	var ttl_c: String = str(link_cutin.get("title", "✦ LINK BURST"))
+	var ttl_c: String = str(link_cutin.get("title", "GUILD STRIKE"))
 	draw_string_outline(tfont, Vector2(tx_c, 326.0), ttl_c, HORIZONTAL_ALIGNMENT_LEFT, 880.0, 32, 5, Color(0.02, 0.01, 0.03, 0.96 * alpha))
 	draw_string(tfont, Vector2(tx_c, 326.0), ttl_c, HORIZONTAL_ALIGNMENT_LEFT, 880.0, 32, Color(1.0, 0.96, 0.82, alpha))
-	draw_string(font, Vector2(tx_c, 366.0), str(link_cutin.get("hero_name", "영웅")) + "  ·  모든 불씨를 한 점에 집중한다!", HORIZONTAL_ALIGNMENT_LEFT, 840.0, 14, Color(hcol.r, hcol.g, hcol.b, alpha))
+	draw_string(font, Vector2(tx_c, 366.0), str(link_cutin.get("hero_name", "영웅")) + "  ·  모든 불씨를 한 점에 집중한다.", HORIZONTAL_ALIGNMENT_LEFT, 840.0, 14, Color(hcol.r, hcol.g, hcol.b, alpha))
 
 func _draw_lord_boss_bar(tfont: Font, font: Font) -> void:
 	if not bool(lord_mode.get("active", false)):
 		return
 	# 《데몬즈 소울》 황금 옷 노인 역할 역전 시점: 화면 하단에 '내 캐릭터 이름의 거대 보스 체력바' 출력!
-	var bname: String = str(lord_mode.get("boss_name", "👑 황금 면사포의 군주"))
+	var bname: String = str(lord_mode.get("boss_name", "황금 면사포의 군주"))
 	var b_hp_cur: int = int(lord_mode.get("hp_cur", hp_cur))
 	var b_hp_max: int = maxi(1, int(lord_mode.get("hp_max", hp_max)))
 	var b_rat: float = clampf(float(lord_mode.get("hp_ratio", hp_ratio)), 0.0, 1.0)
@@ -358,7 +362,7 @@ func _draw_lord_boss_bar(tfont: Font, font: Font) -> void:
 	var top_r: Rect2 = Rect2(410.0, 14.0, 460.0, 28.0)
 	draw_rect(top_r, Color(0.06, 0.03, 0.05, 0.88))
 	draw_rect(top_r, Color(0.96, 0.76, 0.28, 0.90), false, 1.6)
-	var status_s: String = "👑 당신이 보스입니다 · 웨이브 %d · 도전자 침입 %.1fs" % [b_round, b_fog] if b_fog > 0.0 else "👑 당신이 보스입니다 · 웨이브 %d · 침입 도전자 %d명" % [b_round, b_ch]
+	var status_s: String = "당신이 보스입니다 · 웨이브 %d · 도전자 침입 %.1fs" % [b_round, b_fog] if b_fog > 0.0 else "당신이 보스입니다 · 웨이브 %d · 침입 도전자 %d명" % [b_round, b_ch]
 	draw_string(font, top_r.position + Vector2(0.0, 19.0), status_s, HORIZONTAL_ALIGNMENT_CENTER, top_r.size.x, 12, Color(1.0, 0.90, 0.52))
 
 	# 하단 중앙 거대 소울라이크 보스 체력바 (width 680px)
@@ -380,7 +384,7 @@ func _draw_lord_boss_bar(tfont: Font, font: Font) -> void:
 	if fill_w > 0.5:
 		draw_rect(Rect2(bar_r.position + Vector2(2.0, 2.0), Vector2(fill_w, bar_r.size.y - 4.0)), Color(0.76, 0.10, 0.14, 1.0))
 		draw_rect(Rect2(bar_r.position + Vector2(2.0, 2.0), Vector2(fill_w, 5.5)), Color(1.0, 0.34, 0.26, 0.86))
-	var hint_k: String = "👑 무릎 꿇고 도전자 대기 중... (WASD 이동 또는 공격 시 즉시 기립!)" if b_kneel else "[E] 무릎 꿇기 도발  ·  [ESC] 일시정지 / 귀환"
+	var hint_k: String = "무릎 꿇고 도전자 대기 중... (방향키 이동 또는 공격 시 즉시 기립)" if b_kneel else "[E] 무릎 꿇기 도발  ·  [ESC] 일시정지 / 귀환"
 	draw_string(font, Vector2(bx, by + 34.0), hint_k, HORIZONTAL_ALIGNMENT_CENTER, bw, 11, Color(0.96, 0.86, 0.62, 0.88))
 
 func _draw_boss_intro_cutin(font: Font) -> void:
@@ -582,18 +586,44 @@ func _draw_top_left_bars(font: Font) -> void:
 		draw_colored_polygon(sp_poly, Color(0.07, 0.04, 0.03, 0.76))
 		draw_line(Vector2(bx, next_y_tl), Vector2(bx, next_y_tl + 18.0), Color(1.0, 0.84, 0.34, 0.72 + 0.28 * sp_p), 2.5)
 		var u_key_s: String = SettingsManagerMod.get_key_label("skill_tree_u")
-		var sp_txt: String = _t("✦ SP %d · [%s] 수련" % [sp_avail, u_key_s])
+		var sp_txt: String = _t("SP %d · [%s] 수련" % [sp_avail, u_key_s])
 		draw_string(font, Vector2(bx + 8.0, next_y_tl + 13.0), sp_txt, HORIZONTAL_ALIGNMENT_LEFT, 124.0, 10, Color(1.0, 0.92, 0.56))
 		next_y_tl += 21.0
-	if blood_text != "" and blood_ratio > 0.0:
-		var bl_poly: PackedVector2Array = PackedVector2Array([
-			Vector2(bx, next_y_tl), Vector2(bx + 238.0, next_y_tl),
-			Vector2(bx + 228.0, next_y_tl + 18.0), Vector2(bx, next_y_tl + 18.0)
-		])
-		draw_colored_polygon(bl_poly, Color(0.06, 0.02, 0.035, 0.78))
-		draw_line(Vector2(bx, next_y_tl + 17.0), Vector2(bx + 228.0 * blood_ratio, next_y_tl + 17.0), blood_col, 2.2)
-		draw_line(Vector2(bx, next_y_tl), Vector2(bx, next_y_tl + 18.0), blood_col, 2.5)
-		draw_string(font, Vector2(bx + 8.0, next_y_tl + 12.5), blood_text, HORIZONTAL_ALIGNMENT_LEFT, 222.0, 10, Color(1.0, 0.92, 0.86))
+
+	# 시그니처 1: 좌상단 HP 바 우측 '길드 동료 파트너 2인' 미니 초상화 메달 ([Tab] 난입 · [1/2/클릭] 교대!)
+	var p_arr_v: Variant = dnd_sig_hud.get("partners", [])
+	if p_arr_v is Array and not (p_arr_v as Array).is_empty():
+		var p_arr: Array = p_arr_v as Array
+		for pi: int in range(mini(2, p_arr.size())):
+			var pd: Dictionary = p_arr[pi] as Dictionary
+			var pc: Vector2 = Vector2(342.0 + float(pi) * 52.0, 42.0)
+			var pr: float = 20.0
+			var pcol: Color = pd.get("col", Color(0.95, 0.78, 0.34)) as Color
+			var pcd: float = float(pd.get("cd", 0.0))
+			var pmcd: float = maxf(0.1, float(pd.get("max_cd", 4.2)))
+			var ready_p: bool = pcd <= 0.0
+			var is_nxt: bool = bool(pd.get("next", false))
+			draw_circle(pc + Vector2(0.0, 2.0), pr + 1.5, Color(0.0, 0.0, 0.0, 0.65))
+			draw_circle(pc, pr, Color(0.05, 0.04, 0.08, 0.95))
+			var ptex: Texture2D = pd.get("tex", null) as Texture2D
+			if ptex != null:
+				draw_texture_rect(ptex, Rect2(pc - Vector2(15.0, 15.0), Vector2(30.0, 30.0)), false, Color.WHITE if ready_p else Color(0.45, 0.45, 0.52, 0.80))
+			else:
+				draw_circle(pc, 10.0, pcol if ready_p else Color(0.4, 0.4, 0.45))
+			var rim_p: Color = Color(1.0, 0.90, 0.40, 0.98) if (ready_p and is_nxt) else (Color(pcol.r, pcol.g, pcol.b, 0.86) if ready_p else Color(0.36, 0.34, 0.42, 0.80))
+			draw_arc(pc, pr, 0.0, TAU, 24, rim_p, 2.2 if (ready_p and is_nxt) else 1.5)
+			if not ready_p:
+				draw_arc(pc, pr - 3.0, -PI * 0.5, -PI * 0.5 + TAU * clampf(pcd / pmcd, 0.0, 1.0), 20, pcol, 2.6)
+				draw_string_outline(font, pc + Vector2(-14.0, 4.0), "%.1f" % pcd, HORIZONTAL_ALIGNMENT_CENTER, 28.0, 10, 2, Color(0.02, 0.01, 0.02, 0.96))
+				draw_string(font, pc + Vector2(-14.0, 4.0), "%.1f" % pcd, HORIZONTAL_ALIGNMENT_CENTER, 28.0, 10, Color(1.0, 0.94, 0.72))
+			# 우하단 [1] / [2] 교대 배지
+			var bc: Vector2 = pc + Vector2(14.0, 13.0)
+			draw_circle(bc, 7.5, Color(0.04, 0.03, 0.06, 0.98))
+			draw_arc(bc, 7.5, 0.0, TAU, 12, rim_p, 1.2)
+			draw_string(font, bc + Vector2(-6.0, 3.2), str(pi + 1), HORIZONTAL_ALIGNMENT_CENTER, 12.0, 9, Color(1.0, 0.94, 0.72))
+		var tab_hint: String = "[Tab] Assist · [1/2] Tag" if SettingsManagerMod.language == "en" else "[Tab] 동료난입 · [1/2] 교대"
+		draw_string_outline(font, Vector2(318.0, 74.0), tab_hint, HORIZONTAL_ALIGNMENT_LEFT, 146.0, 9, 2, Color(0.02, 0.01, 0.02, 0.94))
+		draw_string(font, Vector2(318.0, 74.0), tab_hint, HORIZONTAL_ALIGNMENT_LEFT, 146.0, 9, Color(0.96, 0.88, 0.62))
 
 func _draw_bar_frame(rect: Rect2, border_col: Color) -> void:
 	draw_rect(Rect2(rect.position + Vector2(0.0, 1.0), rect.size), Color(0.0, 0.0, 0.0, 0.58))
@@ -624,9 +654,9 @@ func _draw_oct_socket(ctr: Vector2, rad: float, border_col: Color, glow: bool, i
 			draw_circle(ctr + r_off, 2.6, Color(1.0, 0.92, 0.48, 0.96))
 
 func _draw_bottom_left_slots(font: Font) -> void:
-	# 외곽 네모 박스 완전 제거! 바닥에 은은한 암전 페이드 위로 둥근 물약 구슬 + 8각 스킬 메달 부유!
-	draw_rect(Rect2(0.0, 622.0, 700.0, 98.0), Color(0.015, 0.010, 0.022, 0.36))
-	draw_line(Vector2(18.0, 708.0), Vector2(656.0, 708.0), Color(0.76, 0.58, 0.28, 0.28), 1.0)
+	# 순수 D&D 2 아케이드 하단 액션 데크: 물약[R] · 가드[C] · 회피[SPACE] · 영웅비기[Q] · 메가크러시[D] · 전술 링 카드[A/S]!
+	draw_rect(Rect2(0.0, 622.0, 620.0, 98.0), Color(0.015, 0.010, 0.022, 0.36))
+	draw_line(Vector2(18.0, 708.0), Vector2(596.0, 708.0), Color(0.76, 0.58, 0.28, 0.28), 1.0)
 
 	var cy: float = 666.0
 
@@ -840,7 +870,7 @@ func _draw_story_dialogue(tfont: Font, font: Font) -> void:
 	var line_y: float = box.position.y + 70.0
 	for li: int in range(mini(3, lines.size())):
 		var lstr: String = lines[li].strip_edges()
-		if lstr.begins_with("✦"):
+		if lstr.begins_with("· ") or lstr.begins_with("◆ "):
 			var chip_w: float = clampf(font.get_string_size(lstr, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 24.0, 140.0, body_w)
 			var chip_r: Rect2 = Rect2(tx_start, line_y + float(li) * 26.0 - 16.0, chip_w, 23.0)
 			draw_rect(chip_r, Color(0.24, 0.18, 0.08, 0.72 * fade))
@@ -930,10 +960,10 @@ func _draw_combo_counter(font: Font) -> void:
 	var rank_txt: String = ""
 	if combo_hits >= 20:
 		tier_col = Color(1.0, 0.35, 0.42)
-		rank_txt = "✦ 심연 학살 · 치명+12%"
+		rank_txt = "심연 학살 · 치명+12%"
 	elif combo_hits >= 10:
 		tier_col = Color(1.0, 0.62, 0.20)
-		rank_txt = "✦ 불꽃 연격 · 치명+12%"
+		rank_txt = "불꽃 연격 · 치명+12%"
 	elif combo_hits >= 5:
 		tier_col = Color(1.0, 0.88, 0.36)
 		rank_txt = "연계 타격"
@@ -1046,10 +1076,10 @@ func _draw_diablo_automap(font: Font) -> void:
 	# 상단 헤더 바 + PoE 2 스타일 중앙 WORLD ATLAS 금박 배너 + ACT 1~5 탭 스트립
 	draw_rect(Rect2(panel.position.x, panel.position.y, panel.size.x, 62.0), Color(0.044, 0.036, 0.058, 0.98))
 	draw_line(Vector2(panel.position.x + 12.0, panel.position.y + 62.0), Vector2(panel.position.x + panel.size.x - 12.0, panel.position.y + 62.0), Color(0.86, 0.68, 0.32, 0.76), 1.6)
-	draw_string_outline(tfont_m, panel.position + Vector2(20.0, 29.0), "✦ WORLD ATLAS  ·  %s" % diablo_map_stage_title, HORIZONTAL_ALIGNMENT_LEFT, 600.0, 18, 4, Color(0.02, 0.01, 0.02, 0.96))
-	draw_string(tfont_m, panel.position + Vector2(20.0, 29.0), "✦ WORLD ATLAS  ·  %s" % diablo_map_stage_title, HORIZONTAL_ALIGNMENT_LEFT, 600.0, 18, Color(1.0, 0.92, 0.60))
+	draw_string_outline(tfont_m, panel.position + Vector2(20.0, 29.0), "WORLD ATLAS  ·  %s" % diablo_map_stage_title, HORIZONTAL_ALIGNMENT_LEFT, 600.0, 18, 4, Color(0.02, 0.01, 0.02, 0.96))
+	draw_string(tfont_m, panel.position + Vector2(20.0, 29.0), "WORLD ATLAS  ·  %s" % diablo_map_stage_title, HORIZONTAL_ALIGNMENT_LEFT, 600.0, 18, Color(1.0, 0.92, 0.60))
 	var map_badge: String = " · 카르토 지도 적용" if diablo_map_bought else ""
-	draw_string(font, panel.position + Vector2(22.0, 50.0), "BIOME: %s  ·  탐험률 %d%% (%d/%d)%s  ·  [Tab / ESC] 닫기" % [diablo_map_env, pct, visited_cnt, total_known, map_badge], HORIZONTAL_ALIGNMENT_LEFT, 640.0, 11, Color(0.82, 0.82, 0.88))
+	draw_string(font, panel.position + Vector2(22.0, 50.0), "BIOME: %s  ·  탐험률 %d%% (%d/%d)%s  ·  [M / ESC] 닫기" % [diablo_map_env, pct, visited_cnt, total_known, map_badge], HORIZONTAL_ALIGNMENT_LEFT, 640.0, 11, Color(0.82, 0.82, 0.88))
 
 	# 우상단 ACT 1~5 챕터 아틀라스 탭 배지
 	var act_names: Array[String] = ["ACT 1", "ACT 2", "ACT 3", "ACT 4", "ACT 5"]
@@ -1162,7 +1192,7 @@ func _draw_diablo_automap(font: Font) -> void:
 		draw_circle(nctr, nrad - 5.0, Color(w_col.r, w_col.g, w_col.b, 0.32 if cleared_n or is_cur else 0.22))
 		draw_arc(nctr, nrad, 0.0, TAU, 28, Color(1.0, 0.94, 0.52) if (is_cur or is_hov) else w_col, 2.6 if (is_cur or is_boss_n) else 1.8)
 
-		var sym_n: String = "👑" if is_boss_n else ("✦" if is_spec_n else ("◆" if is_cur else ("✓" if cleared_n else "⚔")))
+		var sym_n: String = "B" if is_boss_n else ("S" if is_spec_n else ("◆" if is_cur else ("✓" if cleared_n else "I")))
 		draw_string_outline(font, nctr + Vector2(-14.0, 5.5), sym_n, HORIZONTAL_ALIGNMENT_CENTER, 28.0, 14 if is_boss_n else 12, 3, Color(0.02, 0.01, 0.02, 0.96))
 		draw_string(font, nctr + Vector2(-14.0, 5.5), sym_n, HORIZONTAL_ALIGNMENT_CENTER, 28.0, 14 if is_boss_n else 12, Color(1.0, 0.96, 0.84) if (is_cur or is_boss_n) else w_col)
 
@@ -1197,14 +1227,14 @@ func _draw_diablo_automap(font: Font) -> void:
 	var r_title_m: String = str(irm["label"]) if ivis else "??? (미탐험 아틀라스 구역)"
 	draw_string_outline(tfont_m, foot_r.position + Vector2(18.0, 27.0), "%s   ·   BIOME: %s (%s)" % [r_title_m, diablo_map_env, lay_kr if ivis else "미확인"], HORIZONTAL_ALIGNMENT_LEFT, foot_r.size.x - 240.0, 15, 3, Color(0.02, 0.01, 0.02, 0.94))
 	draw_string(tfont_m, foot_r.position + Vector2(18.0, 27.0), "%s   ·   BIOME: %s (%s)" % [r_title_m, diablo_map_env, lay_kr if ivis else "미확인"], HORIZONTAL_ALIGNMENT_LEFT, foot_r.size.x - 240.0, 15, Color(1.0, 0.92, 0.62))
-	var ft_lbl: String = "✦ [좌클릭 빠른 이동]" if ft_ok else ("◆ 현재 탐험 중" if inspect_idx == diablo_map_cur else "● 초록:정화 · 파랑:진입 · 진홍:군주")
+	var ft_lbl: String = "[클릭 빠른 이동]" if ft_ok else ("◆ 현재 탐험 중" if inspect_idx == diablo_map_cur else "● 초록:정화 · 파랑:진입 · 진홍:군주")
 	draw_string(font, Vector2(foot_r.end.x - 260.0, foot_r.position.y + 26.0), ft_lbl, HORIZONTAL_ALIGNMENT_RIGHT, 242.0, 11, Color(1.0, 0.92, 0.44) if ft_ok else Color(0.76, 0.84, 0.92))
 
 	var lore_line: String = diablo_map_lore if diablo_map_lore != "" else "열린 통로와 황금 점선 경로를 따라 심연의 군주에게 도달하십시오."
 	if ivis and bool(irm.get("has_chest", false)) and not bool(irm.get("chest_opened", false)):
-		lore_line = "✦ 미개봉 보물상자가 남아 있습니다!  ·  " + lore_line
+		lore_line = "미개봉 보물상자가 남아 있습니다.  ·  " + lore_line
 	elif ivis and bool(irm.get("has_lever", false)) and not diablo_map_shortcut:
-		lore_line = "✦ 철창 숏컷 레버가 있습니다!  ·  " + lore_line
+		lore_line = "철창 숏컷 레버가 있습니다.  ·  " + lore_line
 	draw_string(font, foot_r.position + Vector2(18.0, 56.0), lore_line, HORIZONTAL_ALIGNMENT_LEFT, foot_r.size.x - 36.0, 11, Color(0.84, 0.78, 0.68))
 
 func _draw_diamond_auto_slots(font: Font) -> void:
@@ -1429,127 +1459,69 @@ func _draw_organic_flame(base_p: Vector2, w_rad: float, h_len: float, phase: flo
 			draw_circle(Vector2(sp_x, sp_y), (1.0 - sp_t) * 2.2 + 0.6, Color(1.0, 0.86, 0.36, (1.0 - sp_t) * 0.92))
 
 func _draw_khazan_spirit_orbs(font: Font) -> void:
-	# 《일곱 번째 불씨》 전용: 네모 틀 없는 초승달 화로 위 '진짜 자유롭게 타오르는 7불씨 불꽃' + 사선 링크 검날 바!
-	var base_x: float = 298.0
-	var base_y: float = 682.0
-	var full_embers: int = int(floor(spirit_gauge))
-	var partial: float = spirit_gauge - float(full_embers)
-
-	if phantom_ratio > 0.0:
-		var pr_pos: Vector2 = Vector2(base_x - 10.0, base_y - 68.0)
-		var bar_c: Color = Color(1.0, 0.82, 0.24, 0.98) if true_seventh else Color(1.0, 0.44, 0.16, 0.96)
-		_draw_tapered_bar(pr_pos, 232.0, 16.0, 10.0, phantom_ratio, Color(0.10, 0.03, 0.03, 0.92), bar_c, Color(1.0, 0.96, 0.72, 0.55), Color(1.0, 0.92, 0.46, 0.96))
-		var p_txt: String = "✦ 진(眞) 일곱 번째 불씨 · [F] 초신성!" if true_seventh else "🔥 불씨 점화 · 처치연장 · [F] 초신성"
-		draw_string(font, pr_pos + Vector2(0.0, 12.0), p_txt, HORIZONTAL_ALIGNMENT_CENTER, 224.0, 10, Color(0.12, 0.05, 0.02) if true_seventh else Color(1.0, 0.98, 0.88))
-
-	for oi: int in range(7):
-		var is_seventh: bool = (oi == 6)
-		var lx: float = base_x + float(oi) * 29.0 + (8.0 if is_seventh else 0.0)
-		var ly: float = base_y
-		var bw: float = 15.0 if is_seventh else 11.0
-		var filled: bool = oi < full_embers
-		var is_cur: bool = (oi == full_embers and partial > 0.04)
-
-		# 1) 초승달형 단조 청동 화로 받침대 (네모 박스 ZERO!)
-		var bowl_pts: PackedVector2Array = PackedVector2Array([
-			Vector2(lx - bw, ly - 2.0), Vector2(lx + bw, ly - 2.0),
-			Vector2(lx + bw * 0.65, ly + 4.5), Vector2(lx - bw * 0.65, ly + 4.5)
-		])
-		var rim_c: Color = Color(1.0, 0.88, 0.38, 0.98) if (is_seventh and filled) else (Color(0.92, 0.68, 0.30, 0.94) if filled else (Color(0.76, 0.62, 0.32, 0.82) if is_seventh else Color(0.44, 0.38, 0.38, 0.74)))
-		draw_colored_polygon(bowl_pts, Color(0.14, 0.10, 0.11, 0.96))
-		draw_polyline(PackedVector2Array([bowl_pts[0], bowl_pts[1], bowl_pts[2], bowl_pts[3], bowl_pts[0]]), rim_c, 1.4)
-		if is_seventh:
-			# 7번째 불씨 전용 날개 장식
-			draw_line(Vector2(lx - bw - 4.0, ly - 5.0), Vector2(lx - bw, ly - 1.0), rim_c, 1.6)
-			draw_line(Vector2(lx + bw + 4.0, ly - 5.0), Vector2(lx + bw, ly - 1.0), rim_c, 1.6)
-
-		# 2) 32비트 픽셀 아트 불꽃 애니메이션 (점화: 타오르는 픽셀 불꽃 / 충전중: 자라나는 불씨 / 미점화: 잔불 숯)
-		var f_arr: Array[Texture2D] = vfx_flames_gold if is_seventh else vfx_flames
-		var f_idx: int = int(floor(pulse_clock * 9.5 + float(oi) * 1.3)) % maxi(1, f_arr.size())
-		if filled:
-			var glow_r_f: float = 20.0 if is_seventh else 15.0
-			draw_circle(Vector2(lx, ly - 14.0), glow_r_f, Color(1.0, 0.78, 0.24, 0.20) if is_seventh else Color(1.0, 0.40, 0.10, 0.18))
-			if f_arr.size() > 0:
-				var fw_p: float = 34.0 if is_seventh else 26.0
-				var fh_p: float = 52.0 if is_seventh else 38.0
-				draw_texture_rect(f_arr[f_idx], Rect2(lx - fw_p * 0.5, ly - fh_p + 2.0, fw_p, fh_p), false)
-			else:
-				_draw_organic_flame(Vector2(lx, ly - 2.0), 13.0 if is_seventh else 9.8, 48.0 if is_seventh else 35.0, float(oi) * 1.7, is_seventh, 1.0)
-		elif is_cur:
-			var sc_p: float = 0.36 + partial * 0.60
-			if f_arr.size() > 0:
-				var fw_c: float = (34.0 if is_seventh else 26.0) * sc_p
-				var fh_c: float = (52.0 if is_seventh else 38.0) * sc_p
-				draw_texture_rect(f_arr[f_idx], Rect2(lx - fw_c * 0.5, ly - fh_c + 2.0, fw_c, fh_c), false, Color(1.0, 1.0, 1.0, 0.88))
-			else:
-				_draw_organic_flame(Vector2(lx, ly - 2.0), 10.5 if is_seventh else 8.2, 38.0 if is_seventh else 28.0, float(oi) * 1.7, is_seventh, 0.28 + partial * 0.68)
-		else:
-			draw_circle(Vector2(lx, ly - 3.5), 4.8 if is_seventh else 3.4, Color(0.55, 0.18, 0.08, 0.58))
-			draw_circle(Vector2(lx, ly - 3.5), 2.2 if is_seventh else 1.7, Color(1.0, 0.44, 0.14, 0.62))
-
-	var res_pct: int = full_embers * 3
-	var f_lbl: String = SettingsManagerMod.get_key_label("awakening_f")
-	var hint_s: String = _t("[%s] 불씨 해방 (2:일섬 · 4:각성 · 7:Ω) · +%d%%" % [f_lbl, res_pct])
-	draw_string_outline(font, Vector2(base_x - 10.0, base_y + 20.0), hint_s, HORIZONTAL_ALIGNMENT_LEFT, 246.0, 10, 3, Color(0.02, 0.01, 0.02, 0.94))
-	draw_string(font, Vector2(base_x - 10.0, base_y + 20.0), hint_s, HORIZONTAL_ALIGNMENT_LEFT, 246.0, 10, Color(1.0, 0.90, 0.42) if full_embers >= 7 else (Color(1.0, 0.78, 0.36) if full_embers >= 4 else Color(0.82, 0.78, 0.76)))
-
-	# 전용 'Ω 성화 공명석(메가 스톤)' 원형 발동 메달 (클릭 또는 [F]/[V] 즉시 발동!)
-	var ms_c: Vector2 = Vector2(534.0, 668.0)
-	var ms_r: float = 24.0
-	var mega_ready: bool = (spirit_gauge >= 7.0 and phantom_ratio <= 0.0)
-	var ignite_ready: bool = (spirit_gauge >= 4.0 and phantom_ratio <= 0.0)
-	var slash_ready: bool = (spirit_gauge >= 2.0 and phantom_ratio <= 0.0)
-	var is_mega_on: bool = (phantom_ratio > 0.0)
-	var ms_pulse: float = 0.84 + sin(pulse_clock * (12.0 if mega_ready or is_mega_on else 5.0)) * 0.16
-	if mega_ready or is_mega_on:
-		draw_circle(ms_c, (ms_r + 12.0) * ms_pulse, Color(1.0, 0.78, 0.24, 0.24))
-		draw_circle(ms_c, (ms_r + 6.0) * ms_pulse, Color(0.92, 0.36, 1.0, 0.22))
-		for sp_m: int in range(4):
-			var sma: float = pulse_clock * 2.8 + float(sp_m) * (PI * 0.5)
-			var smp: Vector2 = ms_c + Vector2(cos(sma), sin(sma)) * (ms_r + 6.0)
-			draw_circle(smp, 2.6, Color(1.0, 0.96, 0.74, 0.96))
-	elif ignite_ready:
-		draw_circle(ms_c, ms_r + 6.0, Color(1.0, 0.48, 0.16, 0.20))
-	draw_circle(ms_c, ms_r, Color(0.05, 0.03, 0.08, 0.96))
-	if icon_mega_stone != null:
-		var ms_tint: Color = Color(1.22, 1.15, 1.0, 1.0) if (mega_ready or is_mega_on) else (Color(1.06, 0.96, 0.84, 0.96) if ignite_ready else (Color(0.96, 0.90, 0.80, 0.92) if slash_ready else Color(0.70, 0.64, 0.58, 0.84)))
-		draw_texture_rect(icon_mega_stone, Rect2(ms_c - Vector2(20.0, 20.0), Vector2(40.0, 40.0)), false, ms_tint)
-	var ms_arc_rat: float = phantom_ratio if is_mega_on else clampf(spirit_gauge / 7.0, 0.0, 1.0)
-	var ms_arc_col: Color = Color(1.0, 0.90, 0.34, 0.98) if (mega_ready or is_mega_on) else (Color(1.0, 0.56, 0.18, 0.92) if ignite_ready else Color(0.68, 0.56, 0.38, 0.78))
-	draw_arc(ms_c, ms_r, 0.0, TAU, 32, Color(0.26, 0.22, 0.30, 0.78), 2.0)
-	if ms_arc_rat > 0.01:
-		draw_arc(ms_c, ms_r, -PI * 0.5, -PI * 0.5 + TAU * ms_arc_rat, 32, ms_arc_col, 2.8)
+	# 순수 D&D 2 아케이드 HUD: [D] 메가 크러시 (무적 탈출 폭발) + 상시 장착 전술 링 카드([A]/[S]) + 우상단 'GO! ❯'!
+	var mc_c: Vector2 = Vector2(304.0, 666.0)
+	var mc_ready: bool = mega_crush_cd <= 0.0
+	var mc_border: Color = Color(1.0, 0.44, 0.22, 0.98) if mc_ready else Color(0.42, 0.36, 0.44, 0.78)
+	_draw_oct_socket(mc_c, 25.0, mc_border, mc_ready, false)
+	# 중앙 D&D 2 메가 크러시 충격파 문양
+	var mc_col: Color = Color(1.0, 0.72, 0.26, 0.98) if mc_ready else Color(0.45, 0.40, 0.46, 0.72)
+	draw_arc(mc_c, 13.0, 0.0, TAU, 20, mc_col, 2.0)
+	for ri: int in range(8):
+		var ra: float = float(ri) * (TAU / 8.0) + (pulse_clock * 0.8 if mc_ready else 0.0)
+		draw_line(mc_c + Vector2(cos(ra), sin(ra)) * 5.0, mc_c + Vector2(cos(ra), sin(ra)) * 15.0, mc_col, 1.8)
+	draw_circle(mc_c, 4.2, Color(1.0, 0.94, 0.68, 0.98) if mc_ready else Color(0.42, 0.38, 0.44, 0.75))
+	if not mc_ready:
+		var mcr: float = clampf(mega_crush_cd / 1.6, 0.0, 1.0)
+		draw_arc(mc_c, 20.0, -PI * 0.5, -PI * 0.5 + TAU * mcr, 24, Color(1.0, 0.50, 0.24, 0.90), 3.0)
+		draw_string_outline(font, mc_c + Vector2(-20.0, 5.0), "%.1f" % mega_crush_cd, HORIZONTAL_ALIGNMENT_CENTER, 40.0, 12, 3, Color(0.02, 0.01, 0.02, 0.95))
+		draw_string(font, mc_c + Vector2(-20.0, 5.0), "%.1f" % mega_crush_cd, HORIZONTAL_ALIGNMENT_CENTER, 40.0, 12, Color(1.0, 0.88, 0.74))
 	var d_k_lbl: String = SettingsManagerMod.get_key_label("awakening_f")
-	var ms_lbl: String = ("NOVA[%s]" if SettingsManagerMod.language == "en" else "초신성[%s]") % d_k_lbl if is_mega_on else ((("Ω[%s]" if SettingsManagerMod.language == "en" else "Ω초월[%s]") % d_k_lbl) if mega_ready else ((("Awaken[%s]" if SettingsManagerMod.language == "en" else "각성[%s]") % d_k_lbl) if ignite_ready else ((("Crush[%s]" if SettingsManagerMod.language == "en" else "메가[%s]") % d_k_lbl))))
-	draw_string_outline(font, Vector2(ms_c.x - 36.0, 704.0), ms_lbl, HORIZONTAL_ALIGNMENT_CENTER, 72.0, 10, 3, Color(0.02, 0.01, 0.02, 0.95))
-	draw_string(font, Vector2(ms_c.x - 36.0, 704.0), ms_lbl, HORIZONTAL_ALIGNMENT_CENTER, 72.0, 10, Color(1.0, 0.94, 0.44) if (mega_ready or is_mega_on) else (Color(1.0, 0.76, 0.36) if ignite_ready else Color(0.84, 0.80, 0.78)))
+	_draw_keycap(font, Vector2(mc_c.x, 704.0), "%s·%s" % [d_k_lbl, "CRUSH" if SettingsManagerMod.language == "en" else "탈출"])
 
 	# D&D 2 시그니처 상시 장착 '전술 링 슬롯' 카드 ([A] 링 열기 · [S] 즉시 사용 · 마우스 휠 전환!)
 	if not dnd_ring_hud.is_empty():
-		var rr_x: float = 752.0
-		var rr_y: float = 642.0
-		var rr_rect: Rect2 = Rect2(rr_x, rr_y, 206.0, 52.0)
+		var rr_x: float = 358.0
+		var rr_y: float = 640.0
+		var rr_rect: Rect2 = Rect2(rr_x, rr_y, 228.0, 54.0)
 		var rcol: Color = dnd_ring_hud.get("col", Color(1.0, 0.62, 0.24)) as Color
 		var rcnt: int = int(dnd_ring_hud.get("count", 0))
 		var rname: String = str(dnd_ring_hud.get("name", ""))
 		var rtag: String = str(dnd_ring_hud.get("page_tag", "ITEM"))
 		draw_rect(rr_rect, Color(0.042, 0.036, 0.062, 0.92))
 		draw_rect(rr_rect, Color(rcol.r, rcol.g, rcol.b, 0.88 if rcnt > 0 else 0.38), false, 1.5)
-		draw_line(Vector2(rr_x, rr_y), Vector2(rr_x, rr_y + 52.0), Color(rcol.r, rcol.g, rcol.b, 0.96), 3.0)
-		var dr_c: Vector2 = Vector2(rr_x + 24.0, rr_y + 26.0)
-		draw_circle(dr_c, 14.0, Color(0.09, 0.075, 0.12, 0.96))
-		draw_arc(dr_c, 14.0, 0.0, TAU, 20, rcol, 1.6)
+		draw_line(Vector2(rr_x, rr_y), Vector2(rr_x, rr_y + 54.0), Color(rcol.r, rcol.g, rcol.b, 0.96), 3.0)
+		var dr_c: Vector2 = Vector2(rr_x + 25.0, rr_y + 27.0)
+		draw_circle(dr_c, 15.0, Color(0.09, 0.075, 0.12, 0.96))
+		draw_arc(dr_c, 15.0, 0.0, TAU, 20, rcol, 1.6)
 		draw_colored_polygon(PackedVector2Array([
-			dr_c + Vector2(0.0, -7.0), dr_c + Vector2(7.0, 0.0),
-			dr_c + Vector2(0.0, 7.0), dr_c + Vector2(-7.0, 0.0)
+			dr_c + Vector2(0.0, -7.5), dr_c + Vector2(7.5, 0.0),
+			dr_c + Vector2(0.0, 7.5), dr_c + Vector2(-7.5, 0.0)
 		]), rcol if rcnt > 0 else Color(0.42, 0.40, 0.46))
 		var k_a: String = SettingsManagerMod.get_key_label("ring_a")
 		var k_s: String = SettingsManagerMod.get_key_label("use_s")
-		draw_string(font, Vector2(rr_x + 44.0, rr_y + 18.0), "%s · [%s] Ring / [%s] Use" % [rtag, k_a, k_s], HORIZONTAL_ALIGNMENT_LEFT, 156.0, 9, Color(0.82, 0.78, 0.68))
-		draw_string_outline(font, Vector2(rr_x + 44.0, rr_y + 39.0), "%s  ×%d" % [rname, rcnt], HORIZONTAL_ALIGNMENT_LEFT, 156.0, 13, 3, Color(0.02, 0.01, 0.02, 0.94))
-		draw_string(font, Vector2(rr_x + 44.0, rr_y + 39.0), "%s  ×%d" % [rname, rcnt], HORIZONTAL_ALIGNMENT_LEFT, 156.0, 13, Color(1.0, 0.94, 0.72) if rcnt > 0 else Color(0.62, 0.42, 0.42))
+		draw_string(font, Vector2(rr_x + 48.0, rr_y + 19.0), "%s · [%s] Ring / [%s] Use" % [rtag, k_a, k_s], HORIZONTAL_ALIGNMENT_LEFT, 174.0, 9, Color(0.84, 0.80, 0.68))
+		draw_string_outline(font, Vector2(rr_x + 48.0, rr_y + 41.0), "%s  ×%d" % [rname, rcnt], HORIZONTAL_ALIGNMENT_LEFT, 174.0, 14, 3, Color(0.02, 0.01, 0.02, 0.94))
+		draw_string(font, Vector2(rr_x + 48.0, rr_y + 41.0), "%s  ×%d" % [rname, rcnt], HORIZONTAL_ALIGNMENT_LEFT, 174.0, 14, Color(1.0, 0.94, 0.72) if rcnt > 0 else Color(0.62, 0.42, 0.42))
 
-	# D&D 2 아케이드 대작 감성: 구역 섬멸 완료 시 우측 상단 황금 'GO! ❯❯' 진행 화살표!
+	# 시그니처 활성 버프 슬림 리본 (전술 링 카드 우측 여백 — 온보딩 키캡과 겹침 0%!)
+	var rush_r: float = float(dnd_sig_hud.get("ember_rush_ratio", 0.0))
+	var relic_r: float = float(dnd_sig_hud.get("relic_ratio", 0.0))
+	var rib_y: float = 668.0
+	if relic_r > 0.01:
+		var r_col_b: Color = dnd_sig_hud.get("relic_col", Color(1.0, 0.78, 0.28)) as Color
+		var r_nm_b: String = str(dnd_sig_hud.get("relic_name", "전설 무기"))
+		_draw_tapered_bar(Vector2(602.0, rib_y), 232.0, 18.0, 9.0, relic_r, Color(0.06, 0.03, 0.04, 0.92), r_col_b, Color(1.0, 0.96, 0.78, 0.65), Color(1.0, 0.92, 0.52, 0.96))
+		draw_string_outline(font, Vector2(610.0, rib_y + 13.0), "%s (ATK+65%%)" % r_nm_b, HORIZONTAL_ALIGNMENT_LEFT, 214.0, 10, 2, Color(0.02, 0.01, 0.02, 0.96))
+		draw_string(font, Vector2(610.0, rib_y + 13.0), "%s (ATK+65%%)" % r_nm_b, HORIZONTAL_ALIGNMENT_LEFT, 214.0, 10, Color(1.0, 0.98, 0.88))
+		rib_y -= 24.0
+	if rush_r > 0.01:
+		_draw_tapered_bar(Vector2(602.0, rib_y), 232.0, 18.0, 9.0, rush_r, Color(0.08, 0.03, 0.02, 0.92), Color(1.0, 0.54, 0.16, 0.98), Color(1.0, 0.94, 0.62, 0.72), Color(1.0, 0.86, 0.34, 0.98))
+		var rush_lbl: String = "EMBER RUSH (SPD 1.75×)" if SettingsManagerMod.language == "en" else "불씨 카운터 러시 (공속 1.75×)"
+		draw_string_outline(font, Vector2(610.0, rib_y + 13.0), rush_lbl, HORIZONTAL_ALIGNMENT_LEFT, 214.0, 10, 2, Color(0.02, 0.01, 0.02, 0.96))
+		draw_string(font, Vector2(610.0, rib_y + 13.0), rush_lbl, HORIZONTAL_ALIGNMENT_LEFT, 214.0, 10, Color(1.0, 0.98, 0.84))
+
+	# D&D 2 아케이드 대작 감성: 구역 섬멸 완료 시 우측 상단 황금 'GO! ❯' 진행 화살표!
 	if show_go_arrow and not bool(story_dialogue.get("active", false)):
 		var go_p: float = 0.55 + 0.45 * sin(pulse_clock * 7.5)
 		var go_x: float = 1138.0 + sin(pulse_clock * 6.0) * 6.0
@@ -1564,22 +1536,6 @@ func _draw_khazan_spirit_orbs(font: Font) -> void:
 		draw_polyline(PackedVector2Array([arrow_pts[0], arrow_pts[1], arrow_pts[2], arrow_pts[3], arrow_pts[4], arrow_pts[5], arrow_pts[6], arrow_pts[0]]), Color(1.0, 0.84, 0.32, 0.96 * go_p), 2.0)
 		draw_string_outline(font, Vector2(go_x + 8.0, go_y + 6.0), "GO! ❯", HORIZONTAL_ALIGNMENT_LEFT, 74.0, 17, 4, Color(0.04, 0.02, 0.01, 0.96 * go_p))
 		draw_string(font, Vector2(go_x + 8.0, go_y + 6.0), "GO! ❯", HORIZONTAL_ALIGNMENT_LEFT, 74.0, 17, Color(1.0, 0.94, 0.54, go_p))
-
-	# 우측 사선 검날형 링크 오의 게이지 ([E] 스마트 통합 / 클릭 발동!)
-	var link_pos: Vector2 = Vector2(578.0, 660.0)
-	var link_rat: float = clampf(link_gauge / 100.0, 0.0, 1.0)
-	var link_rdy: bool = link_gauge >= 100.0
-	var lp_p: float = 0.82 + sin(pulse_clock * 10.0) * 0.18 if link_rdy else 1.0
-	var lf_col: Color = Color(1.0, 0.84, 0.24, 0.98 * lp_p) if link_rdy else Color(0.28, 0.76, 1.0, 0.92)
-	var lhi_col: Color = Color(1.0, 0.98, 0.78, 0.55) if link_rdy else Color(0.76, 0.96, 1.0, 0.45)
-	_draw_tapered_bar(
-		link_pos, 152.0, 21.0, 14.0, link_rat,
-		Color(0.035, 0.032, 0.062, 0.88), lf_col, lhi_col,
-		Color(1.0, 0.92, 0.44, 0.98 * lp_p) if link_rdy else Color(0.72, 0.58, 0.32, 0.82)
-	)
-	var l_txt: String = _t(("✦ [E] 합동 오의!" if link_dual else "✦ [E] 링크 오의!") if link_rdy else ("링크 오의 %d%%" % int(roundf(link_gauge))))
-	draw_string_outline(font, link_pos + Vector2(0.0, 14.5), l_txt, HORIZONTAL_ALIGNMENT_CENTER, 144.0, 11, 2, Color(0.02, 0.01, 0.02, 0.90))
-	draw_string(font, link_pos + Vector2(0.0, 14.5), l_txt, HORIZONTAL_ALIGNMENT_CENTER, 144.0, 11, Color(0.10, 0.05, 0.02) if link_rdy else Color(0.94, 0.96, 1.0))
 
 	# 첫 5분 자연 온보딩 미니멀 키캡 스트립 (각 동작 1회 실행 시 자동 소멸 — 설명서 텍스트 0%!)
 	if not onboarding_hints.is_empty() and not bool(story_dialogue.get("active", false)):

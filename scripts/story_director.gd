@@ -107,7 +107,7 @@ static func compute_objective(is_tavern: bool, is_dungeon: bool, boss_sample_mod
 	var roman_ch: Array[String] = ["I", "II", "III", "IV", "V"]
 	var sidx: int = clampi(stage_idx, 0, 4)
 	if boss_sample_mode:
-		return {"chapter": "BOSS RUSH SAMPLE", "objective": "⚔ [%s] 정면 승부 돌파" % boss_name}
+		return {"chapter": "BOSS RUSH", "objective": "[%s] 정면 승부" % boss_name}
 	if is_tavern:
 		if cleared_stages >= 5:
 			return {"chapter": "EPILOGUE · 여명의 귀환", "objective": "비석에서 NG+ 도전 또는 자유 원정"}
@@ -120,7 +120,7 @@ static func compute_objective(is_tavern: bool, is_dungeon: bool, boss_sample_mod
 		if rtype == "boss":
 			if bool(room.get("cleared", false)):
 				return {"chapter": "CHAPTER %s 완료" % roman_ch[sidx], "objective": "불씨 핵 흡수 후 귀환 포탈로 복귀"}
-			return {"chapter": "CHAPTER %s 결전" % roman_ch[sidx], "objective": "⚔ 군주 [%s] 격파!" % boss_name}
+			return {"chapter": "CHAPTER %s 결전" % roman_ch[sidx], "objective": "군주 [%s] 격파" % boss_name}
 		if not bool(room.get("cleared", false)):
 			return {"chapter": "CHAPTER %s 진행 중" % roman_ch[sidx], "objective": "구역 적 섬멸 (남은 적 %d)" % remaining_enemies}
 		return {"chapter": "CHAPTER %s 탐험" % roman_ch[sidx], "objective": "동쪽 포탈을 따라 [%s]의 방으로" % boss_name}

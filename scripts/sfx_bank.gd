@@ -50,7 +50,13 @@ static func build_streams() -> Dictionary:
 		"holy_pillar": _make_holy_pillar(0.62, 0.78),
 		"dark_explode": _make_dark_explode(0.58, 0.80),
 		"beast_morph": _make_beast_morph(0.54, 0.78),
-		"arrow_volley": _make_arrow_volley(0.34, 0.68)
+		"arrow_volley": _make_arrow_volley(0.34, 0.68),
+		# D&D 2 아케이드 액션 전용 Foley & 스테이지 클리어 팡파르
+		"dash": _make_steel_slash(0.18, 480.0, 140.0, 0.46),
+		"jump": _make_arcane_whoosh(0.15, 220.0, 560.0, 0.42),
+		"slide": _make_steel_slash(0.24, 420.0, 95.0, 0.48),
+		"eat_food": _make_harmonic_chime(0.34, 440.0, 659.25, 880.0, 0.46),
+		"stage_clear": _make_stage_clear_fanfare(1.25, 0.72)
 	}
 	# Steam 출시용 실녹음 Foley 효과음 자동 로더:
 	var exts: Array[String] = [".wav", ".ogg", ".mp3"]
@@ -510,4 +516,32 @@ static func _make_boss_horn(dur: float, vol: float) -> AudioStreamWAV:
 		var brass: float = sin(p1) * 0.48 + sin(p1 * 2.0) * 0.34 + sin(p1 * 3.0) * 0.24 + sin(p1 * 4.0) * 0.16 + sin(p2) * 0.28 + sin(p3) * 0.18
 		var env: float = clampf(t * 8.0, 0.0, 1.0) * exp(-t * 1.9)
 		out[i] = tanh(brass * 1.75) * env * vol
+	return _pack_pcm16(out)
+
+static func _make_stage_clear_fanfare(dur: float, vol: float) -> AudioStreamWAV:
+	# 클래식 아케이드 스테이지 클리어 4음 영웅 팡파르 (C5 -> E5 -> G5 -> C6 하모닉 브라스 + 하프)
+	var count: int = int(dur * float(MIX_RATE))
+	var out: PackedFloat32Array = PackedFloat32Array()
+	out.resize(count)
+	var notes: Array[float] = [523.25, 659.25, 783.99, 1046.50]
+	var starts: Array[float] = [0.0, 0.14, 0.28, 0.44]
+	var phases: Array[float] = [0.0, 0.0, 0.0, 0.0]
+	var bass_p: float = 0.0
+	for i: int in range(count):
+		var t_sec: float = float(i) / float(MIX_RATE)
+		var mix_v: float = 0.0
+		for ni: int in range(4):
+			if t_sec >= starts[ni]:
+				var lt: float = t_sec - starts[ni]
+				phases[ni] = phases[ni] + TAU * notes[ni] / float(MIX_RATE)
+				var ph: float = phases[ni]
+				var decay: float = 2.4 if ni == 3 else 5.2
+				var env_n: float = clampf(lt * 55.0, 0.0, 1.0) * exp(-lt * decay)
+				var w_n: float = sin(ph) * 0.56 + sin(ph * 2.0) * 0.24 + sin(ph * 3.0) * 0.12
+				mix_v += w_n * env_n * (0.42 if ni == 3 else 0.30)
+		if t_sec >= 0.44:
+			var lb: float = t_sec - 0.44
+			bass_p += TAU * 261.63 / float(MIX_RATE)
+			mix_v += (sin(bass_p) * 0.34 + sin(bass_p * 1.5) * 0.18) * clampf(lb * 24.0, 0.0, 1.0) * exp(-lb * 2.2)
+		out[i] = tanh(mix_v * 1.35) * vol
 	return _pack_pcm16(out)

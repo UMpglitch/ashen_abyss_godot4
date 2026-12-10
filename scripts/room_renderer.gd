@@ -14,21 +14,12 @@ static func draw_room_architecture(canvas: CanvasItem, room: Dictionary, stage_i
 	]
 	var acc: Color = stage_accents[clampi(stage_idx, 0, 4)]
 
-	# 원화 픽셀아트 배경을 해치는 도형 가로줄·원형 화로·사각형 카펫 전면 제거!
-	# 오직 심연 석교(bridge) 레이아웃의 자연스러운 협곡 어둠과 부유 불티만 절제 있게 연출
-	if lay == "bridge":
-		var chasm_h: float = 112.0
-		for gi: int in range(3):
-			var g_h: float = chasm_h * (1.0 - float(gi) * 0.28)
-			var g_a: float = 0.26 + float(gi) * 0.20
-			canvas.draw_rect(Rect2(0.0, 0.0, room_w, g_h), Color(0.010, 0.008, 0.018, g_a))
-			canvas.draw_rect(Rect2(0.0, room_h - g_h, room_w, g_h), Color(0.010, 0.008, 0.018, g_a))
-		for ci: int in range(6):
-			var cx: float = 140.0 + float(ci) * 210.0 + sin(anim_clock * 1.1 + float(ci)) * 22.0
-			var cy_top: float = 68.0 + sin(anim_clock * 1.8 + float(ci) * 1.7) * 14.0
-			var em_a: float = 0.22 + 0.14 * sin(anim_clock * 2.6 + float(ci))
-			canvas.draw_rect(Rect2(cx - 1.5, cy_top - 1.5, 3.0, 3.0), Color(acc.r, acc.g, acc.b, em_a))
-			canvas.draw_rect(Rect2(cx + 28.0, room_h - cy_top - 1.5, 3.0, 3.0), Color(acc.r, acc.g, acc.b, em_a))
+	# 2.5D 사이드뷰 벨트스크롤 원화 존중: 상하 검정 덮개 완전 제거 -> 은은한 대기 불티 입자만 연출!
+	for ci: int in range(6):
+		var cx: float = 160.0 + float(ci) * 240.0 + sin(anim_clock * 1.1 + float(ci)) * 22.0
+		var cy_em: float = 340.0 + sin(anim_clock * 1.6 + float(ci) * 1.7) * 48.0
+		var em_a: float = 0.24 + 0.16 * sin(anim_clock * 2.6 + float(ci))
+		canvas.draw_rect(Rect2(cx - 1.5, cy_em - 1.5, 3.0, 3.0), Color(acc.r, acc.g, acc.b, em_a))
 
 static func draw_pixel_slash_vfx(canvas: CanvasItem, frames: Array[Texture2D], pos: Vector2, radius: float, ang: float, progress: float, col: Color, alpha: float) -> bool:
 	if frames.is_empty():

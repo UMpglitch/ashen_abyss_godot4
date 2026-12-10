@@ -80,14 +80,7 @@ const EXACT_EN: Dictionary = {
 	"피의 제단": "Altar of Blood",
 
 	# HUD 핵심 라벨
-	"우클릭": "RMB",
-	"일섬[F]": "Flash[F]",
-	"각성[F]": "Awaken[F]",
-	"Ω초월[F]": "Ω Surge[F]",
-	"초신성[F]": "NOVA[F]",
-	"Ω [F]": "Ω [F]",
 	"[I] 장비 · [U] 무술 · [O] 설정 · [ESC] 메뉴": "[I] Gear · [U] Skills · [O] Settings · [ESC] Menu",
-	"[F] 불씨 해방 (2:일섬 · 4:각성 · 7:Ω)": "[F] Ember Release (2:Flash · 4:Awaken · 7:Ω)",
 	"SPACE  계속": "SPACE  Next",
 	"ESC  건너뛰기": "ESC  Skip",
 	"보물상자 [E]": "Treasure Chest [E]",
@@ -100,7 +93,7 @@ const EXACT_EN: Dictionary = {
 	"훈련 허수아비": "Training Dummy",
 	"고대 화로 점화 완료": "Ancient Brazier Lit",
 	"식어버린 고대 화로": "Cold Ancient Brazier",
-	"✦ 고대 화로 불씨 점화 [E]": "✦ Ignite Ancient Brazier [E]",
+	"고대 화로 불씨 점화 [E]": "Ignite Ancient Brazier [E]",
 
 	# 환경설정 UI
 	"디스플레이": "DISPLAY",
@@ -130,11 +123,13 @@ const EXACT_EN: Dictionary = {
 	"군주 연전 (보스 러시)": "SEAL LORDS BOSS RUSH",
 	"원정 도감": "EXPEDITION COMPENDIUM",
 	"스팀 데모 모드": "STEAM DEMO MODE",
-	"좌클릭 · 공격": "LMB · Attack",
-	"우클릭 · 패링/방어": "RMB · Parry / Guard",
+	"Z · 공격 / 띄우기": "Z · Attack / Launch",
+	"X · 점프 / 슬라이드": "X · Jump / Slide",
+	"C · 방어 / 패링": "C · Guard / Parry",
 	"SPACE · 회피": "SPACE · Dodge",
 	"Q · 영웅 비기": "Q · Hero Skill",
-	"F · 불씨 해방": "F · Ember Release",
+	"A / S · 전술 링": "A / S · Ring Menu",
+	"D · 메가 크러시": "D · Mega-Crush",
 	"R · 회복 물약": "R · Heal Potion"
 }
 
@@ -149,9 +144,8 @@ const SUB_EN: Array = [
 	["남은 적", "Left"],
 	["진행 중", "IN PROGRESS"],
 	["탐험", "EXPLORATION"],
-	["링크 오의", "Link Art"],
+	["동료 난입", "Guild Assist"],
 	["수련", "Skills"],
-	["[F] 불씨 해방 (2:일섬 · 4:각성 · 7:Ω)", "[F] Ember (2:Flash · 4:Awaken · 7:Ω)"],
 	["성기사 레온", "Paladin Leon"],
 	["드워프 광전사 토린", "Berserker Torin"],
 	["대마법사 리아", "Archmage Lia"],
