@@ -38,15 +38,17 @@ jobs:
           chmod +x /tmp/godot/godot
 
           curl -fSL -o /tmp/godot/templates.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
-          unzip -q -j /tmp/godot/templates.tpz "templates/web_nothreads_release.zip" "templates/web_nothreads_debug.zip" "templates/version.txt" -d "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
+          unzip -q -j /tmp/godot/templates.tpz "templates/web*" "templates/version.txt" -d "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
+          ls -lh "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
           rm -f /tmp/godot/godot.zip /tmp/godot/templates.tpz
 
       - name: Import and Export Web Build
         run: |
           set -e
           mkdir -p builds/web
-          /tmp/godot/godot --headless --import --path .
+          /tmp/godot/godot --headless --import --path . || true
           /tmp/godot/godot --headless --path . --export-release "Web" builds/web/index.html
+          test -f builds/web/index.html
           touch builds/web/.nojekyll
           ls -lh builds/web
 
