@@ -364,16 +364,36 @@ func _draw_gameplay_hud(vs: Vector2) -> void:
 			draw_string(ui_font, Vector2(r.position.x + 12.0, r.position.y + 15.0), str(b["name"]), HORIZONTAL_ALIGNMENT_LEFT, 130.0, 13, b["rarity_col"] as Color)
 			draw_string(ui_font, Vector2(r.position.x + 12.0, r.position.y + 30.0), "%s · Lv.%d" % [_slot_kr(str(b["slot"])), int(b["level"])], HORIZONTAL_ALIGNMENT_LEFT, 150.0, 11, Color(0.76, 0.75, 0.80))
 
-	# 3) TOP-RIGHT: Chamber Indicator & Currencies (Gold / Darkness)
-	var tr_w: float = 286.0
-	var tr_r: Rect2 = Rect2(vs.x - tr_w - 20.0, 18.0, tr_w, 64.0)
-	draw_rect(tr_r, Color(0.05, 0.04, 0.08, 0.80))
-	draw_rect(tr_r, Color(0.85, 0.62, 0.30, 0.45), false, 1.2)
+	# 3) TOP-RIGHT: Chamber Indicator, Region Progress Track (●─●─◈─☠) & Currencies
+	var tr_w: float = 296.0
+	var tr_h: float = 64.0 if arena.is_hub else 86.0
+	var tr_r: Rect2 = Rect2(vs.x - tr_w - 20.0, 18.0, tr_w, tr_h)
+	draw_rect(tr_r, Color(0.05, 0.04, 0.08, 0.84))
+	draw_rect(tr_r, Color(0.85, 0.62, 0.30, 0.50), false, 1.2)
 	if ui_font != null:
 		var loc_txt: String = "잿빛 안식처 (거점)" if arena.is_hub else "%d-%d · %s" % [run_state.region_idx + 1, run_state.chamber_in_region, str(arena.region.get("name", ""))]
 		draw_string(ui_font, Vector2(tr_r.position.x + 14.0, tr_r.position.y + 24.0), loc_txt, HORIZONTAL_ALIGNMENT_LEFT, tr_w - 24.0, 15, Color(1.0, 0.90, 0.68))
 		var cur_txt: String = "금화 %dG    |    잿빛 정수 %d" % [run_state.gold, run_state.darkness]
 		draw_string(ui_font, Vector2(tr_r.position.x + 14.0, tr_r.position.y + 48.0), cur_txt, HORIZONTAL_ALIGNMENT_LEFT, tr_w - 24.0, 13, Color(1.0, 0.84, 0.34))
+		if not arena.is_hub:
+			var ch_tot: int = int(arena.region.get("chambers", 4))
+			var ny: float = tr_r.position.y + 70.0
+			var nx0: float = tr_r.position.x + 26.0
+			var step_x: float = 52.0
+			for ci: int in range(ch_tot):
+				var nx: float = nx0 + float(ci) * step_x
+				if ci < ch_tot - 1:
+					var line_c: Color = Color(1.0, 0.78, 0.32, 0.85) if (ci + 1 < run_state.chamber_in_region) else Color(0.36, 0.34, 0.42, 0.75)
+					draw_line(Vector2(nx + 7.0, ny), Vector2(nx + step_x - 7.0, ny), line_c, 2.0)
+				var is_cur: bool = (ci + 1 == run_state.chamber_in_region)
+				var is_done: bool = (ci + 1 < run_state.chamber_in_region)
+				var is_boss_n: bool = (ci == ch_tot - 1)
+				var ncol: Color = Color(1.0, 0.32, 0.24) if is_boss_n else (Color(1.0, 0.84, 0.34) if is_cur else (Color(0.56, 0.88, 0.56) if is_done else Color(0.38, 0.36, 0.44)))
+				var nr: float = 7.5 if is_cur else 5.5
+				draw_circle(Vector2(nx, ny), nr, ncol)
+				if is_cur:
+					draw_arc(Vector2(nx, ny), nr + 3.0, 0.0, TAU, 16, Color(1.0, 0.94, 0.72), 1.5)
+			draw_string(ui_font, Vector2(nx0 + float(ch_tot - 1) * step_x + 14.0, ny + 4.0), "군주", HORIZONTAL_ALIGNMENT_LEFT, 48.0, 11, Color(1.0, 0.46, 0.36))
 
 	# 4) TOP-CENTER: Boss Health Bar (only during Boss encounters)
 	var boss: Dictionary = combat.get_boss_data()
@@ -395,8 +415,8 @@ func _draw_gameplay_hud(vs: Vector2) -> void:
 
 	# 5) BOTTOM-RIGHT: Minimal Key Hint Strip
 	if ui_font != null:
-		var hint: String = "WASD 이동 · 좌클릭 3연격 · 우클릭 방패 · Space 대시 · Q 혈석 · F 분노 · E 상호작용 · ESC"
-		draw_string(ui_font, Vector2(vs.x - 650.0, vs.y - 16.0), hint, HORIZONTAL_ALIGNMENT_RIGHT, 628.0, 12, Color(0.84, 0.82, 0.88, 0.90))
+		var hint: String = "WASD 이동 · 좌클릭 3연격 · 우클릭 방패 도탄 / 홀드 패링·돌진 · Space 대시 · Q 혈석 · F 분노 · E"
+		draw_string(ui_font, Vector2(vs.x - 680.0, vs.y - 16.0), hint, HORIZONTAL_ALIGNMENT_RIGHT, 658.0, 12, Color(0.86, 0.84, 0.90, 0.92))
 
 	# 6) CENTER-TOP: Subtle Toast Banner
 	if toast_timer > 0.0 and ui_font != null:

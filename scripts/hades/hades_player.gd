@@ -48,6 +48,13 @@ var combo_reset_t: float = 0.0
 var spec_cd: float = 0.0
 var shield_in_flight: bool = false
 var shield_catch_flash: float = 0.0
+var is_holding_shield: bool = false
+var guard_hold_t: float = 0.0
+var parry_window_t: float = 0.0
+var bull_rush_t: float = 0.0
+var bull_rush_dir: Vector2 = Vector2.RIGHT
+var bull_rush_dmg: float = 0.0
+var bull_rush_hits: Dictionary = {}
 var cast_ammo: int = 3
 var max_cast_ammo: int = 3
 var cast_cd: float = 0.0
@@ -99,6 +106,11 @@ func reset_for_chamber(spawn_pos: Vector2, max_dashes: int) -> void:
 	spec_cd = 0.0
 	shield_in_flight = false
 	shield_catch_flash = 0.0
+	is_holding_shield = false
+	guard_hold_t = 0.0
+	parry_window_t = 0.0
+	bull_rush_t = 0.0
+	bull_rush_hits.clear()
 	cast_cd = 0.0
 	buf_atk_t = 0.0
 	buf_dash_t = 0.0
@@ -130,11 +142,60 @@ func on_shield_caught() -> void:
 	spec_cd = maxf(0.18, spec_cd - 0.35)
 	_spawn_dust(pos + Vector2(0.0, 6.0), 4, Color(1.0, 0.90, 0.48, 0.72))
 
+func start_shield_hold() -> bool:
+	if shield_in_flight or bull_rush_t > 0.0:
+		return false
+	is_holding_shield = true
+	guard_hold_t = 0.0
+	parry_window_t = 0.20 # Crisp 200ms Perfect Parry window on right-click press!
+	if absf(aim_dir.x) > 0.05:
+		facing_x = 1.0 if aim_dir.x >= 0.0 else -1.0
+	aim_lock_t = 0.24
+	return true
+
+func release_shield_hold(run_state: HadesRunState, mouse_world: Vector2) -> Dictionary:
+	# Short tap (<0.22s) -> Ricochet Sun Shield Throw; Hold (>=0.22s) -> Charged Bull-Rush Bash!
+	if not is_holding_shield:
+		return {"kind": "none"}
+	var held: float = guard_hold_t
+	is_holding_shield = false
+	guard_hold_t = 0.0
+	parry_window_t = 0.0
+	if held < 0.22:
+		var ev: Dictionary = try_special(run_state, mouse_world)
+		if bool(ev.get("fired", false)):
+			return {"kind": "throw", "ev": ev}
+		queue_special()
+		return {"kind": "none"}
+	# Charged Bull-Rush Shield Slam!
+	var charge_ratio: float = clampf((held - 0.22) / 0.58, 0.25, 1.0)
+	bull_rush_dir = aim_dir
+	bull_rush_t = 0.20 + 0.10 * charge_ratio
+	bull_rush_hits.clear()
+	var dmg_m: float = run_state.get_global_dmg_mult()
+	var sp_boon: Dictionary = run_state.get_slot_boon("special")
+	if not sp_boon.is_empty() and str(sp_boon["unit"]) == "%":
+		dmg_m += float(sp_boon["val"]) / 100.0
+	bull_rush_dmg = (42.0 + 48.0 * charge_ratio) * dmg_m
+	spec_cd = 0.65
+	spec_anim_t = bull_rush_t + 0.08
+	if absf(bull_rush_dir.x) > 0.05:
+		facing_x = 1.0 if bull_rush_dir.x >= 0.0 else -1.0
+	aim_lock_t = 0.34
+	_spawn_dust(pos + Vector2(0.0, 8.0), 8, Color(1.0, 0.88, 0.44, 0.72))
+	return {"kind": "bull_rush", "dir": bull_rush_dir, "charge": charge_ratio, "boon": sp_boon}
+
+func is_guarding() -> bool:
+	return is_holding_shield and guard_hold_t >= 0.04 and not shield_in_flight
+
+func is_parry_active() -> bool:
+	return is_holding_shield and parry_window_t > 0.0 and not shield_in_flight
+
 func is_dashing() -> bool:
 	return dash_timer > 0.0
 
 func is_invulnerable() -> bool:
-	return dash_timer > 0.0 or invuln_t > 0.0 or wrath_active_t > 0.0
+	return dash_timer > 0.0 or bull_rush_t > 0.0 or invuln_t > 0.0 or wrath_active_t > 0.0
 
 func _spawn_dust(origin: Vector2, count: int, col: Color = Color(0.62, 0.58, 0.56, 0.55)) -> void:
 	for _i: int in range(count):
@@ -333,6 +394,12 @@ func update(dt: float, move_input: Vector2, mouse_world: Vector2, arena: HadesAr
 		spec_anim_t = maxf(0.0, spec_anim_t - dt)
 	if shield_catch_flash > 0.0:
 		shield_catch_flash = maxf(0.0, shield_catch_flash - dt)
+	if parry_window_t > 0.0:
+		parry_window_t = maxf(0.0, parry_window_t - dt)
+	if is_holding_shield:
+		guard_hold_t += dt
+		if absf(aim_dir.x) > 0.05:
+			facing_x = 1.0 if aim_dir.x >= 0.0 else -1.0
 	if aim_lock_t > 0.0:
 		aim_lock_t = maxf(0.0, aim_lock_t - dt)
 	if wrath_active_t > 0.0:
@@ -354,7 +421,12 @@ func update(dt: float, move_input: Vector2, mouse_world: Vector2, arena: HadesAr
 		aim_dir = to_mouse.normalized()
 
 	var step_vel: Vector2 = Vector2.ZERO
-	if dash_timer > 0.0:
+	if bull_rush_t > 0.0:
+		bull_rush_t = maxf(0.0, bull_rush_t - dt)
+		vel = bull_rush_dir * 1080.0
+		step_vel = vel
+		afterimages.append({"pos": pos, "facing": facing_x, "life": 0.16, "col": Color(1.0, 0.86, 0.36), "frame": 7})
+	elif dash_timer > 0.0:
 		dash_timer = maxf(0.0, dash_timer - dt)
 		# Explosive start -> crisp ease-out stop curve (feels snappy like Hades!)
 		var rem: float = clampf(dash_timer / DASH_DURATION, 0.0, 1.0)
@@ -370,6 +442,8 @@ func update(dt: float, move_input: Vector2, mouse_world: Vector2, arena: HadesAr
 		afterimages.append({"pos": pos, "facing": facing_x, "life": 0.16, "col": dash_col, "frame": 2})
 	else:
 		var spd: float = float(hero.get("speed", 325.0))
+		if is_holding_shield:
+			spd *= 0.42
 		if wrath_active_t > 0.0:
 			spd *= 1.22
 		if move_input.length() > 0.05:
@@ -445,6 +519,16 @@ func draw_player(canvas: CanvasItem, run_state: HadesRunState, arena: HadesArena
 		var cf: float = shield_catch_flash / 0.24
 		canvas.draw_arc(pos + Vector2(0.0, -24.0), 26.0 + (1.0 - cf) * 28.0, 0.0, TAU, 24, Color(1.0, 0.92, 0.46, cf * 0.90), 3.0)
 
+	# 4b) Active Aegis Guard / Charged Bull-Rush Frontal Arc
+	if is_holding_shield and not shield_in_flight:
+		var ch_f: float = clampf((guard_hold_t - 0.18) / 0.55, 0.0, 1.0)
+		var g_col: Color = Color(1.0, 0.96, 0.60, 0.95) if parry_window_t > 0.0 else Color(1.0, 0.82 - 0.25 * ch_f, 0.32, 0.82)
+		var g_ang: float = aim_dir.angle()
+		canvas.draw_arc(pos + Vector2(0.0, -24.0), 34.0 + ch_f * 8.0, g_ang - 0.85, g_ang + 0.85, 16, g_col, 4.0 + ch_f * 3.0)
+		if ch_f > 0.05:
+			# Subtle forward bull-rush aim guide
+			canvas.draw_line(pos + aim_dir * 28.0, pos + aim_dir * (90.0 + ch_f * 130.0), Color(1.0, 0.86, 0.38, 0.35 + ch_f * 0.35), 2.5)
+
 	# 5) Solaris Deflect Dash Barrier
 	if dash_timer > 0.0 and run_state.has_boon("solaris_dash") and arena.glow_tex != null:
 		canvas.draw_texture_rect(arena.glow_tex, Rect2(pos.x - 68.0, pos.y - 80.0, 136.0, 136.0), false, Color(1.0, 0.94, 0.52, 0.55))
@@ -463,6 +547,11 @@ func draw_player(canvas: CanvasItem, run_state: HadesRunState, arena: HadesArena
 			sx = facing_x * 1.14
 			sy = 0.88
 			rot = facing_x * 0.14
+		elif bull_rush_t > 0.0 or (is_holding_shield and anim_frames.size() >= 8):
+			fidx = 7
+			sx = facing_x * (1.16 if bull_rush_t > 0.0 else 1.04)
+			sy = 0.90 if bull_rush_t > 0.0 else 0.98
+			rot = facing_x * (0.14 if bull_rush_t > 0.0 else 0.04)
 		elif spec_anim_t > 0.0 and anim_frames.size() >= 8:
 			fidx = 7
 			var sp_p: float = spec_anim_t / 0.24

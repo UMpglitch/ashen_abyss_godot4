@@ -22,6 +22,7 @@ var poly: PackedVector2Array = PackedVector2Array()
 var poly_uvs: PackedVector2Array = PackedVector2Array()
 var pillars: Array[Dictionary] = []
 var braziers: Array[Vector2] = []
+var breakables: Array[Dictionary] = [] # {"uid": int, "pos": Vector2, "kind": "urn"|"barrel", "hp": float, "r": float, "flash_t": float}
 var doors: Array[Dictionary] = []
 var hub_stations: Array[Dictionary] = []
 var reward_pedestal: Dictionary = {}
@@ -71,6 +72,8 @@ func _load_props() -> void:
 		"monument": "res://assets/art/props/oath_monument.png",
 		"dummy": "res://assets/art/props/training_dummy.png",
 		"chalice": "res://assets/art/props/prop_chalice.png",
+		"urn": "res://assets/art/props/gimmick_ember_urn.png",
+		"barrel": "res://assets/art/props/prop_barrel.png",
 		"merchant": "res://assets/art/npc_merchant.png",
 		"magic_circle": "res://assets/art/vfx/vfx_magic_circle.png"
 	}
@@ -150,6 +153,7 @@ func setup_hub() -> void:
 		Vector2(-240.0, 340.0), Vector2(240.0, 340.0)
 	]
 	doors.clear()
+	breakables.clear()
 	reward_pedestal = {"active": false}
 	ferryman_npc = {"active": false}
 
@@ -166,6 +170,7 @@ func setup_chamber(reg: Dictionary, kind: String, reward_type: String, reward_pa
 	chamber_kind = kind
 	hub_stations.clear()
 	doors.clear()
+	breakables.clear()
 	floor_decals.clear()
 	ferryman_npc = {"active": false}
 	_rebuild_biome_textures(200 + int(reg.get("idx", 0)) * 31 + run_state.total_chamber)
@@ -210,6 +215,22 @@ func setup_chamber(reg: Dictionary, kind: String, reward_type: String, reward_pa
 		Vector2(-630.0, -120.0), Vector2(630.0, -120.0),
 		Vector2(-630.0, 120.0), Vector2(630.0, 120.0)
 	]
+
+	# Spawn interactive Explosive Ember Urns & Breakable Supply Barrels inside combat/boss chambers!
+	if kind == "combat" or kind == "boss":
+		var prop_count: int = 5 if kind == "combat" else 4
+		var b_uid: int = 9000
+		for bi: int in range(prop_count):
+			var bp: Vector2 = get_random_spawn_point(Vector2(0.0, 290.0), 170.0)
+			var is_urn: bool = (bi % 2 == 0)
+			breakables.append({
+				"uid": b_uid + bi,
+				"pos": bp,
+				"kind": "urn" if is_urn else "barrel",
+				"hp": 1.0,
+				"r": 22.0,
+				"flash_t": 0.0
+			})
 
 	if kind == "shop":
 		cleared = true
@@ -550,6 +571,8 @@ func get_y_sort_items() -> Array[Dictionary]:
 		items.append({"y": pp.y, "kind": "pillar", "data": pl})
 	for bz: Vector2 in braziers:
 		items.append({"y": bz.y, "kind": "brazier", "data": bz})
+	for bk: Dictionary in breakables:
+		items.append({"y": (bk["pos"] as Vector2).y, "kind": "breakable", "data": bk})
 	if bool(reward_pedestal.get("active", false)):
 		items.append({"y": (reward_pedestal["pos"] as Vector2).y, "kind": "pedestal", "data": reward_pedestal})
 	if bool(ferryman_npc.get("active", false)):
@@ -578,6 +601,18 @@ func draw_y_sort_item(canvas: CanvasItem, item: Dictionary, anim_t: float, dummy
 		if prop_tex.has("brazier"):
 			var btex: Texture2D = prop_tex["brazier"] as Texture2D
 			canvas.draw_texture_rect(btex, Rect2(bz.x - 26.0, bz.y - 44.0, 52.0, 58.0), false)
+	elif k == "breakable":
+		var bk: Dictionary = item["data"] as Dictionary
+		var bp: Vector2 = bk["pos"] as Vector2
+		var bkind: String = str(bk["kind"])
+		if shadow_tex != null:
+			canvas.draw_texture_rect(shadow_tex, Rect2(bp.x - 22.0, bp.y - 4.0, 44.0, 20.0), false)
+		if bkind == "urn" and glow_tex != null:
+			var pul: float = 0.24 + 0.08 * sin(anim_t * 5.0 + bp.x)
+			canvas.draw_texture_rect(glow_tex, Rect2(bp.x - 42.0, bp.y - 52.0, 84.0, 84.0), false, Color(1.0, 0.42, 0.14, pul))
+		if prop_tex.has(bkind):
+			var t_bk: Texture2D = prop_tex[bkind] as Texture2D
+			canvas.draw_texture_rect(t_bk, Rect2(bp.x - 24.0, bp.y - 44.0, 48.0, 52.0), false)
 	elif k == "pedestal":
 		var rp: Vector2 = reward_pedestal["pos"] as Vector2
 		var rc: Color = reward_pedestal["col"] as Color

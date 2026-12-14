@@ -264,12 +264,24 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	elif event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
-		if not mb.pressed or hud.is_blocking_gameplay():
+		if hud.is_blocking_gameplay():
 			return
-		if mb.button_index == MOUSE_BUTTON_LEFT:
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
 			player.queue_attack()
 		elif mb.button_index == MOUSE_BUTTON_RIGHT:
-			player.queue_special()
+			if mb.pressed:
+				if player.start_shield_hold():
+					_play_sfx("guard_up")
+			else:
+				var rel: Dictionary = player.release_shield_hold(run_state, get_global_mouse_position())
+				var rkind: String = str(rel.get("kind", "none"))
+				if rkind == "throw":
+					var s_ev: Dictionary = rel["ev"] as Dictionary
+					combat.handle_player_special(s_ev, player, run_state)
+					cam_punch += (s_ev["dir"] as Vector2) * 8.0
+				elif rkind == "bull_rush":
+					_play_sfx("brutal")
+					cam_punch += (rel["dir"] as Vector2) * 12.0
 
 func _get_move_input() -> Vector2:
 	var v: Vector2 = Vector2.ZERO

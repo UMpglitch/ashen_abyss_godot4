@@ -358,6 +358,9 @@ func handle_player_attack(ev: Dictionary, player: HadesPlayer, run_state: HadesR
 		_hit_dummy(dmg, is_crit_d, dir, col)
 		hit_any = true
 
+	# Hit breakable Explosive Ember Urns & Supply Barrels in melee swing!
+	_hit_breakables_in_area(player.pos + dir * (rng * 0.45), rng * 0.72, run_state, player, null)
+
 	if hit_any and (step == 3 or is_dash_st):
 		pending_shake = maxf(pending_shake, 6.0 if step == 3 else 4.5)
 		if step == 3:
@@ -724,10 +727,35 @@ func _spawn_sparks(origin: Vector2, dir: Vector2, count: int, col: Color) -> voi
 # PER-FRAME SIMULATION UPDATE
 # ==============================================================================
 
+var _active_arena: HadesArena = null
+
 func update(dt: float, player: HadesPlayer, arena: HadesArena, run_state: HadesRunState) -> void:
+	_active_arena = arena
 	if dummy_flash_t > 0.0:
 		dummy_flash_t = maxf(0.0, dummy_flash_t - dt)
 	dummy_shake = dummy_shake.lerp(Vector2.ZERO, clampf(dt * 18.0, 0.0, 1.0))
+
+	# Bull-Rush Shield Bash collision (smashes enemies, breaks armor & shatters urns!)
+	if player.bull_rush_t > 0.0:
+		_hit_breakables_in_area(player.pos, 48.0, run_state, player, arena)
+		var sp_b: Dictionary = run_state.get_slot_boon("special")
+		for bi: int in range(enemies.size() - 1, -1, -1):
+			if bi >= enemies.size():
+				continue
+			var en_b: Dictionary = enemies[bi]
+			var buid: int = int(en_b["uid"])
+			if player.bull_rush_hits.has(buid):
+				continue
+			if (en_b["pos"] as Vector2).distance_to(player.pos) <= float(en_b["r"]) + 38.0:
+				player.bull_rush_hits[buid] = true
+				_apply_boon_on_hit(en_b, sp_b, run_state, player, player.bull_rush_dir)
+				_damage_enemy(bi, player.bull_rush_dmg, true, player.bull_rush_dir, 420.0, run_state, player)
+				burst_rings.append({"pos": en_b["pos"] as Vector2, "r": 14.0, "max_r": 74.0, "life": 0.20, "max_life": 0.20, "col": Color(1.0, 0.86, 0.34)})
+				pending_shake = maxf(pending_shake, 6.5)
+				pending_hitstop = maxf(pending_hitstop, 0.04)
+		if dummy_active and player.pos.distance_to(dummy_pos) <= 58.0 and not player.bull_rush_hits.has(-999):
+			player.bull_rush_hits[-999] = true
+			_hit_dummy(player.bull_rush_dmg, true, player.bull_rush_dir, Color(1.0, 0.88, 0.38))
 
 	# Active Wrath periodic pulses
 	if player.wrath_active_t > 0.0:
@@ -769,6 +797,43 @@ func update(dt: float, player: HadesPlayer, arena: HadesArena, run_state: HadesR
 				if run_state.has_boon("solaris_passive"):
 					run_state.heal(8.0)
 				pending_sfx.append("fairy")
+
+func _hit_breakables_in_area(center: Vector2, rad: float, run_state: HadesRunState, player: HadesPlayer, arena_in: HadesArena) -> void:
+	var ar: HadesArena = arena_in if arena_in != null else _active_arena
+	if ar == null or ar.breakables.is_empty():
+		return
+	for i: int in range(ar.breakables.size() - 1, -1, -1):
+		if i >= ar.breakables.size():
+			continue
+		var bk: Dictionary = ar.breakables[i]
+		var bp: Vector2 = bk["pos"] as Vector2
+		if bp.distance_to(center) <= rad + float(bk["r"]):
+			var kind: String = str(bk["kind"])
+			ar.breakables.remove_at(i)
+			if kind == "urn":
+				# Explosive Ember Urn! Blasts nearby foes & chain-detonates adjacent urns!
+				burst_rings.append({"pos": bp, "r": 18.0, "max_r": 170.0, "life": 0.36, "max_life": 0.36, "col": Color(1.0, 0.42, 0.14)})
+				pending_decals.append({"pos": bp, "sc": 1.45, "col": Color(0.95, 0.85, 0.80, 0.78)})
+				_spawn_sparks(bp, Vector2.UP, 14, Color(1.0, 0.62, 0.20))
+				pending_sfx.append("fire_meteor")
+				pending_shake = maxf(pending_shake, 8.0)
+				pending_hitstop = maxf(pending_hitstop, 0.035)
+				var urn_dmg: float = 95.0 * run_state.get_global_dmg_mult()
+				for ej: int in range(enemies.size() - 1, -1, -1):
+					if ej < enemies.size() and (enemies[ej]["pos"] as Vector2).distance_to(bp) <= 170.0 + float(enemies[ej]["r"]):
+						_apply_curse(enemies[ej], "scorch", 4.5)
+						_damage_enemy(ej, urn_dmg, true, ((enemies[ej]["pos"] as Vector2) - bp).normalized(), 260.0, run_state, player)
+				_hit_breakables_in_area(bp, 155.0, run_state, player, ar)
+			else:
+				# Supply Barrel: drops gold or healing ember!
+				_spawn_sparks(bp, Vector2.UP, 8, Color(0.76, 0.58, 0.34))
+				pending_sfx.append("hit")
+				if run_state.hp < run_state.max_hp * 0.85 and randf() < 0.45:
+					var h_amt: float = run_state.heal(14.0)
+					float_texts.append({"pos": bp + Vector2(0.0, -24.0), "vel": Vector2(0.0, -56.0), "txt": "+%d HP" % int(roundf(h_amt)), "col": Color(0.45, 0.96, 0.55), "life": 0.85, "size": 15})
+				else:
+					run_state.gold += 14
+					float_texts.append({"pos": bp + Vector2(0.0, -24.0), "vel": Vector2(0.0, -56.0), "txt": "+14G", "col": Color(1.0, 0.86, 0.30), "life": 0.85, "size": 15})
 
 func _update_floor_zones(dt: float, run_state: HadesRunState, player: HadesPlayer) -> void:
 	for i: int in range(floor_zones.size() - 1, -1, -1):
@@ -863,6 +928,8 @@ func _update_player_projectiles(dt: float, arena: HadesArena, run_state: HadesRu
 		if arena.hits_pillar(pos, float(pr["r"]) * 0.5) and not is_shield:
 			remove_me = true
 		if not remove_me:
+			# Flying projectiles & Ricochet Sun Shield can also detonate Ember Urns & Barrels!
+			_hit_breakables_in_area(pos, float(pr["r"]) + 8.0, run_state, player, arena)
 			var hit_ids: Dictionary = pr["hit_ids"] as Dictionary
 			for j: int in range(enemies.size() - 1, -1, -1):
 				if j >= enemies.size():
@@ -1102,32 +1169,101 @@ func _step_boss_ai(en: Dictionary, dt: float, player: HadesPlayer, arena: HadesA
 	if float(en["windup"]) > 0.0:
 		en["windup"] = maxf(0.0, float(en["windup"]) - dt)
 		if float(en["windup"]) <= 0.0:
+			var bid: String = str(en["id"])
 			var pat: int = int(en["pattern_idx"]) % 3
 			var wdir: Vector2 = en["windup_dir"] as Vector2
-			if pat == 0:
-				# High-speed Boss Dash Charge + trail orbs
-				en["charge_dir"] = wdir
-				en["charge_t"] = 0.42
-				pending_sfx.append("boss_roar")
-			elif pat == 1:
-				# Radial Bullet Hell Ring (Hades Signature — Deflectable!)
-				var n_orbs: int = 14 if p2 else 10
-				var base_a: float = wdir.angle()
-				for k: int in range(n_orbs):
-					var a: float = base_a + float(k) * (TAU / float(n_orbs))
-					var od: Vector2 = Vector2(cos(a), sin(a))
-					enemy_projs.append({"pos": pos + od * 36.0, "vel": od * (330.0 if p2 else 270.0), "dmg": atk_dmg * 0.85, "r": 11.0, "col": en["col"] as Color, "life": 3.4})
-				pending_sfx.append("fire_meteor")
+			if bid == "lich":
+				# Region 2 Boss: Blink Teleport, Twin Spiral Barrage, Summon Skeletons
+				if pat == 0:
+					var tp_l: Vector2 = arena.get_random_spawn_point(player.pos, 260.0)
+					burst_rings.append({"pos": pos, "r": 16.0, "max_r": 76.0, "life": 0.28, "max_life": 0.28, "col": Color(0.72, 0.42, 1.0)})
+					en["pos"] = tp_l
+					burst_rings.append({"pos": tp_l, "r": 16.0, "max_r": 96.0, "life": 0.30, "max_life": 0.30, "col": Color(0.72, 0.42, 1.0)})
+					for k_l: int in range(-2, 3):
+						var ld: Vector2 = (player.pos - tp_l).normalized().rotated(float(k_l) * 0.18)
+						enemy_projs.append({"pos": tp_l + ld * 28.0, "vel": ld * (350.0 if p2 else 290.0), "dmg": atk_dmg * 0.85, "r": 10.0, "col": Color(0.76, 0.44, 1.0), "life": 3.0})
+					pending_sfx.append("portal")
+				elif pat == 1:
+					var n_s: int = 16 if p2 else 12
+					for k2: int in range(n_s):
+						var a2: float = wdir.angle() + float(k2) * (TAU / float(n_s))
+						var od2: Vector2 = Vector2(cos(a2), sin(a2))
+						enemy_projs.append({"pos": pos + od2 * 34.0, "vel": od2 * (300.0 if p2 else 250.0), "dmg": atk_dmg * 0.80, "r": 10.0, "col": Color(0.72, 0.40, 1.0), "life": 3.4})
+					pending_sfx.append("magic")
+				else:
+					if enemies.size() < 4:
+						_spawn_minion(arena.get_random_spawn_point(player.pos, 180.0), "skeleton")
+						if p2 and enemies.size() < 4:
+							_spawn_minion(arena.get_random_spawn_point(player.pos, 180.0), "archer")
+						pending_sfx.append("dark_explode")
+					else:
+						telegraphs.append({"pos": player.pos, "r": 92.0, "t": 0.72, "max_t": 0.72, "dmg": atk_dmg * 1.2, "col": Color(0.74, 0.42, 1.0)})
+			elif bid == "wyvern":
+				# Region 4 Boss: Frost Breath Cone, Icicle Rain, Cryo Ring
+				if pat == 0:
+					var n_b: int = 9 if p2 else 7
+					for kb: int in range(n_b):
+						var off_a: float = (float(kb) - float(n_b - 1) * 0.5) * 0.14
+						var bd: Vector2 = wdir.rotated(off_a)
+						enemy_projs.append({"pos": pos + bd * 34.0, "vel": bd * (380.0 if p2 else 320.0), "dmg": atk_dmg * 0.82, "r": 11.0, "col": Color(0.42, 0.88, 1.0), "life": 2.6})
+					pending_sfx.append("ice_shatter")
+				elif pat == 1:
+					en["charge_dir"] = wdir
+					en["charge_t"] = 0.46
+					pending_sfx.append("boss_roar")
+				else:
+					var ice_n: int = 5 if p2 else 4
+					for si: int in range(ice_n):
+						var off_i: Vector2 = Vector2.ZERO if si == 0 else Vector2(randf_range(-200.0, 200.0), randf_range(-140.0, 140.0))
+						telegraphs.append({"pos": arena.clamp_inside_arena(player.pos + off_i, 64.0), "r": 80.0, "t": 0.70 + float(si) * 0.14, "max_t": 0.70 + float(si) * 0.14, "dmg": atk_dmg * 1.15, "col": Color(0.42, 0.88, 1.0)})
+					pending_sfx.append("warn")
+			elif bid == "ignis":
+				# Region 5 Final Boss: Sweeping Dragonfire, 16-Way Solar Nova, Magma Meteor Rain!
+				if pat == 0:
+					var n_f: int = 11 if p2 else 8
+					for kf: int in range(n_f):
+						var fa: float = (float(kf) - float(n_f - 1) * 0.5) * 0.13
+						var fd: Vector2 = wdir.rotated(fa)
+						enemy_projs.append({"pos": pos + fd * 38.0, "vel": fd * (390.0 if p2 else 330.0), "dmg": atk_dmg * 0.90, "r": 12.0, "col": Color(1.0, 0.36, 0.14), "life": 2.8})
+					pending_sfx.append("fire_meteor")
+				elif pat == 1:
+					var n_orb_i: int = 18 if p2 else 12
+					for ki: int in range(n_orb_i):
+						var ai: float = wdir.angle() + float(ki) * (TAU / float(n_orb_i))
+						var odi: Vector2 = Vector2(cos(ai), sin(ai))
+						enemy_projs.append({"pos": pos + odi * 38.0, "vel": odi * (340.0 if p2 else 280.0), "dmg": atk_dmg * 0.85, "r": 11.0, "col": Color(1.0, 0.56, 0.16), "life": 3.4})
+					en["charge_dir"] = wdir
+					en["charge_t"] = 0.38
+					pending_sfx.append("boss_roar")
+				else:
+					var met_n: int = 6 if p2 else 4
+					for sm: int in range(met_n):
+						var off_m: Vector2 = Vector2.ZERO if sm == 0 else Vector2(randf_range(-210.0, 210.0), randf_range(-150.0, 150.0))
+						telegraphs.append({"pos": arena.clamp_inside_arena(player.pos + off_m, 68.0), "r": 90.0 if p2 else 78.0, "t": 0.72 + float(sm) * 0.15, "max_t": 0.72 + float(sm) * 0.15, "dmg": atk_dmg * 1.25, "col": Color(1.0, 0.32, 0.14)})
+					pending_sfx.append("warn")
 			else:
-				# Targeted Triple Telegraph Slams at Player!
-				var slams: int = 4 if p2 else 3
-				for s: int in range(slams):
-					var off: Vector2 = Vector2.ZERO if s == 0 else Vector2(randf_range(-170.0, 170.0), randf_range(-130.0, 130.0))
-					var tp: Vector2 = arena.clamp_inside_arena(player.pos + off, 64.0)
-					telegraphs.append({"pos": tp, "r": 84.0 if p2 else 74.0, "t": 0.78 + float(s) * 0.16, "max_t": 0.78 + float(s) * 0.16, "dmg": atk_dmg * 1.2, "col": en["col"] as Color})
-				pending_sfx.append("warn")
+				# Grom (Region 1) & Darklord (Region 3): Heavy Charge / Radial Shockwave / Triple Slams
+				if pat == 0:
+					en["charge_dir"] = wdir
+					en["charge_t"] = 0.44
+					pending_sfx.append("boss_roar")
+				elif pat == 1:
+					var n_orbs: int = 14 if p2 else 10
+					var base_a: float = wdir.angle()
+					for k: int in range(n_orbs):
+						var a: float = base_a + float(k) * (TAU / float(n_orbs))
+						var od: Vector2 = Vector2(cos(a), sin(a))
+						enemy_projs.append({"pos": pos + od * 36.0, "vel": od * (330.0 if p2 else 270.0), "dmg": atk_dmg * 0.85, "r": 11.0, "col": en["col"] as Color, "life": 3.4})
+					pending_sfx.append("fire_meteor")
+				else:
+					var slams: int = 4 if p2 else 3
+					for s: int in range(slams):
+						var off: Vector2 = Vector2.ZERO if s == 0 else Vector2(randf_range(-170.0, 170.0), randf_range(-130.0, 130.0))
+						var tp: Vector2 = arena.clamp_inside_arena(player.pos + off, 64.0)
+						telegraphs.append({"pos": tp, "r": 84.0 if p2 else 74.0, "t": 0.78 + float(s) * 0.16, "max_t": 0.78 + float(s) * 0.16, "dmg": atk_dmg * 1.2, "col": en["col"] as Color})
+					pending_sfx.append("warn")
 			en["pattern_idx"] = int(en["pattern_idx"]) + 1
-			en["cd"] = 1.05 if p2 else 1.48
+			en["cd"] = 1.05 if p2 else 1.45
 		return
 
 	en["cd"] = maxf(0.0, float(en["cd"]) - dt)
@@ -1139,6 +1275,24 @@ func _step_boss_ai(en: Dictionary, dt: float, player: HadesPlayer, arena: HadesA
 		en["windup_dir"] = dir_p
 		pending_sfx.append("warn")
 
+func _spawn_minion(sp: Vector2, key: String) -> void:
+	var archetypes: Dictionary = HadesData.get_enemy_archetypes()
+	var arch: Dictionary = archetypes.get(key, archetypes["skeleton"]) as Dictionary
+	var mhp: float = float(arch["hp"]) * 0.85
+	var en: Dictionary = {
+		"uid": _next_uid, "id": key, "name": str(arch["name"]),
+		"is_boss": false, "is_elite": false, "pos": sp, "vel": Vector2.ZERO, "kb": Vector2.ZERO,
+		"r": float(arch["r"]), "hp": mhp, "max_hp": mhp, "armor": 0.0, "max_armor": 0.0,
+		"spd": float(arch["spd"]), "dmg": float(arch["dmg"]), "ai": str(arch["ai"]),
+		"prefix": str(arch["prefix"]), "frames": int(arch["frames"]), "col": arch["col"] as Color,
+		"facing": 1.0, "cd": 0.8, "windup": 0.0, "windup_max": 0.5, "windup_dir": Vector2.RIGHT,
+		"charge_t": 0.0, "charge_dir": Vector2.RIGHT, "flash_t": 0.0, "spawn_t": 0.35,
+		"lodged_casts": 0, "lodge_timer": 0.0, "curses": {}
+	}
+	_next_uid += 1
+	enemies.append(en)
+	burst_rings.append({"pos": sp, "r": 10.0, "max_r": 46.0, "life": 0.32, "max_life": 0.32, "col": Color(0.76, 0.42, 1.0)})
+
 func _update_enemy_projectiles(dt: float, player: HadesPlayer, arena: HadesArena, run_state: HadesRunState) -> void:
 	for i: int in range(enemy_projs.size() - 1, -1, -1):
 		var ep: Dictionary = enemy_projs[i]
@@ -1148,7 +1302,23 @@ func _update_enemy_projectiles(dt: float, player: HadesPlayer, arena: HadesArena
 		if arena.hits_pillar(pos, float(ep["r"]) * 0.5) or float(ep["life"]) <= 0.0:
 			enemy_projs.remove_at(i)
 			continue
-		if pos.distance_to(player.pos) <= float(ep["r"]) + HadesPlayer.RADIUS:
+		if pos.distance_to(player.pos) <= float(ep["r"]) + HadesPlayer.RADIUS + (16.0 if player.is_guarding() else 0.0):
+			if player.is_parry_active():
+				# PERFECT PARRY REFLECT!
+				_trigger_perfect_parry(player, run_state)
+				player_projs.append({
+					"pos": pos, "vel": -(ep["vel"] as Vector2).normalized() * 880.0,
+					"dmg": float(ep["dmg"]) * 2.8 * run_state.get_global_dmg_mult(),
+					"crit": true, "r": float(ep["r"]) + 4.0, "col": Color(1.0, 0.94, 0.48),
+					"life": 1.2, "pierce": 2, "boon": {}, "is_cast": false, "homing": false, "hit_ids": {}
+				})
+				enemy_projs.remove_at(i)
+				continue
+			if player.is_guarding():
+				_spawn_sparks(pos, -(ep["vel"] as Vector2).normalized(), 6, Color(1.0, 0.90, 0.48))
+				pending_sfx.append("guard_block")
+				enemy_projs.remove_at(i)
+				continue
 			if not player.is_invulnerable():
 				_hurt_player(float(ep["dmg"]), player, run_state)
 				enemy_projs.remove_at(i)
@@ -1169,10 +1339,37 @@ func _update_telegraphs(dt: float, player: HadesPlayer, run_state: HadesRunState
 			if tp.distance_to(player.pos) <= tr + HadesPlayer.RADIUS * 0.7:
 				_hurt_player(td, player, run_state)
 
+func _trigger_perfect_parry(player: HadesPlayer, run_state: HadesRunState) -> void:
+	player.invuln_t = maxf(player.invuln_t, 0.45)
+	player.dash_charges = mini(player.max_dash_charges, player.dash_charges + 1)
+	run_state.wrath = minf(run_state.max_wrath, run_state.wrath + 20.0)
+	burst_rings.append({"pos": player.pos, "r": 18.0, "max_r": 150.0, "life": 0.28, "max_life": 0.28, "col": Color(1.0, 0.94, 0.46)})
+	float_texts.append({"pos": player.pos + Vector2(0.0, -48.0), "vel": Vector2(0.0, -72.0), "txt": "저스트 패링!", "col": Color(1.0, 0.94, 0.46), "life": 0.85, "size": 20})
+	pending_sfx.append("parry")
+	pending_hitstop = maxf(pending_hitstop, 0.075)
+	pending_shake = maxf(pending_shake, 7.5)
+	# Stagger & push back nearby melee attackers
+	for i: int in range(enemies.size() - 1, -1, -1):
+		if i < enemies.size() and (enemies[i]["pos"] as Vector2).distance_to(player.pos) < 165.0:
+			enemies[i]["windup"] = 0.0
+			enemies[i]["charge_t"] = 0.0
+			enemies[i]["cd"] = maxf(float(enemies[i]["cd"]), 1.15)
+			var dd: Vector2 = ((enemies[i]["pos"] as Vector2) - player.pos).normalized()
+			_damage_enemy(i, 36.0 * run_state.get_global_dmg_mult(), true, dd, 360.0, run_state, player)
+
 func _hurt_player(raw_dmg: float, player: HadesPlayer, run_state: HadesRunState) -> void:
 	if player.is_invulnerable():
 		return
-	var res: Dictionary = run_state.take_damage(raw_dmg)
+	if player.is_parry_active():
+		_trigger_perfect_parry(player, run_state)
+		return
+	var dmg_in: float = raw_dmg
+	if player.is_guarding():
+		dmg_in = maxf(1.0, roundf(raw_dmg * 0.25))
+		pending_sfx.append("guard_block")
+		_spawn_sparks(player.pos + player.aim_dir * 20.0, -player.aim_dir, 6, Color(1.0, 0.90, 0.48))
+		float_texts.append({"pos": player.pos + Vector2(0.0, -42.0), "vel": Vector2(0.0, -56.0), "txt": "가드 -" + str(int(dmg_in)), "col": Color(0.86, 0.92, 1.0), "life": 0.65, "size": 14})
+	var res: Dictionary = run_state.take_damage(dmg_in)
 	player.invuln_t = HadesPlayer.INVULN_ON_HIT
 	player.hit_flash_t = 0.16
 	pending_sfx.append("hurt")
