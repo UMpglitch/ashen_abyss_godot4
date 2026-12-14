@@ -252,16 +252,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			hud.open_overlay("pause")
 			return
 		if ke.keycode == KEY_SPACE or ke.keycode == KEY_SHIFT:
-			var mv: Vector2 = _get_move_input()
-			var d_ev: Dictionary = player.try_dash(mv, run_state)
-			if bool(d_ev.get("dashed", false)):
-				combat.handle_player_dash(d_ev, run_state, player)
-				cam_punch += (d_ev["dir"] as Vector2) * 8.0
+			player.queue_dash()
 		elif ke.keycode == KEY_Q:
-			var c_ev: Dictionary = player.try_cast(run_state)
-			if bool(c_ev.get("fired", false)):
-				combat.handle_player_cast(c_ev, player, run_state)
-				cam_punch += (c_ev["dir"] as Vector2) * 6.0
+			player.queue_cast()
 		elif ke.keycode == KEY_F:
 			var w_ev: Dictionary = player.try_wrath(run_state)
 			if bool(w_ev.get("fired", false)):
@@ -274,15 +267,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not mb.pressed or hud.is_blocking_gameplay():
 			return
 		if mb.button_index == MOUSE_BUTTON_LEFT:
-			var a_ev: Dictionary = player.try_attack(run_state)
-			if bool(a_ev.get("fired", false)):
-				combat.handle_player_attack(a_ev, player, run_state)
-				cam_punch += (a_ev["dir"] as Vector2) * (10.0 if int(a_ev["combo_step"]) == 3 else 5.0)
+			player.queue_attack()
 		elif mb.button_index == MOUSE_BUTTON_RIGHT:
-			var s_ev: Dictionary = player.try_special(run_state, get_global_mouse_position())
-			if bool(s_ev.get("fired", false)):
-				combat.handle_player_special(s_ev, player, run_state)
-				cam_punch += (s_ev["dir"] as Vector2) * 9.0
+			player.queue_special()
 
 func _get_move_input() -> Vector2:
 	var v: Vector2 = Vector2.ZERO
@@ -395,12 +382,27 @@ func _process(dt: float) -> void:
 	var move_v: Vector2 = _get_move_input()
 	var mouse_w: Vector2 = get_global_mouse_position()
 
-	# Allow holding Left Click for smooth attack chains
-	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+	# Drain buffered inputs cleanly every frame (zero dropped clicks/dashes!)
+	if player.buf_dash_t > 0.0:
+		var d_ev: Dictionary = player.try_dash(move_v, run_state)
+		if bool(d_ev.get("dashed", false)):
+			combat.handle_player_dash(d_ev, run_state, player)
+			cam_punch += (d_ev["dir"] as Vector2) * 7.0
+	if player.buf_spec_t > 0.0:
+		var s_ev: Dictionary = player.try_special(run_state, mouse_w)
+		if bool(s_ev.get("fired", false)):
+			combat.handle_player_special(s_ev, player, run_state)
+			cam_punch += (s_ev["dir"] as Vector2) * 8.0
+	if player.buf_cast_t > 0.0:
+		var c_ev: Dictionary = player.try_cast(run_state)
+		if bool(c_ev.get("fired", false)):
+			combat.handle_player_cast(c_ev, player, run_state)
+			cam_punch += (c_ev["dir"] as Vector2) * 5.0
+	if player.buf_atk_t > 0.0 or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		var a_ev: Dictionary = player.try_attack(run_state)
 		if bool(a_ev.get("fired", false)):
 			combat.handle_player_attack(a_ev, player, run_state)
-			cam_punch += (a_ev["dir"] as Vector2) * (9.0 if int(a_ev["combo_step"]) == 3 else 4.0)
+			cam_punch += (a_ev["dir"] as Vector2) * (10.0 if int(a_ev["combo_step"]) == 3 else 4.5)
 
 	arena.update(dt)
 	player.update(dt, move_v, mouse_w, arena, run_state)
@@ -437,10 +439,10 @@ func _process(dt: float) -> void:
 
 func _update_camera(dt: float) -> void:
 	var mouse_w: Vector2 = get_global_mouse_position()
-	var mouse_lead: Vector2 = (mouse_w - player.pos).limit_length(220.0) * 0.24
+	var mouse_lead: Vector2 = (mouse_w - player.pos).limit_length(180.0) * 0.13
 	var target: Vector2 = player.pos + mouse_lead + cam_punch
-	cam.position = cam.position.lerp(target, clampf(dt * 9.5, 0.0, 1.0))
-	cam_punch = cam_punch.lerp(Vector2.ZERO, clampf(dt * 12.0, 0.0, 1.0))
+	cam.position = cam.position.lerp(target, clampf(dt * 11.0, 0.0, 1.0))
+	cam_punch = cam_punch.lerp(Vector2.ZERO, clampf(dt * 14.0, 0.0, 1.0))
 
 	if shake_power > 0.1:
 		cam.offset = Vector2(randf_range(-shake_power, shake_power), randf_range(-shake_power, shake_power))

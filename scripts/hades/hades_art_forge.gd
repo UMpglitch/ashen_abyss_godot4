@@ -181,3 +181,48 @@ static func create_archway_texture(stone_col: Color, trim_col: Color) -> ImageTe
 				c = dark
 			img.set_pixel(px, py, c)
 	return ImageTexture.create_from_image(img)
+
+static func create_sun_shield_texture() -> ImageTexture:
+	# 32x32 crisp pixel-art Paladin Sun Shield (steel body, gold trim, radiant solar boss)
+	var sz: int = 32
+	var img: Image = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.0, 0.0, 0.0, 0.0))
+	var outline: Color = Color(0.09, 0.08, 0.13, 1.0)
+	var gold_hi: Color = Color(1.0, 0.90, 0.44, 1.0)
+	var gold_mid: Color = Color(0.86, 0.64, 0.22, 1.0)
+	var gold_sh: Color = Color(0.56, 0.38, 0.12, 1.0)
+	var steel_hi: Color = Color(0.76, 0.80, 0.88, 1.0)
+	var steel_mid: Color = Color(0.46, 0.50, 0.60, 1.0)
+	var steel_sh: Color = Color(0.24, 0.27, 0.36, 1.0)
+	var sun_core: Color = Color(1.0, 0.96, 0.72, 1.0)
+
+	var cx: float = 15.5
+	var cy: float = 15.5
+	for py: int in range(sz):
+		for px: int in range(sz):
+			var dx: float = float(px) - cx
+			var dy: float = float(py) - cy
+			var dist: float = sqrt(dx * dx + dy * dy)
+			if dist > 14.2:
+				continue
+			if dist > 13.0:
+				img.set_pixel(px, py, outline)
+			elif dist > 10.6:
+				# Ornate gold rim with bevel lighting
+				var rim_c: Color = gold_hi if (dx + dy < -2.0) else (gold_sh if (dx + dy > 5.0) else gold_mid)
+				img.set_pixel(px, py, rim_c)
+			elif dist > 9.6:
+				img.set_pixel(px, py, outline)
+			else:
+				# Brushed steel face + 8-point golden sun emblem
+				var ang: float = atan2(dy, dx)
+				var ray: float = absf(cos(ang * 4.0))
+				var is_ray: bool = dist < (4.2 + ray * 4.8)
+				if dist < 3.4:
+					img.set_pixel(px, py, sun_core if (dx + dy < 0.5) else gold_hi)
+				elif is_ray:
+					img.set_pixel(px, py, gold_hi if dist < 6.2 else gold_mid)
+				else:
+					var st_c: Color = steel_hi if (dx + dy < -2.5) else (steel_sh if (dx + dy > 3.5) else steel_mid)
+					img.set_pixel(px, py, st_c)
+	return ImageTexture.create_from_image(img)

@@ -41,6 +41,7 @@ var sprite_cache: Dictionary = {} # prefix -> Array[Texture2D]
 var slash_frames: Array[Texture2D] = []
 var hit_frames: Array[Texture2D] = []
 var flame_frames: Array[Texture2D] = []
+var shield_tex: ImageTexture = null
 var hit_flashes: Array[Dictionary] = []
 var pending_decals: Array[Dictionary] = [] # {"pos": Vector2, "sc": float, "col": Color}
 
@@ -57,6 +58,7 @@ var _next_uid: int = 1
 
 func _init() -> void:
 	_load_vfx_frames()
+	shield_tex = HadesArtForge.create_sun_shield_texture()
 
 func _load_vfx_frames() -> void:
 	for i: int in range(4):
@@ -357,7 +359,12 @@ func handle_player_attack(ev: Dictionary, player: HadesPlayer, run_state: HadesR
 		hit_any = true
 
 	if hit_any and (step == 3 or is_dash_st):
-		pending_shake = maxf(pending_shake, 4.5)
+		pending_shake = maxf(pending_shake, 6.0 if step == 3 else 4.5)
+		if step == 3:
+			var slam_p: Vector2 = player.pos + dir * (rng * 0.55)
+			burst_rings.append({"pos": slam_p, "r": 16.0, "max_r": 96.0, "life": 0.22, "max_life": 0.22, "col": col})
+			pending_decals.append({"pos": slam_p, "sc": 0.72, "col": Color(0.85, 0.80, 0.78, 0.48)})
+			pending_hitstop = maxf(pending_hitstop, 0.045)
 
 func handle_player_special(ev: Dictionary, player: HadesPlayer, run_state: HadesRunState) -> void:
 	var kind: String = str(ev["kind"])
@@ -371,22 +378,27 @@ func handle_player_special(ev: Dictionary, player: HadesPlayer, run_state: Hades
 	if kind == "shield_throw":
 		pending_sfx.append("parry")
 		player_projs.append({
-			"pos": player.pos + dir * 24.0,
-			"vel": dir * 740.0,
+			"pos": player.pos + dir * 26.0,
+			"vel": dir * 940.0,
 			"dmg": dmg,
 			"crit": randf() < crit_ch,
-			"r": 20.0,
+			"r": 21.0,
 			"col": col,
-			"life": 0.95,
-			"pierce": 6,
+			"life": 1.85,
+			"pierce": 8,
 			"boomerang": true,
+			"state": "outbound",
+			"outbound_t": 0.0,
+			"bounces_left": 4,
+			"spin": 0.0,
+			"trail": [],
 			"boon": boon,
 			"is_cast": false,
 			"homing": false,
 			"hit_ids": {}
 		})
 		if is_solaris_sp:
-			_deflect_enemy_projectiles(player.pos + dir * 50.0, 110.0, dmg, run_state)
+			_deflect_enemy_projectiles(player.pos + dir * 52.0, 120.0, dmg, run_state)
 	elif kind == "fan_volley":
 		pending_sfx.append("arrow_volley")
 		for k: int in range(-2, 3):
@@ -787,13 +799,49 @@ func _update_player_projectiles(dt: float, arena: HadesArena, run_state: HadesRu
 		var pos: Vector2 = pr["pos"] as Vector2
 		var vel: Vector2 = pr["vel"] as Vector2
 
-		# Boomerang shield return curve
-		if bool(pr.get("boomerang", false)) and float(pr["life"]) < 0.50:
-			var back: Vector2 = (player.pos - pos).normalized()
-			vel = vel.lerp(back * 820.0, clampf(dt * 8.0, 0.0, 1.0))
-			if pos.distance_to(player.pos) < 28.0:
-				player_projs.remove_at(i)
-				continue
+		# True Captain America / Hades Shield of Chaos Ricochet + Homing Catch Physics!
+		var is_shield: bool = bool(pr.get("boomerang", false))
+		if is_shield:
+			pr["spin"] = float(pr.get("spin", 0.0)) + dt * 22.0
+			var trail: Array = pr.get("trail", []) as Array
+			trail.append(pos)
+			if trail.size() > 10:
+				trail.remove_at(0)
+			pr["trail"] = trail
+
+			# Flying Sun Shield blocks/shatters enemy projectiles in its path!
+			var s_boon: Dictionary = pr.get("boon", {}) as Dictionary
+			if str(s_boon.get("id", "")) == "solaris_special":
+				_deflect_enemy_projectiles(pos, float(pr["r"]) + 24.0, float(pr["dmg"]), run_state)
+			else:
+				for epi: int in range(enemy_projs.size() - 1, -1, -1):
+					if (enemy_projs[epi]["pos"] as Vector2).distance_to(pos) <= float(pr["r"]) + float(enemy_projs[epi]["r"]) + 8.0:
+						_spawn_sparks(enemy_projs[epi]["pos"] as Vector2, vel.normalized(), 5, Color(1.0, 0.92, 0.52))
+						enemy_projs.remove_at(epi)
+						pending_sfx.append("guard_block")
+
+			var st_s: String = str(pr.get("state", "outbound"))
+			if st_s == "outbound":
+				pr["outbound_t"] = float(pr.get("outbound_t", 0.0)) + dt
+				var clamped_p: Vector2 = arena.clamp_inside_arena(pos + vel * dt, float(pr["r"]) * 0.6)
+				var hit_wall_or_pillar: bool = (clamped_p.distance_to(pos + vel * dt) > 2.5)
+				if hit_wall_or_pillar or float(pr["outbound_t"]) >= 0.42:
+					if hit_wall_or_pillar:
+						_spawn_sparks(pos, -vel.normalized(), 8, Color(1.0, 0.92, 0.56))
+						pending_sfx.append("parry")
+					pr["state"] = "returning"
+					(pr["hit_ids"] as Dictionary).clear() # Allow crisp return-path hit!
+					vel = (player.pos - pos).normalized() * 1080.0
+			else:
+				# Crisp accelerating homing return straight into Leon's hand!
+				var to_p_s: Vector2 = player.pos - pos
+				var dist_p_s: float = to_p_s.length()
+				if dist_p_s < 42.0 or float(pr["life"]) <= 0.05:
+					player.on_shield_caught()
+					pending_sfx.append("guard_up")
+					player_projs.remove_at(i)
+					continue
+				vel = vel.lerp(to_p_s.normalized() * 1160.0, clampf(dt * 18.0, 0.0, 1.0))
 
 		# Umbra Homing Cast
 		if bool(pr.get("homing", false)) and not enemies.is_empty():
@@ -812,7 +860,7 @@ func _update_player_projectiles(dt: float, arena: HadesArena, run_state: HadesRu
 		pr["vel"] = vel
 
 		var remove_me: bool = false
-		if arena.hits_pillar(pos, float(pr["r"]) * 0.5) and not bool(pr.get("boomerang", false)):
+		if arena.hits_pillar(pos, float(pr["r"]) * 0.5) and not is_shield:
 			remove_me = true
 		if not remove_me:
 			var hit_ids: Dictionary = pr["hit_ids"] as Dictionary
@@ -838,20 +886,67 @@ func _update_player_projectiles(dt: float, arena: HadesArena, run_state: HadesRu
 						var cc: int = int(pr.get("chain_count", 0))
 						if cc > 0:
 							_chain_lightning_from(pos, uid, float(pr["dmg"]) * 0.65, cc, run_state, player)
-					_damage_enemy(j, float(pr["dmg"]), bool(pr["crit"]), pdir, 140.0, run_state, player)
-					var pierce: int = int(pr.get("pierce", 0))
-					if pierce > 0:
-						pr["pierce"] = pierce - 1
+					var dmg_here: float = float(pr["dmg"]) * (0.78 if (is_shield and str(pr.get("state", "")) == "returning") else 1.0)
+					_damage_enemy(j, dmg_here, bool(pr["crit"]), pdir, 210.0 if is_shield else 140.0, run_state, player)
+
+					if is_shield:
+						pending_sfx.append("parry")
+						pending_hitstop = maxf(pending_hitstop, 0.026)
+						burst_rings.append({"pos": pos, "r": 12.0, "max_r": 58.0, "life": 0.16, "max_life": 0.16, "col": pr["col"] as Color})
+						if str(pr.get("state", "outbound")) == "outbound":
+							var b_left: int = int(pr.get("bounces_left", 0))
+							var next_pos: Vector2 = Vector2.ZERO
+							var found_next: bool = false
+							if b_left > 0:
+								var best_bd: float = 340.0
+								for en_n: Dictionary in enemies:
+									var nuid: int = int(en_n["uid"])
+									if hit_ids.has(nuid):
+										continue
+									var bd: float = pos.distance_to(en_n["pos"] as Vector2)
+									if bd < best_bd:
+										best_bd = bd
+										next_pos = en_n["pos"] as Vector2
+										found_next = true
+							if found_next:
+								pr["bounces_left"] = b_left - 1
+								pr["outbound_t"] = 0.05
+								vel = (next_pos - pos).normalized() * minf(1180.0, vel.length() * 1.06)
+								pr["vel"] = vel
+								break
+							else:
+								pr["state"] = "returning"
+								hit_ids.clear()
+								vel = (player.pos - pos).normalized() * 1080.0
+								pr["vel"] = vel
+								break
 					else:
-						remove_me = true
-						break
+						var pierce: int = int(pr.get("pierce", 0))
+						if pierce > 0:
+							pr["pierce"] = pierce - 1
+						else:
+							remove_me = true
+							break
 		if not remove_me and dummy_active and pos.distance_to(dummy_pos) <= 32.0 + float(pr["r"]):
-			_hit_dummy(float(pr["dmg"]), bool(pr["crit"]), vel.normalized(), pr["col"] as Color)
-			if bool(pr.get("is_cast", false)):
-				bloodstones.append({"pos": dummy_pos + Vector2(randf_range(-28.0, 28.0), 28.0), "life": 12.0})
-			remove_me = true
+			var hit_ids_d: Dictionary = pr["hit_ids"] as Dictionary
+			if not hit_ids_d.has(-999):
+				hit_ids_d[-999] = true
+				_hit_dummy(float(pr["dmg"]), bool(pr["crit"]), vel.normalized(), pr["col"] as Color)
+				if is_shield:
+					pending_sfx.append("parry")
+					burst_rings.append({"pos": pos, "r": 12.0, "max_r": 56.0, "life": 0.16, "max_life": 0.16, "col": pr["col"] as Color})
+					if str(pr.get("state", "outbound")) == "outbound":
+						pr["state"] = "returning"
+						vel = (player.pos - pos).normalized() * 1080.0
+						pr["vel"] = vel
+				else:
+					if bool(pr.get("is_cast", false)):
+						bloodstones.append({"pos": dummy_pos + Vector2(randf_range(-28.0, 28.0), 28.0), "life": 12.0})
+					remove_me = true
 
 		if remove_me or float(pr["life"]) <= 0.0:
+			if is_shield:
+				player.on_shield_caught()
 			if bool(pr.get("is_cast", false)) and (pr["hit_ids"] as Dictionary).is_empty() and not (dummy_active and pos.distance_to(dummy_pos) <= 45.0):
 				bloodstones.append({"pos": arena.clamp_inside_arena(pos, 18.0), "life": 12.0})
 			player_projs.remove_at(i)
@@ -1268,10 +1363,23 @@ func draw_vfx_layer(canvas: CanvasItem, anim_t: float, ui_font: Font, arena: Had
 			]), pc)
 			canvas.draw_circle(pp, r * 0.42, Color(1.0, 0.96, 0.92))
 		elif bool(pr.get("boomerang", false)):
-			# Spinning Sun Shield boomerang
-			canvas.draw_circle(pp, r, Color(0.24, 0.22, 0.28))
-			canvas.draw_arc(pp, r, 0.0, TAU, 16, pc, 4.0)
-			canvas.draw_arc(pp, r + 5.0, anim_t * 16.0, anim_t * 16.0 + PI * 1.2, 14, Color(1.0, 0.96, 0.84, 0.85), 3.0)
+			# Tapered golden ribbon trail + airborne shadow + spinning pixel-art Sun Shield sprite!
+			var trail_pts: Array = pr.get("trail", []) as Array
+			for ti: int in range(1, trail_pts.size()):
+				var u_t: float = float(ti) / float(trail_pts.size())
+				var ta: Vector2 = trail_pts[ti - 1] as Vector2
+				var tb: Vector2 = trail_pts[ti] as Vector2
+				canvas.draw_line(ta + Vector2(0.0, -20.0), tb + Vector2(0.0, -20.0), Color(pc.r, pc.g, pc.b, u_t * 0.62), 2.0 + u_t * 10.0)
+			if arena.shadow_tex != null:
+				canvas.draw_texture_rect(arena.shadow_tex, Rect2(pp.x - 20.0, pp.y + 4.0, 40.0, 16.0), false)
+			var air_p: Vector2 = pp + Vector2(0.0, -20.0)
+			var spin_a: float = float(pr.get("spin", anim_t * 22.0))
+			if shield_tex != null:
+				canvas.draw_set_transform(air_p, spin_a, Vector2(1.45, 1.45))
+				canvas.draw_texture_rect(shield_tex, Rect2(-16.0, -16.0, 32.0, 32.0), false)
+				canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			# Crisp golden spinning rim streak
+			canvas.draw_arc(air_p, r + 5.0, spin_a, spin_a + PI * 0.85, 12, Color(1.0, 0.96, 0.78, 0.85), 2.5)
 		else:
 			var vel_n: Vector2 = (pr["vel"] as Vector2).normalized()
 			canvas.draw_line(pp - vel_n * 20.0, pp + vel_n * 8.0, Color(pc.r, pc.g, pc.b, 0.88), 3.5)
