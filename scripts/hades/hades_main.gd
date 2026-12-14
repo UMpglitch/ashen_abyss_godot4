@@ -33,6 +33,8 @@ var pending_boss_next_region: bool = false
 
 func _ready() -> void:
 	randomize()
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	var typo: Dictionary = VisualPipeline.create_typography()
 	ui_font = typo["ui_font"] as Font
 	title_font = typo["title_font"] as Font
@@ -399,6 +401,9 @@ func _process(dt: float) -> void:
 	for sk: String in combat.pending_sfx:
 		_play_sfx(sk)
 	combat.pending_sfx.clear()
+	for dc: Dictionary in combat.pending_decals:
+		arena.add_floor_decal(dc["pos"] as Vector2, float(dc["sc"]), dc["col"] as Color)
+	combat.pending_decals.clear()
 
 	if combat.pending_shake > 0.0:
 		shake_power = maxf(shake_power, combat.pending_shake)
@@ -445,22 +450,41 @@ func _update_post_shader() -> void:
 	post_mat.set_shader_parameter("vignette_amt", 0.36)
 
 func _draw() -> void:
-	arena.draw_arena(self, anim_clock, ui_font)
-	combat.draw_ground_layer(self, anim_clock)
-	player.draw_player(self, run_state)
-	combat.draw_entities_and_vfx(self, anim_clock, ui_font)
+	arena.draw_floor_layer(self, anim_clock)
+	combat.draw_ground_layer(self, anim_clock, arena)
 
-	# Subtle in-world custom aim reticle (handcrafted diamond sight)
+	# True Y-Sorted Depth Layer (Pillars, Braziers, Altars, Dummy, Leon, Enemies, Bosses)
+	var draw_list: Array[Dictionary] = arena.get_y_sort_items()
+	draw_list.append({"y": player.pos.y, "kind": "player", "data": null})
+	for en: Dictionary in combat.enemies:
+		draw_list.append({"y": (en["pos"] as Vector2).y, "kind": "enemy", "data": en})
+	draw_list.sort_custom(_sort_by_y)
+
+	for item: Dictionary in draw_list:
+		var k: String = str(item["kind"])
+		if k == "player":
+			player.draw_player(self, run_state, arena)
+		elif k == "enemy":
+			combat.draw_single_enemy(self, item["data"] as Dictionary, anim_clock, arena)
+		else:
+			arena.draw_y_sort_item(self, item, anim_clock, combat.dummy_shake, combat.dummy_flash_t)
+
+	combat.draw_vfx_layer(self, anim_clock, ui_font, arena)
+	arena.draw_lighting_and_prompts(self, player.pos, anim_clock, ui_font)
+
+	# Crisp in-world custom aim reticle
 	if not hud.is_blocking_gameplay():
 		var mp: Vector2 = get_global_mouse_position()
-		var r: float = 11.0 if player.atk_cd <= 0.0 else 15.0
+		var r: float = 10.0 if player.atk_cd <= 0.0 else 14.0
 		var col: Color = Color(1.0, 0.90, 0.62, 0.85)
 		draw_line(mp + Vector2(-r, 0.0), mp + Vector2(-4.0, 0.0), col, 1.8)
 		draw_line(mp + Vector2(4.0, 0.0), mp + Vector2(r, 0.0), col, 1.8)
 		draw_line(mp + Vector2(0.0, -r), mp + Vector2(0.0, -4.0), col, 1.8)
 		draw_line(mp + Vector2(0.0, 4.0), mp + Vector2(0.0, r), col, 1.8)
-		draw_circle(mp, 2.0, Color(1.0, 0.96, 0.86, 0.9))
+		draw_circle(mp, 1.8, Color(1.0, 0.96, 0.86, 0.9))
 
-	# Smooth Chamber Transition Veil
 	if transition_alpha > 0.01:
 		draw_rect(Rect2(cam.position - Vector2(1200.0, 800.0), Vector2(2400.0, 1600.0)), Color(0.03, 0.02, 0.04, transition_alpha))
+
+func _sort_by_y(a: Dictionary, b: Dictionary) -> bool:
+	return float(a["y"]) < float(b["y"])

@@ -40,6 +40,9 @@ var dummy_shake: Vector2 = Vector2.ZERO
 var sprite_cache: Dictionary = {} # prefix -> Array[Texture2D]
 var slash_frames: Array[Texture2D] = []
 var hit_frames: Array[Texture2D] = []
+var flame_frames: Array[Texture2D] = []
+var hit_flashes: Array[Dictionary] = []
+var pending_decals: Array[Dictionary] = [] # {"pos": Vector2, "sc": float, "col": Color}
 
 # Callbacks / Signals via event queue read by HadesMain
 var pending_sfx: Array[String] = []
@@ -67,6 +70,11 @@ func _load_vfx_frames() -> void:
 			var r2: Resource = load(hp)
 			if r2 is Texture2D:
 				hit_frames.append(r2 as Texture2D)
+		var fp: String = "res://assets/art/vfx/vfx_flame_%d.png" % i
+		if ResourceLoader.exists(fp):
+			var r3: Resource = load(fp)
+			if r3 is Texture2D:
+				flame_frames.append(r3 as Texture2D)
 
 func _get_anim_frames(prefix: String, max_frames: int) -> Array[Texture2D]:
 	if sprite_cache.has(prefix):
@@ -93,6 +101,8 @@ func clear_all() -> void:
 	lightning_arcs.clear()
 	sparks.clear()
 	float_texts.clear()
+	hit_flashes.clear()
+	pending_decals.clear()
 	waves_remaining = 0
 	wave_delay_t = 0.0
 	is_boss_fight = false
@@ -607,6 +617,7 @@ func _damage_enemy(idx: int, raw_dmg: float, is_crit: bool, knock_dir: Vector2, 
 		"size": 21 if is_crit else 15
 	})
 	_spawn_sparks(ep, knock_dir, 6 if is_crit else 3, txt_col)
+	hit_flashes.append({"pos": ep + Vector2(0.0, -18.0), "life": 0.16, "max_life": 0.16, "sz": 74.0 if is_crit else 52.0, "rot": randf_range(0.0, TAU), "col": txt_col})
 	pending_sfx.append("crit" if is_crit else "hit")
 	if is_crit:
 		pending_hitstop = maxf(pending_hitstop, 0.032)
@@ -652,6 +663,7 @@ func _on_enemy_killed(idx: int, run_state: HadesRunState, player: HadesPlayer) -
 	run_state.add_darkness(35 if was_boss else (4 if bool(en["is_elite"]) else 1))
 
 	burst_rings.append({"pos": ep, "r": 10.0, "max_r": 120.0 if was_boss else 52.0, "life": 0.34, "max_life": 0.34, "col": en["col"] as Color})
+	pending_decals.append({"pos": ep + Vector2(0.0, 6.0), "sc": 1.6 if was_boss else 0.95, "col": Color(0.9, 0.85, 0.88, 0.72)})
 	_spawn_sparks(ep, Vector2.UP, 16 if was_boss else 8, en["col"] as Color)
 	pending_hitstop = maxf(pending_hitstop, 0.085 if was_boss else 0.025)
 	pending_shake = maxf(pending_shake, 14.0 if was_boss else 3.5)
@@ -1120,35 +1132,44 @@ func _update_vfx(dt: float) -> void:
 		ft["vel"] = (ft["vel"] as Vector2) * 0.92
 		if float(ft["life"]) <= 0.0:
 			float_texts.remove_at(i)
+	for i: int in range(hit_flashes.size() - 1, -1, -1):
+		hit_flashes[i]["life"] = float(hit_flashes[i]["life"]) - dt
+		if float(hit_flashes[i]["life"]) <= 0.0:
+			hit_flashes.remove_at(i)
 
 # ==============================================================================
 # CLEAN HADES COMBAT RENDERING
 # ==============================================================================
 
-func draw_ground_layer(canvas: CanvasItem, anim_t: float) -> void:
-	# Floor fire/hazard zones
+func draw_ground_layer(canvas: CanvasItem, anim_t: float, arena: HadesArena) -> void:
+	# Floor fire/hazard zones with pixel-art flame sprites & warm glow
 	for z: Dictionary in floor_zones:
 		var zp: Vector2 = z["pos"] as Vector2
 		var zr: float = float(z["r"])
 		var zc: Color = z["col"] as Color
-		var a: float = clampf(float(z["life"]) * 0.5, 0.0, 0.36)
-		canvas.draw_circle(zp, zr, Color(zc.r, zc.g, zc.b, a))
-		canvas.draw_arc(zp, zr, 0.0, TAU, 28, Color(zc.r, zc.g, zc.b, a * 1.8), 2.0)
+		var a: float = clampf(float(z["life"]) * 0.5, 0.0, 0.42)
+		if arena.glow_tex != null:
+			canvas.draw_texture_rect(arena.glow_tex, Rect2(zp.x - zr * 1.2, zp.y - zr * 1.2, zr * 2.4, zr * 2.4), false, Color(zc.r, zc.g, zc.b, a))
+		if not flame_frames.is_empty():
+			var fi: int = int(floor(anim_t * 10.0 + zp.x)) % flame_frames.size()
+			canvas.draw_texture_rect(flame_frames[fi], Rect2(zp.x - zr * 0.65, zp.y - zr * 0.85, zr * 1.3, zr * 1.3), false, Color(1.0, 0.92, 0.80, a * 1.8))
 
-	# Crisp Red Boss/Enemy Ground Telegraphs (filling inward -> outward)
+	# Crisp Boss/Enemy Ground Telegraphs
 	for tg: Dictionary in telegraphs:
 		var tp: Vector2 = tg["pos"] as Vector2
 		var tr: float = float(tg["r"])
 		var frac: float = 1.0 - clampf(float(tg["t"]) / maxf(0.01, float(tg["max_t"])), 0.0, 1.0)
-		canvas.draw_circle(tp, tr, Color(1.0, 0.16, 0.14, 0.14))
-		canvas.draw_circle(tp, tr * frac, Color(1.0, 0.22, 0.16, 0.28))
-		canvas.draw_arc(tp, tr, 0.0, TAU, 36, Color(1.0, 0.30, 0.22, 0.88), 2.5)
+		if arena.glow_tex != null:
+			canvas.draw_texture_rect(arena.glow_tex, Rect2(tp.x - tr, tp.y - tr, tr * 2.0, tr * 2.0), false, Color(1.0, 0.16, 0.14, 0.24 + 0.18 * frac))
+		canvas.draw_arc(tp, tr * frac, 0.0, TAU, 32, Color(1.0, 0.34, 0.22, 0.68), 2.5)
+		canvas.draw_arc(tp, tr, 0.0, TAU, 36, Color(1.0, 0.28, 0.20, 0.88), 2.5)
 
 	# Retrievable Bloodstone Crystals on Floor
 	for bs: Dictionary in bloodstones:
 		var bp: Vector2 = bs["pos"] as Vector2
 		var bob: float = sin(anim_t * 6.0 + bp.x) * 3.5
-		canvas.draw_circle(bp, 18.0, Color(1.0, 0.20, 0.32, 0.26))
+		if arena.glow_tex != null:
+			canvas.draw_texture_rect(arena.glow_tex, Rect2(bp.x - 28.0, bp.y - 28.0, 56.0, 56.0), false, Color(1.0, 0.20, 0.32, 0.42))
 		var p: Vector2 = bp + Vector2(0.0, bob)
 		canvas.draw_colored_polygon(PackedVector2Array([
 			p + Vector2(0.0, -11.0), p + Vector2(8.0, 0.0), p + Vector2(0.0, 11.0), p + Vector2(-8.0, 0.0)
@@ -1157,134 +1178,134 @@ func draw_ground_layer(canvas: CanvasItem, anim_t: float) -> void:
 			p + Vector2(0.0, -5.0), p + Vector2(4.0, 0.0), p + Vector2(0.0, 5.0), p + Vector2(-4.0, 0.0)
 		]), Color(1.0, 0.88, 0.90))
 
-func draw_entities_and_vfx(canvas: CanvasItem, anim_t: float, ui_font: Font) -> void:
-	# 1) Enemies & Bosses (Y-sorted feel via draw loop)
-	for en: Dictionary in enemies:
-		var ep: Vector2 = en["pos"] as Vector2
-		var er: float = float(en["r"])
-		var is_boss: bool = bool(en["is_boss"])
-		var spawn_t: float = float(en["spawn_t"])
+func draw_single_enemy(canvas: CanvasItem, en: Dictionary, anim_t: float, arena: HadesArena) -> void:
+	var ep: Vector2 = en["pos"] as Vector2
+	var er: float = float(en["r"])
+	var is_boss: bool = bool(en["is_boss"])
+	var spawn_t: float = float(en["spawn_t"])
 
-		# Spawn portal ring before appearing
-		if spawn_t > 0.0:
-			var sc: float = 1.0 - (spawn_t / 0.45)
-			canvas.draw_arc(ep, er * (1.6 - sc * 0.5), 0.0, TAU, 24, Color(1.0, 0.30, 0.24, 0.85), 3.0)
-			continue
+	if spawn_t > 0.0:
+		var sc: float = 1.0 - (spawn_t / 0.45)
+		if arena.glow_tex != null:
+			canvas.draw_texture_rect(arena.glow_tex, Rect2(ep.x - er * 1.8, ep.y - er * 1.8, er * 3.6, er * 3.6), false, Color(1.0, 0.28, 0.22, 0.45 * (1.0 - sc)))
+		canvas.draw_arc(ep, er * (1.5 - sc * 0.5), 0.0, TAU, 24, Color(1.0, 0.34, 0.26, 0.85), 2.5)
+		return
 
-		# Ground shadow + Elite golden aura
-		canvas.draw_circle(ep + Vector2(0.0, 10.0), er * 1.08, Color(0.0, 0.0, 0.0, 0.44))
-		if bool(en["is_elite"]) and not is_boss:
-			canvas.draw_arc(ep + Vector2(0.0, 6.0), er + 6.0, 0.0, TAU, 24, Color(1.0, 0.84, 0.28, 0.65), 2.5)
+	# Soft Ground Contact Shadow + Elite Subtle Rim Glow
+	if arena.shadow_tex != null:
+		var sw: float = er * 3.0
+		var sh: float = er * 1.3
+		canvas.draw_texture_rect(arena.shadow_tex, Rect2(ep.x - sw * 0.5, ep.y - sh * 0.25, sw, sh), false)
+	if bool(en["is_elite"]) and not is_boss and arena.glow_tex != null:
+		canvas.draw_texture_rect(arena.glow_tex, Rect2(ep.x - er * 2.1, ep.y - er * 2.1, er * 4.2, er * 4.2), false, Color(1.0, 0.80, 0.26, 0.24))
 
-		# Windup aim telegraph line for snipers / chargers / bosses
-		if float(en["windup"]) > 0.0:
-			var wdir: Vector2 = en["windup_dir"] as Vector2
-			var wfrac: float = 1.0 - clampf(float(en["windup"]) / maxf(0.01, float(en["windup_max"])), 0.0, 1.0)
-			var line_len: float = 280.0 if (str(en["ai"]) == "sniper" or is_boss) else 150.0
-			canvas.draw_line(ep, ep + wdir * line_len, Color(1.0, 0.20, 0.18, 0.35 + 0.55 * wfrac), 3.0 + 3.0 * wfrac)
+	if float(en["windup"]) > 0.0:
+		var wdir: Vector2 = en["windup_dir"] as Vector2
+		var wfrac: float = 1.0 - clampf(float(en["windup"]) / maxf(0.01, float(en["windup_max"])), 0.0, 1.0)
+		var line_len: float = 280.0 if (str(en["ai"]) == "sniper" or is_boss) else 150.0
+		canvas.draw_line(ep, ep + wdir * line_len, Color(1.0, 0.22, 0.18, 0.30 + 0.55 * wfrac), 2.5 + 2.5 * wfrac)
 
-		# Sprite
-		var frames: Array[Texture2D] = _get_anim_frames(str(en["prefix"]), int(en["frames"]))
-		var mod: Color = Color(2.0, 2.0, 2.0, 1.0) if float(en["flash_t"]) > 0.0 else (Color(0.68, 0.90, 1.15, 1.0) if (en["curses"] as Dictionary).has("chill") else Color.WHITE)
-		if float(en["windup"]) > 0.0:
-			mod = Color(1.5, 0.65, 0.65, 1.0)
-		var spr_sz: float = 148.0 if is_boss else (96.0 if bool(en["is_elite"]) else 80.0)
-		if not frames.is_empty():
-			var fi: int = int(floor(anim_t * 6.0 + float(int(en["uid"])))) % frames.size()
-			var tex: Texture2D = frames[fi]
-			canvas.draw_set_transform(ep + Vector2(0.0, -spr_sz * 0.28), 0.0, Vector2(float(en["facing"]), 1.0))
-			canvas.draw_texture_rect(tex, Rect2(-spr_sz * 0.5, -spr_sz * 0.5, spr_sz, spr_sz), false, mod)
-			canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		else:
-			canvas.draw_circle(ep, er, en["col"] as Color)
+	var frames: Array[Texture2D] = _get_anim_frames(str(en["prefix"]), int(en["frames"]))
+	var mod: Color = Color(2.0, 2.0, 2.0, 1.0) if float(en["flash_t"]) > 0.0 else (Color(0.68, 0.90, 1.15, 1.0) if (en["curses"] as Dictionary).has("chill") else Color.WHITE)
+	if float(en["windup"]) > 0.0:
+		mod = Color(1.45, 0.72, 0.72, 1.0)
+	var spr_sz: float = 152.0 if is_boss else (96.0 if bool(en["is_elite"]) else 82.0)
+	if not frames.is_empty():
+		var fi: int = int(floor(anim_t * 6.0 + float(int(en["uid"])))) % frames.size()
+		var tex: Texture2D = frames[fi]
+		canvas.draw_set_transform(ep + Vector2(0.0, -spr_sz * 0.34), 0.0, Vector2(float(en["facing"]), 1.0))
+		canvas.draw_texture_rect(tex, Rect2(-spr_sz * 0.5, -spr_sz * 0.5, spr_sz, spr_sz), false, mod)
+		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	else:
+		canvas.draw_circle(ep, er, en["col"] as Color)
 
-		# Non-boss crisp mini HP + Yellow Armor bar + Lodged Bloodstone pips
-		if not is_boss:
-			var bw: float = 48.0 if bool(en["is_elite"]) else 38.0
-			var by: float = ep.y - spr_sz * 0.62
-			canvas.draw_rect(Rect2(ep.x - bw * 0.5, by, bw, 5.0), Color(0.06, 0.05, 0.08, 0.88))
-			var hp_r: float = clampf(float(en["hp"]) / maxf(1.0, float(en["max_hp"])), 0.0, 1.0)
-			canvas.draw_rect(Rect2(ep.x - bw * 0.5, by, bw * hp_r, 5.0), Color(0.92, 0.22, 0.24))
-			if float(en["armor"]) > 0.0:
-				var ar_r: float = clampf(float(en["armor"]) / maxf(1.0, float(en["max_armor"])), 0.0, 1.0)
-				canvas.draw_rect(Rect2(ep.x - bw * 0.5, by - 5.0, bw * ar_r, 4.0), Color(1.0, 0.84, 0.22))
+	if not is_boss:
+		var bw: float = 48.0 if bool(en["is_elite"]) else 38.0
+		var by: float = ep.y - spr_sz * 0.70
+		canvas.draw_rect(Rect2(ep.x - bw * 0.5, by, bw, 5.0), Color(0.05, 0.04, 0.07, 0.88))
+		var hp_r: float = clampf(float(en["hp"]) / maxf(1.0, float(en["max_hp"])), 0.0, 1.0)
+		canvas.draw_rect(Rect2(ep.x - bw * 0.5, by, bw * hp_r, 5.0), Color(0.90, 0.22, 0.24))
+		if float(en["armor"]) > 0.0:
+			var ar_r: float = clampf(float(en["armor"]) / maxf(1.0, float(en["max_armor"])), 0.0, 1.0)
+			canvas.draw_rect(Rect2(ep.x - bw * 0.5, by - 5.0, bw * ar_r, 4.0), Color(1.0, 0.84, 0.22))
 
-		# Lodged Bloodstone diamonds floating above enemy
-		var lc: int = int(en["lodged_casts"])
-		for k: int in range(lc):
-			var lp: Vector2 = ep + Vector2(-10.0 * float(lc - 1) + float(k) * 20.0, -spr_sz * 0.72)
-			canvas.draw_colored_polygon(PackedVector2Array([
-				lp + Vector2(0.0, -6.0), lp + Vector2(5.0, 0.0), lp + Vector2(0.0, 6.0), lp + Vector2(-5.0, 0.0)
-			]), Color(1.0, 0.24, 0.36))
+	var lc: int = int(en["lodged_casts"])
+	for k: int in range(lc):
+		var lp: Vector2 = ep + Vector2(-10.0 * float(lc - 1) + float(k) * 20.0, -spr_sz * 0.80)
+		canvas.draw_colored_polygon(PackedVector2Array([
+			lp + Vector2(0.0, -6.0), lp + Vector2(5.0, 0.0), lp + Vector2(0.0, 6.0), lp + Vector2(-5.0, 0.0)
+		]), Color(1.0, 0.24, 0.36))
 
-	# 2) Player Projectiles & Bloodstone Casts
+func draw_vfx_layer(canvas: CanvasItem, anim_t: float, ui_font: Font, arena: HadesArena) -> void:
+	# 1) Player Projectiles & Bloodstone Casts
 	for pr: Dictionary in player_projs:
 		var pp: Vector2 = pr["pos"] as Vector2
 		var pc: Color = pr["col"] as Color
 		var r: float = float(pr["r"])
+		if arena.glow_tex != null:
+			canvas.draw_texture_rect(arena.glow_tex, Rect2(pp.x - r * 2.2, pp.y - r * 2.2, r * 4.4, r * 4.4), false, Color(pc.r, pc.g, pc.b, 0.35))
 		if bool(pr.get("is_cast", false)):
 			var d: Vector2 = (pr["vel"] as Vector2).normalized()
 			var o: Vector2 = d.orthogonal()
 			canvas.draw_colored_polygon(PackedVector2Array([
 				pp + d * (r * 1.4), pp + o * (r * 0.7), pp - d * (r * 1.1), pp - o * (r * 0.7)
 			]), pc)
-			canvas.draw_circle(pp, r * 0.45, Color(1.0, 0.96, 0.92))
+			canvas.draw_circle(pp, r * 0.42, Color(1.0, 0.96, 0.92))
 		elif bool(pr.get("boomerang", false)):
-			canvas.draw_circle(pp, r, pc)
-			canvas.draw_arc(pp, r + 4.0, anim_t * 14.0, anim_t * 14.0 + PI * 1.4, 16, Color(1.0, 0.96, 0.84), 3.0)
+			# Spinning Sun Shield boomerang
+			canvas.draw_circle(pp, r, Color(0.24, 0.22, 0.28))
+			canvas.draw_arc(pp, r, 0.0, TAU, 16, pc, 4.0)
+			canvas.draw_arc(pp, r + 5.0, anim_t * 16.0, anim_t * 16.0 + PI * 1.2, 14, Color(1.0, 0.96, 0.84, 0.85), 3.0)
 		else:
 			var vel_n: Vector2 = (pr["vel"] as Vector2).normalized()
-			canvas.draw_line(pp - vel_n * 20.0, pp + vel_n * 8.0, Color(pc.r, pc.g, pc.b, 0.85), 4.0)
-			canvas.draw_circle(pp, r * 0.65, Color(1.0, 0.98, 0.92))
+			canvas.draw_line(pp - vel_n * 20.0, pp + vel_n * 8.0, Color(pc.r, pc.g, pc.b, 0.88), 3.5)
+			canvas.draw_circle(pp, r * 0.55, Color(1.0, 0.98, 0.92))
 
-	# 3) Enemy Projectiles (High-contrast glowing red/violet Hades orbs)
+	# 2) Enemy Projectiles (Soft radial glow + hot pixel core)
 	for ep_o: Dictionary in enemy_projs:
 		var pos: Vector2 = ep_o["pos"] as Vector2
 		var r: float = float(ep_o["r"])
 		var col: Color = ep_o["col"] as Color
-		canvas.draw_circle(pos, r + 4.0, Color(col.r, col.g, col.b, 0.28))
-		canvas.draw_circle(pos, r, col)
-		canvas.draw_circle(pos, r * 0.48, Color(1.0, 0.96, 0.94))
+		if arena.glow_tex != null:
+			canvas.draw_texture_rect(arena.glow_tex, Rect2(pos.x - r * 2.4, pos.y - r * 2.4, r * 4.8, r * 4.8), false, Color(col.r, col.g, col.b, 0.45))
+		canvas.draw_circle(pos, r * 0.82, col)
+		canvas.draw_circle(pos, r * 0.40, Color(1.0, 0.96, 0.94))
 
-	# 4) Tapered Handcrafted Crescent Blade Sweep (Sharp Tips, Steel Core)
+	# 3) Actual Pixel-Art Sword Slash Sprites (vfx_slash_0..3.png!)
 	for sa: Dictionary in slash_arcs:
 		var p_frac: float = 1.0 - clampf(float(sa["life"]) / maxf(0.01, float(sa["max_life"])), 0.0, 1.0)
-		var alpha: float = (1.0 - p_frac) * 0.94
+		var alpha: float = (1.0 - p_frac) * 0.96
 		var sp: Vector2 = sa["pos"] as Vector2
 		var ang: float = float(sa["ang"])
-		var arc: float = float(sa["arc"])
 		var sr: float = float(sa["r"])
 		var sc: Color = sa["col"] as Color
-		var segs: int = 16
-		var outer_pts: PackedVector2Array = PackedVector2Array()
-		var inner_pts: PackedVector2Array = PackedVector2Array()
-		var start_a: float = ang - arc * 0.5
-		var thick: float = (26.0 * (1.0 - p_frac * 0.55))
-		for s_i: int in range(segs + 1):
-			var u: float = float(s_i) / float(segs)
-			var a_now: float = start_a + arc * u
-			var taper: float = sin(u * PI)
-			var r_out: float = sr * (0.94 + 0.06 * taper)
-			var r_in: float = maxf(14.0, r_out - thick * taper)
-			var dir_v: Vector2 = Vector2(cos(a_now), sin(a_now))
-			outer_pts.append(sp + dir_v * r_out)
-			inner_pts.append(sp + dir_v * r_in)
-		var blade_poly: PackedVector2Array = PackedVector2Array()
-		for p_o: Vector2 in outer_pts:
-			blade_poly.append(p_o)
-		for s_j: int in range(inner_pts.size() - 1, -1, -1):
-			blade_poly.append(inner_pts[s_j])
-		if blade_poly.size() >= 3:
-			canvas.draw_colored_polygon(blade_poly, Color(sc.r, sc.g, sc.b, alpha * 0.82))
-			canvas.draw_polyline(outer_pts, Color(1.0, 0.98, 0.92, alpha), 3.0, true)
+		var flip_y: float = -1.0 if bool(sa.get("flip", false)) else 1.0
+		if not slash_frames.is_empty():
+			var fi: int = clampi(int(floor(p_frac * float(slash_frames.size()))), 0, slash_frames.size() - 1)
+			var stex: Texture2D = slash_frames[fi]
+			var sz: float = sr * 1.95
+			canvas.draw_set_transform(sp + Vector2(cos(ang), sin(ang)) * (sr * 0.25), ang, Vector2(1.0, flip_y))
+			canvas.draw_texture_rect(stex, Rect2(-sz * 0.5, -sz * 0.5, sz, sz), false, Color(sc.r * 1.15, sc.g * 1.15, sc.b * 1.15, alpha))
+			canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	# 4) Pixel-Art Hit Impact Flashes (vfx_hit_0..3.png!)
+	if not hit_frames.is_empty():
+		for hf: Dictionary in hit_flashes:
+			var frac: float = 1.0 - clampf(float(hf["life"]) / maxf(0.01, float(hf["max_life"])), 0.0, 1.0)
+			var fi: int = clampi(int(floor(frac * float(hit_frames.size()))), 0, hit_frames.size() - 1)
+			var sz: float = float(hf["sz"]) * (0.85 + 0.30 * frac)
+			var hc: Color = hf["col"] as Color
+			canvas.draw_set_transform(hf["pos"] as Vector2, float(hf["rot"]), Vector2.ONE)
+			canvas.draw_texture_rect(hit_frames[fi], Rect2(-sz * 0.5, -sz * 0.5, sz, sz), false, Color(hc.r, hc.g, hc.b, (1.0 - frac) * 0.92))
+			canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	# 5) Clean Burst Rings
 	for br: Dictionary in burst_rings:
 		var frac: float = 1.0 - clampf(float(br["life"]) / maxf(0.01, float(br["max_life"])), 0.0, 1.0)
 		var r_now: float = lerpf(float(br["r"]), float(br["max_r"]), frac)
 		var bc: Color = br["col"] as Color
-		var a: float = (1.0 - frac) * 0.88
-		canvas.draw_arc(br["pos"] as Vector2, r_now, 0.0, TAU, 32, Color(bc.r, bc.g, bc.b, a), 4.0 * (1.0 - frac * 0.5))
+		var a: float = (1.0 - frac) * 0.82
+		canvas.draw_arc(br["pos"] as Vector2, r_now, 0.0, TAU, 32, Color(bc.r, bc.g, bc.b, a), 3.0 * (1.0 - frac * 0.5))
 
 	# 6) Chain Lightning Arcs
 	for la: Dictionary in lightning_arcs:
@@ -1292,20 +1313,20 @@ func draw_entities_and_vfx(canvas: CanvasItem, anim_t: float, ui_font: Font) -> 
 		var b_pt: Vector2 = la["b"] as Vector2
 		var mid: Vector2 = (a_pt + b_pt) * 0.5 + (b_pt - a_pt).normalized().orthogonal() * randf_range(-18.0, 18.0)
 		var lc: Color = la["col"] as Color
-		canvas.draw_line(a_pt, mid, lc, 3.5)
-		canvas.draw_line(mid, b_pt, lc, 3.5)
-		canvas.draw_line(a_pt, mid, Color(1.0, 1.0, 0.96), 1.5)
-		canvas.draw_line(mid, b_pt, Color(1.0, 1.0, 0.96), 1.5)
+		canvas.draw_line(a_pt, mid, lc, 3.0)
+		canvas.draw_line(mid, b_pt, lc, 3.0)
+		canvas.draw_line(a_pt, mid, Color(1.0, 1.0, 0.96), 1.4)
+		canvas.draw_line(mid, b_pt, Color(1.0, 1.0, 0.96), 1.4)
 
-	# 7) Directional Sparks
+	# 7) Pixel Sparks
 	for spk: Dictionary in sparks:
 		var p: Vector2 = spk["pos"] as Vector2
 		var v: Vector2 = spk["vel"] as Vector2
 		var sc: Color = spk["col"] as Color
 		var a: float = clampf(float(spk["life"]) / maxf(0.01, float(spk["max_life"])), 0.0, 1.0)
-		canvas.draw_line(p, p - v * 0.035, Color(sc.r, sc.g, sc.b, a), 2.5)
+		canvas.draw_line(p, p - v * 0.032, Color(sc.r, sc.g, sc.b, a), 2.0)
 
-	# 8) Clean Floating Damage Numbers (NO arcade combo banners!)
+	# 8) Crisp Floating Damage Numbers
 	if ui_font != null:
 		for ft: Dictionary in float_texts:
 			var a: float = clampf(float(ft["life"]) / 0.35, 0.0, 1.0)

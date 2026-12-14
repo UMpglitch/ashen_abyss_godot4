@@ -51,7 +51,7 @@ func setup(p_ui_font: Font, p_title_font: Font, p_run: HadesRunState, p_player: 
 	_load_textures()
 
 func _load_textures() -> void:
-	for p: String in ["res://assets/art/title_key_art.png", "res://assets/art/title_cover_clean.png", "res://assets/art/title_cover.png"]:
+	for p: String in ["res://assets/art/title_clean.png", "res://assets/art/title_cover_clean.png", "res://assets/art/title_key_art.png"]:
 		if ResourceLoader.exists(p):
 			var r: Resource = load(p)
 			if r is Texture2D:
@@ -228,10 +228,15 @@ func _add_button(rect: Rect2, label: String, action: String, payload: Variant, a
 func _draw_title(vs: Vector2) -> void:
 	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.04, 0.03, 0.05))
 	if title_art != null:
-		draw_texture_rect(title_art, Rect2(Vector2.ZERO, vs), false, Color(0.75, 0.70, 0.72, 0.62))
-	# Clean left-to-right gothic gradient veil
-	draw_rect(Rect2(0.0, 0.0, vs.x * 0.52, vs.y), Color(0.04, 0.03, 0.05, 0.84))
-	draw_line(Vector2(vs.x * 0.52, 60.0), Vector2(vs.x * 0.52, vs.y - 60.0), Color(0.95, 0.58, 0.22, 0.35), 2.0)
+		draw_texture_rect(title_art, Rect2(Vector2.ZERO, vs), false, Color(0.92, 0.88, 0.86, 0.86))
+	# Soft atmospheric left panel veil & drifting warm embers
+	draw_rect(Rect2(0.0, 0.0, vs.x * 0.42, vs.y), Color(0.04, 0.03, 0.05, 0.80))
+	draw_rect(Rect2(vs.x * 0.42, 0.0, vs.x * 0.10, vs.y), Color(0.04, 0.03, 0.05, 0.36))
+	for ei: int in range(18):
+		var ex: float = fmod(float(ei) * 97.0 + anim_t * (18.0 + float(ei % 4) * 7.0), vs.x)
+		var ey: float = vs.y - fmod(float(ei) * 61.0 + anim_t * (28.0 + float(ei % 5) * 9.0), vs.y)
+		var ea: float = 0.25 + 0.25 * sin(anim_t * 3.0 + float(ei))
+		draw_rect(Rect2(ex, ey, 3.0, 3.0), Color(1.0, 0.62, 0.22, ea))
 
 	var tf: Font = title_font if title_font != null else ui_font
 	if tf != null:

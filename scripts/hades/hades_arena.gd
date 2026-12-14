@@ -2,12 +2,11 @@ class_name HadesArena
 extends RefCounted
 
 # ==============================================================================
-# 《일곱 번째 불씨》 Hades-Style Isometric Chamber & Sanctuary Renderer
-# - 2:1 Isometric Octagonal/Diamond Floating Stone Chamber over Abyss
-# - Stone Pillars, Flickering Braziers, Center Rune Circle
-# - Interactive Exit Doors with Floating Next-Chamber Reward Sigils
-# - Center Reward Pedestal (Boon / Ember Heart / Pom / Gold / Shop Ferryman)
-# - Sanctuary Courtyard (Hero Altar, Mirror of Embers, Skelly Dummy, Run Gate)
+# 《일곱 번째 불씨》 Handcrafted Pixel-Art Isometric Chamber & Sanctuary
+# - Textured Pixel Stone Flagstone Floor (UV-mapped polygon, zero flat rects!)
+# - Layered Masonry Cliff Drop, Carved Archway Doors, Soft Radial Torchlight
+# - True Y-Sorted Props (Pillars, Braziers, Altars, Dummy, Ferryman)
+# - Clean Proximity-Only [E] Prompts (No floating label clutter!)
 # ==============================================================================
 
 const HALF_W: float = 760.0
@@ -20,24 +19,34 @@ var cleared: bool = true
 var reward_claimed: bool = true
 
 var poly: PackedVector2Array = PackedVector2Array()
-var pillars: Array[Dictionary] = [] # {"pos": Vector2, "r": float}
+var poly_uvs: PackedVector2Array = PackedVector2Array()
+var pillars: Array[Dictionary] = []
 var braziers: Array[Vector2] = []
-var doors: Array[Dictionary] = [] # {"pos": Vector2, "normal": Vector2, "reward_type": String, "patron_id": String, "label": String, "col": Color, "unlocked": bool}
-var hub_stations: Array[Dictionary] = [] # {"id": String, "pos": Vector2, "label": String, "sub": String, "col": Color, "r": float}
-var reward_pedestal: Dictionary = {} # {"active": bool, "pos": Vector2, "type": String, "patron_id": String, "label": String, "col": Color}
-var ferryman_npc: Dictionary = {} # {"active": bool, "pos": Vector2, "used": bool}
+var doors: Array[Dictionary] = []
+var hub_stations: Array[Dictionary] = []
+var reward_pedestal: Dictionary = {}
+var ferryman_npc: Dictionary = {}
+var floor_decals: Array[Dictionary] = [] # Persistent battle scorch marks / ash
 
-# Ambient drifting embers
 var embers: Array[Dictionary] = []
 var prop_tex: Dictionary = {}
+
+# Procedural pixel-art textures
+var floor_tex: ImageTexture = null
+var arch_tex: ImageTexture = null
+var glow_tex: ImageTexture = null
+var shadow_tex: ImageTexture = null
+var scorch_tex: ImageTexture = null
 
 func _init() -> void:
 	_build_polygon()
 	_load_props()
+	glow_tex = HadesArtForge.create_glow_texture(128)
+	shadow_tex = HadesArtForge.create_shadow_texture(64, 32)
+	scorch_tex = HadesArtForge.create_scorch_texture(64)
 	_init_embers()
 
 func _build_polygon() -> void:
-	# Clean Hades-style chamfered isometric diamond/octagon arena
 	var cx: float = HALF_W
 	var cy: float = HALF_H
 	poly = PackedVector2Array([
@@ -50,6 +59,9 @@ func _build_polygon() -> void:
 		Vector2(-cx, cy * 0.36),
 		Vector2(-cx, -cy * 0.36)
 	])
+	poly_uvs = PackedVector2Array()
+	for v: Vector2 in poly:
+		poly_uvs.append(Vector2(v.x / 256.0, v.y / 256.0))
 
 func _load_props() -> void:
 	var paths: Dictionary = {
@@ -69,38 +81,54 @@ func _load_props() -> void:
 			if r is Texture2D:
 				prop_tex[k] = r as Texture2D
 
+func _rebuild_biome_textures(seed_v: int) -> void:
+	var fl_a: Color = region.get("floor_a", Color(0.14, 0.13, 0.16)) as Color
+	var fl_b: Color = region.get("floor_b", Color(0.18, 0.16, 0.20)) as Color
+	var mortar: Color = fl_a.darkened(0.55)
+	var border_col: Color = region.get("border", Color(0.36, 0.32, 0.30)) as Color
+	var acc: Color = region.get("accent", Color(1.0, 0.52, 0.20)) as Color
+	floor_tex = HadesArtForge.create_stone_floor_texture(fl_a, fl_b, mortar, acc, seed_v)
+	arch_tex = HadesArtForge.create_archway_texture(border_col, acc)
+
 func _init_embers() -> void:
 	embers.clear()
-	for i: int in range(36):
+	for _i: int in range(32):
 		embers.append({
 			"pos": Vector2(randf_range(-HALF_W - 180.0, HALF_W + 180.0), randf_range(-HALF_H - 120.0, HALF_H + 120.0)),
-			"vel": Vector2(randf_range(-14.0, 14.0), randf_range(-42.0, -18.0)),
-			"sz": randf_range(2.0, 4.5),
+			"vel": Vector2(randf_range(-10.0, 10.0), randf_range(-34.0, -14.0)),
+			"sz": randf_range(2.0, 3.5),
 			"phase": randf_range(0.0, TAU)
 		})
+
+func add_floor_decal(pos: Vector2, scale_v: float, tint: Color = Color(1.0, 1.0, 1.0, 0.72)) -> void:
+	if floor_decals.size() >= 40:
+		floor_decals.remove_at(0)
+	floor_decals.append({"pos": pos, "sc": scale_v, "col": tint, "rot": randf_range(0.0, TAU)})
 
 func setup_hub() -> void:
 	is_hub = true
 	chamber_kind = "hub"
 	cleared = true
 	reward_claimed = true
+	floor_decals.clear()
 	region = {
 		"idx": -1,
 		"name": "잿빛 안식처",
-		"floor_a": Color(0.12, 0.10, 0.12),
-		"floor_b": Color(0.16, 0.13, 0.15),
-		"border": Color(0.46, 0.32, 0.22),
-		"abyss": Color(0.05, 0.03, 0.05),
+		"floor_a": Color(0.15, 0.13, 0.14),
+		"floor_b": Color(0.20, 0.17, 0.18),
+		"border": Color(0.42, 0.32, 0.25),
+		"abyss": Color(0.04, 0.03, 0.05),
 		"accent": Color(1.0, 0.56, 0.22)
 	}
+	_rebuild_biome_textures(101)
 	pillars = [
-		{"pos": Vector2(-420.0, -140.0), "r": 34.0},
-		{"pos": Vector2(420.0, -140.0), "r": 34.0},
-		{"pos": Vector2(-420.0, 180.0), "r": 34.0},
-		{"pos": Vector2(420.0, 180.0), "r": 34.0}
+		{"pos": Vector2(-430.0, -150.0), "r": 32.0},
+		{"pos": Vector2(430.0, -150.0), "r": 32.0},
+		{"pos": Vector2(-430.0, 180.0), "r": 32.0},
+		{"pos": Vector2(430.0, 180.0), "r": 32.0}
 	]
 	braziers = [
-		Vector2(-240.0, -340.0), Vector2(240.0, -340.0),
+		Vector2(-220.0, -340.0), Vector2(220.0, -340.0),
 		Vector2(-580.0, 0.0), Vector2(580.0, 0.0),
 		Vector2(-240.0, 340.0), Vector2(240.0, 340.0)
 	]
@@ -109,10 +137,10 @@ func setup_hub() -> void:
 	ferryman_npc = {"active": false}
 
 	hub_stations = [
-		{"id": "heroes", "pos": Vector2(-280.0, -120.0), "label": "레온의 무기고", "sub": "[E] 대검·방패 기술 및 빌드 정보", "col": Color(1.0, 0.84, 0.38), "r": 64.0},
-		{"id": "mirror", "pos": Vector2(-280.0, 130.0), "label": "불씨의 거울", "sub": "[E] 잿빛 정수 영구 강화", "col": Color(0.74, 0.44, 1.0), "r": 64.0},
-		{"id": "dummy", "pos": Vector2(270.0, 110.0), "label": "훈련 허수아비", "sub": "대검 3연격·방패·혈석 연습", "col": Color(0.86, 0.80, 0.72), "r": 32.0},
-		{"id": "start_run", "pos": Vector2(0.0, -370.0), "label": "심연으로 출발", "sub": "[E] 원정 시작", "col": Color(1.0, 0.42, 0.16), "r": 84.0}
+		{"id": "heroes", "pos": Vector2(-280.0, -110.0), "label": "무기고", "col": Color(1.0, 0.84, 0.42), "r": 64.0},
+		{"id": "mirror", "pos": Vector2(-280.0, 130.0), "label": "불씨의 거울", "col": Color(0.76, 0.46, 1.0), "r": 64.0},
+		{"id": "dummy", "pos": Vector2(270.0, 110.0), "label": "훈련 허수아비", "col": Color(0.86, 0.80, 0.72), "r": 32.0},
+		{"id": "start_run", "pos": Vector2(0.0, -385.0), "label": "심연으로 출발", "col": Color(1.0, 0.44, 0.18), "r": 84.0}
 	]
 
 func setup_chamber(reg: Dictionary, kind: String, reward_type: String, reward_patron: String, next_is_boss: bool, next_is_shop: bool, run_state: HadesRunState) -> void:
@@ -121,46 +149,47 @@ func setup_chamber(reg: Dictionary, kind: String, reward_type: String, reward_pa
 	chamber_kind = kind
 	hub_stations.clear()
 	doors.clear()
+	floor_decals.clear()
 	ferryman_npc = {"active": false}
+	_rebuild_biome_textures(200 + int(reg.get("idx", 0)) * 31 + run_state.total_chamber)
 
-	# Distinct pillar layout per chamber for tactical Hades positioning
 	pillars.clear()
 	if kind == "boss":
 		pillars = [
-			{"pos": Vector2(-360.0, -170.0), "r": 38.0},
-			{"pos": Vector2(360.0, -170.0), "r": 38.0},
-			{"pos": Vector2(-360.0, 170.0), "r": 38.0},
-			{"pos": Vector2(360.0, 170.0), "r": 38.0}
+			{"pos": Vector2(-360.0, -170.0), "r": 34.0},
+			{"pos": Vector2(360.0, -170.0), "r": 34.0},
+			{"pos": Vector2(-360.0, 170.0), "r": 34.0},
+			{"pos": Vector2(360.0, 170.0), "r": 34.0}
 		]
 	elif kind == "shop":
 		pillars = [
-			{"pos": Vector2(-430.0, 0.0), "r": 34.0},
-			{"pos": Vector2(430.0, 0.0), "r": 34.0}
+			{"pos": Vector2(-430.0, 0.0), "r": 32.0},
+			{"pos": Vector2(430.0, 0.0), "r": 32.0}
 		]
 	else:
 		var layout_id: int = randi() % 3
 		if layout_id == 0:
 			pillars = [
-				{"pos": Vector2(-260.0, -130.0), "r": 34.0},
-				{"pos": Vector2(260.0, -130.0), "r": 34.0},
-				{"pos": Vector2(-260.0, 130.0), "r": 34.0},
-				{"pos": Vector2(260.0, 130.0), "r": 34.0}
+				{"pos": Vector2(-260.0, -130.0), "r": 32.0},
+				{"pos": Vector2(260.0, -130.0), "r": 32.0},
+				{"pos": Vector2(-260.0, 130.0), "r": 32.0},
+				{"pos": Vector2(260.0, 130.0), "r": 32.0}
 			]
 		elif layout_id == 1:
 			pillars = [
-				{"pos": Vector2(0.0, -160.0), "r": 36.0},
-				{"pos": Vector2(0.0, 160.0), "r": 36.0},
-				{"pos": Vector2(-420.0, 0.0), "r": 34.0},
-				{"pos": Vector2(420.0, 0.0), "r": 34.0}
+				{"pos": Vector2(0.0, -160.0), "r": 34.0},
+				{"pos": Vector2(0.0, 160.0), "r": 34.0},
+				{"pos": Vector2(-420.0, 0.0), "r": 32.0},
+				{"pos": Vector2(420.0, 0.0), "r": 32.0}
 			]
 		else:
 			pillars = [
-				{"pos": Vector2(-320.0, -40.0), "r": 36.0},
-				{"pos": Vector2(320.0, 40.0), "r": 36.0}
+				{"pos": Vector2(-320.0, -40.0), "r": 34.0},
+				{"pos": Vector2(320.0, 40.0), "r": 34.0}
 			]
 
 	braziers = [
-		Vector2(-320.0, -355.0), Vector2(320.0, -355.0),
+		Vector2(-340.0, -350.0), Vector2(340.0, -350.0),
 		Vector2(-630.0, -120.0), Vector2(630.0, -120.0),
 		Vector2(-630.0, 120.0), Vector2(630.0, 120.0)
 	]
@@ -188,11 +217,11 @@ func _build_exit_doors(next_is_boss: bool, next_is_shop: bool, run_state: HadesR
 	doors.clear()
 	if next_is_boss:
 		doors.append({
-			"pos": Vector2(0.0, -HALF_H + 14.0),
+			"pos": Vector2(0.0, -HALF_H + 12.0),
 			"kind": "boss",
 			"reward_type": "boon",
 			"patron_id": _random_patron_id(),
-			"label": "군주의 방 (BOSS)",
+			"label": "군주의 방",
 			"col": Color(1.0, 0.24, 0.20),
 			"unlocked": unlocked
 		})
@@ -201,7 +230,7 @@ func _build_exit_doors(next_is_boss: bool, next_is_shop: bool, run_state: HadesR
 	if next_is_shop:
 		var pat_a: String = _random_patron_id()
 		doors.append({
-			"pos": Vector2(-240.0, -HALF_H + 18.0),
+			"pos": Vector2(-240.0, -HALF_H + 16.0),
 			"kind": "shop",
 			"reward_type": "shop",
 			"patron_id": "",
@@ -210,7 +239,7 @@ func _build_exit_doors(next_is_boss: bool, next_is_shop: bool, run_state: HadesR
 			"unlocked": unlocked
 		})
 		doors.append({
-			"pos": Vector2(240.0, -HALF_H + 18.0),
+			"pos": Vector2(240.0, -HALF_H + 16.0),
 			"kind": "combat",
 			"reward_type": "boon",
 			"patron_id": pat_a,
@@ -220,7 +249,6 @@ func _build_exit_doors(next_is_boss: bool, next_is_shop: bool, run_state: HadesR
 		})
 		return
 
-	# Standard Hades 2-door reward choice!
 	var opt_types: Array[String] = ["boon", "boon", "heart", "gold"]
 	if not run_state.boons.is_empty():
 		opt_types.append("pom")
@@ -230,7 +258,7 @@ func _build_exit_doors(next_is_boss: bool, next_is_shop: bool, run_state: HadesR
 	var p1: String = _random_patron_id() if t1 == "boon" else ""
 	var p2: String = _random_patron_id(p1) if t2 == "boon" else ""
 	doors.append({
-		"pos": Vector2(-240.0, -HALF_H + 18.0),
+		"pos": Vector2(-240.0, -HALF_H + 16.0),
 		"kind": "combat",
 		"reward_type": t1,
 		"patron_id": p1,
@@ -239,7 +267,7 @@ func _build_exit_doors(next_is_boss: bool, next_is_shop: bool, run_state: HadesR
 		"unlocked": unlocked
 	})
 	doors.append({
-		"pos": Vector2(240.0, -HALF_H + 18.0),
+		"pos": Vector2(240.0, -HALF_H + 16.0),
 		"kind": "combat",
 		"reward_type": t2,
 		"patron_id": p2,
@@ -258,15 +286,14 @@ func _reward_label(rtype: String, patron_id: String) -> String:
 	if rtype == "boon":
 		var pats: Dictionary = HadesData.get_patrons()
 		if pats.has(patron_id):
-			var p: Dictionary = pats[patron_id] as Dictionary
-			return str(p["name"]) + "의 은혜"
+			return str((pats[patron_id] as Dictionary)["name"]) + "의 은혜"
 		return "수호신의 은혜"
 	if rtype == "heart":
-		return "불씨의 심장 (최대HP+25)"
+		return "불씨의 심장"
 	if rtype == "pom":
-		return "힘의 석류 (은혜 강화)"
+		return "힘의 석류"
 	if rtype == "gold":
-		return "황금 보물 (+85G & 회복)"
+		return "황금 보물"
 	if rtype == "shop":
 		return "뱃사공의 상점"
 	return "다음 방"
@@ -275,8 +302,7 @@ func _reward_color(rtype: String, patron_id: String) -> Color:
 	if rtype == "boon":
 		var pats: Dictionary = HadesData.get_patrons()
 		if pats.has(patron_id):
-			var p: Dictionary = pats[patron_id] as Dictionary
-			return p["col"] as Color
+			return (pats[patron_id] as Dictionary)["col"] as Color
 		return Color(1.0, 0.85, 0.36)
 	if rtype == "heart":
 		return Color(1.0, 0.32, 0.42)
@@ -296,7 +322,7 @@ func mark_chamber_cleared() -> void:
 			"pos": Vector2(0.0, -20.0),
 			"type": "boss_clear",
 			"patron_id": _random_patron_id(),
-			"label": "군주의 불씨 수확 (회복 + 은혜)",
+			"label": "군주의 불씨",
 			"col": Color(1.0, 0.78, 0.26)
 		}
 	else:
@@ -323,7 +349,6 @@ func clamp_inside_arena(pos: Vector2, radius: float) -> Vector2:
 	p.x = clampf(p.x, -max_x, max_x)
 	p.y = clampf(p.y, -max_y, max_y)
 
-	# Chamfer corners (isometric diamond diagonals)
 	var diag_limit: float = 1.48
 	var nx: float = absf(p.x) / max_x
 	var ny: float = absf(p.y) / max_y
@@ -332,7 +357,6 @@ func clamp_inside_arena(pos: Vector2, radius: float) -> Vector2:
 		p.x = signf(p.x) * maxf(0.0, (nx - excess) * max_x)
 		p.y = signf(p.y) * maxf(0.0, (ny - excess) * max_y)
 
-	# Resolve stone pillars
 	for pl: Dictionary in pillars:
 		var pp: Vector2 = pl["pos"] as Vector2
 		var min_d: float = float(pl["r"]) + radius
@@ -357,189 +381,262 @@ func get_random_spawn_point(player_pos: Vector2, min_dist_from_player: float = 2
 			return pt
 	return Vector2(0.0, -200.0)
 
-func draw_arena(canvas: CanvasItem, anim_t: float, ui_font: Font) -> void:
-	var abyss: Color = region.get("abyss", Color(0.04, 0.04, 0.06)) as Color
-	var fl_a: Color = region.get("floor_a", Color(0.12, 0.12, 0.15)) as Color
-	var fl_b: Color = region.get("floor_b", Color(0.15, 0.15, 0.19)) as Color
+# ==============================================================================
+# LAYER 1: FLOOR, CLIFF MASONRY, DECALS & CARVED ARCHWAYS
+# ==============================================================================
+
+func draw_floor_layer(canvas: CanvasItem, anim_t: float) -> void:
+	var abyss: Color = region.get("abyss", Color(0.04, 0.03, 0.05)) as Color
 	var border_col: Color = region.get("border", Color(0.35, 0.30, 0.28)) as Color
 	var acc: Color = region.get("accent", Color(1.0, 0.52, 0.20)) as Color
 
-	# 1) Deep Abyss Void Backdrop
+	# 1) Deep Abyss Void + Subtle Warm Chasm Glow Underneath
 	canvas.draw_rect(Rect2(-2400.0, -1600.0, 4800.0, 3200.0), abyss)
+	if glow_tex != null:
+		canvas.draw_texture_rect(glow_tex, Rect2(-980.0, -640.0, 1960.0, 1280.0), false, Color(acc.r, acc.g, acc.b, 0.10))
 
-	# 2) Floating Chasm Drop-Edge (Gives 2.5D Isometric Depth!)
+	# 2) Stepped Masonry Cliff Drop beneath the floating chamber
+	var wall_col: Color = border_col.darkened(0.52)
+	var wall_hi: Color = border_col.darkened(0.32)
 	var depth_poly: PackedVector2Array = PackedVector2Array()
 	for v: Vector2 in poly:
-		depth_poly.append(v + Vector2(0.0, 46.0))
-	canvas.draw_colored_polygon(depth_poly, Color(abyss.r * 0.6 + border_col.r * 0.22, abyss.g * 0.6 + border_col.g * 0.22, abyss.b * 0.6 + border_col.b * 0.22, 1.0))
+		depth_poly.append(v + Vector2(0.0, 56.0))
+	canvas.draw_colored_polygon(depth_poly, wall_col)
+	# Vertical masonry seams along front cliff faces
+	for i: int in range(2, 6):
+		var a: Vector2 = poly[i]
+		var b: Vector2 = poly[(i + 1) % poly.size()]
+		var steps: int = 8
+		for s: int in range(1, steps):
+			var pt: Vector2 = a.lerp(b, float(s) / float(steps))
+			canvas.draw_line(pt, pt + Vector2(0.0, 54.0), abyss, 2.0)
+		canvas.draw_line(a + Vector2(0.0, 26.0), b + Vector2(0.0, 26.0), wall_hi, 1.5)
 
-	# 3) Main Stone Chamber Floor Polygon
-	canvas.draw_colored_polygon(poly, fl_a)
+	# 3) UV-Mapped Handcrafted Pixel-Art Stone Flagstone Floor!
+	if floor_tex != null:
+		var cols: PackedColorArray = PackedColorArray()
+		for _i: int in range(poly.size()):
+			cols.append(Color.WHITE)
+		canvas.draw_polygon(poly, cols, poly_uvs, floor_tex)
+	else:
+		canvas.draw_colored_polygon(poly, region.get("floor_a", Color(0.14, 0.13, 0.16)) as Color)
 
-	# 4) Crisp 2:1 Isometric Diamond Stone Tile Pattern
-	var tile_w: float = 112.0
-	var tile_h: float = 56.0
-	for gx: int in range(-9, 10):
-		for gy: int in range(-9, 10):
-			var tx: float = (float(gx) - float(gy)) * (tile_w * 0.5)
-			var ty: float = (float(gx) + float(gy)) * (tile_h * 0.5)
-			if absf(tx) > HALF_W - 44.0 or absf(ty) > HALF_H - 36.0:
-				continue
-			if (absf(tx) / HALF_W) + (absf(ty) / HALF_H) > 1.38:
-				continue
-			if ((gx + gy) & 1) == 0:
-				var dp: PackedVector2Array = PackedVector2Array([
-					Vector2(tx, ty - tile_h * 0.46),
-					Vector2(tx + tile_w * 0.46, ty),
-					Vector2(tx, ty + tile_h * 0.46),
-					Vector2(tx - tile_w * 0.46, ty)
-				])
-				canvas.draw_colored_polygon(dp, fl_b)
-
-	# 5) Center Ornamental Rune Circle
+	# 4) Subtle Center Stone Engravings
 	if prop_tex.has("magic_circle"):
 		var mc: Texture2D = prop_tex["magic_circle"] as Texture2D
-		canvas.draw_texture_rect(mc, Rect2(-130.0, -78.0, 260.0, 156.0), false, Color(acc.r, acc.g, acc.b, 0.16 + 0.05 * sin(anim_t * 2.0)))
-	else:
-		canvas.draw_arc(Vector2.ZERO, 92.0, 0.0, TAU, 48, Color(acc.r, acc.g, acc.b, 0.22), 2.0)
+		canvas.draw_texture_rect(mc, Rect2(-128.0, -76.0, 256.0, 152.0), false, Color(acc.r, acc.g, acc.b, 0.14 + 0.03 * sin(anim_t * 1.8)))
 
-	# 6) Ornate Stone Trim Outline
+	# 5) Persistent Floor Battle Decals (Scorch / Cracks / Ash)
+	if scorch_tex != null:
+		for dc: Dictionary in floor_decals:
+			var dp: Vector2 = dc["pos"] as Vector2
+			var dsz: float = 72.0 * float(dc["sc"])
+			canvas.draw_set_transform(dp, float(dc["rot"]), Vector2.ONE)
+			canvas.draw_texture_rect(scorch_tex, Rect2(-dsz * 0.5, -dsz * 0.5, dsz, dsz), false, dc["col"] as Color)
+			canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	# 6) Chiseled Stone Coping Border
 	var closed: PackedVector2Array = PackedVector2Array(poly)
 	closed.append(poly[0])
-	canvas.draw_polyline(closed, border_col, 6.0, true)
-	var inner_poly: PackedVector2Array = PackedVector2Array()
-	for v: Vector2 in poly:
-		inner_poly.append(v * 0.965)
-	inner_poly.append(inner_poly[0])
-	canvas.draw_polyline(inner_poly, Color(acc.r, acc.g, acc.b, 0.28), 2.0, true)
+	canvas.draw_polyline(closed, border_col.darkened(0.28), 8.0, false)
+	canvas.draw_polyline(closed, border_col.lightened(0.12), 2.0, false)
 
-	# 7) Flickering Braziers around perimeter
-	for bz: Vector2 in braziers:
-		var flk: float = 0.85 + 0.15 * sin(anim_t * 9.0 + bz.x * 0.05)
-		canvas.draw_circle(bz, 42.0 * flk, Color(acc.r, acc.g, acc.b, 0.14))
-		canvas.draw_circle(bz, 16.0 * flk, Color(1.0, 0.72, 0.28, 0.34))
-		if prop_tex.has("brazier"):
-			var btex: Texture2D = prop_tex["brazier"] as Texture2D
-			canvas.draw_texture_rect(btex, Rect2(bz.x - 24.0, bz.y - 34.0, 48.0, 52.0), false)
-		else:
-			canvas.draw_circle(bz, 10.0, Color(1.0, 0.54, 0.16))
-
-	# 8) Stone Cover Pillars (with Ground Contact Shadow)
-	for pl: Dictionary in pillars:
-		var pp: Vector2 = pl["pos"] as Vector2
-		var pr: float = float(pl["r"])
-		canvas.draw_circle(pp + Vector2(0.0, 10.0), pr * 1.15, Color(0.0, 0.0, 0.0, 0.42))
-		if prop_tex.has("pillar"):
-			var ptex: Texture2D = prop_tex["pillar"] as Texture2D
-			canvas.draw_texture_rect(ptex, Rect2(pp.x - pr * 1.25, pp.y - pr * 2.1, pr * 2.5, pr * 2.9), false)
-		else:
-			canvas.draw_circle(pp, pr, border_col)
-			canvas.draw_arc(pp, pr, 0.0, TAU, 24, acc, 2.5)
-
-	# 9) Exit Doors & Floating Hades Reward Sigils
+	# 7) Carved Pixel-Art Stone Archway Exit Doors
 	for d: Dictionary in doors:
-		_draw_door(canvas, d, anim_t, ui_font)
+		_draw_door(canvas, d, anim_t)
 
-	# 10) Center Reward Pedestal (when chamber cleared)
-	if bool(reward_pedestal.get("active", false)):
-		var rp: Vector2 = reward_pedestal["pos"] as Vector2
-		var rc: Color = reward_pedestal["col"] as Color
-		var bob: float = sin(anim_t * 4.2) * 7.0
-		canvas.draw_circle(rp, 56.0, Color(rc.r, rc.g, rc.b, 0.16 + 0.07 * sin(anim_t * 5.0)))
-		canvas.draw_arc(rp, 38.0, 0.0, TAU, 36, Color(rc.r, rc.g, rc.b, 0.85), 2.5)
-		# Floating diamond orb
-		var orb_p: Vector2 = rp + Vector2(0.0, -24.0 + bob)
-		var dp2: PackedVector2Array = PackedVector2Array([
-			orb_p + Vector2(0.0, -22.0),
-			orb_p + Vector2(18.0, 0.0),
-			orb_p + Vector2(0.0, 22.0),
-			orb_p + Vector2(-18.0, 0.0)
-		])
-		canvas.draw_colored_polygon(dp2, rc)
-		canvas.draw_colored_polygon(PackedVector2Array([
-			orb_p + Vector2(0.0, -11.0),
-			orb_p + Vector2(9.0, 0.0),
-			orb_p + Vector2(0.0, 11.0),
-			orb_p + Vector2(-9.0, 0.0)
-		]), Color(1.0, 0.98, 0.92, 0.90))
-		if ui_font != null:
-			var lbl: String = "[E] " + str(reward_pedestal["label"])
-			canvas.draw_string(ui_font, rp + Vector2(-115.0, -56.0 + bob * 0.5), lbl, HORIZONTAL_ALIGNMENT_CENTER, 230.0, 15, Color(1.0, 0.96, 0.86))
-
-	# 11) Ferryman Shop NPC
-	if bool(ferryman_npc.get("active", false)):
-		var fp: Vector2 = ferryman_npc["pos"] as Vector2
-		canvas.draw_circle(fp + Vector2(0.0, 18.0), 34.0, Color(0.0, 0.0, 0.0, 0.42))
-		canvas.draw_arc(fp + Vector2(0.0, 14.0), 48.0, 0.0, TAU, 32, Color(1.0, 0.82, 0.28, 0.55), 2.0)
-		if prop_tex.has("merchant"):
-			var mtex: Texture2D = prop_tex["merchant"] as Texture2D
-			canvas.draw_texture_rect(mtex, Rect2(fp.x - 42.0, fp.y - 68.0, 84.0, 96.0), false)
-		if ui_font != null:
-			canvas.draw_string(ui_font, fp + Vector2(-110.0, -78.0), "[E] 뱃사공의 상점 (보급품 구매)", HORIZONTAL_ALIGNMENT_CENTER, 220.0, 15, Color(1.0, 0.88, 0.42))
-
-	# 12) Sanctuary Hub Interactive Stations
+	# 8) Hub Start Gate Archway at North Edge
 	if is_hub:
 		for st: Dictionary in hub_stations:
-			_draw_hub_station(canvas, st, anim_t, ui_font)
+			if str(st["id"]) == "start_run":
+				_draw_hub_gate(canvas, st, anim_t)
 
-	# 13) Ambient Embers
-	for em: Dictionary in embers:
-		var ep: Vector2 = em["pos"] as Vector2
-		var esz: float = float(em["sz"])
-		var alpha: float = 0.25 + 0.22 * sin(anim_t * 3.0 + float(em["phase"]))
-		canvas.draw_circle(ep, esz, Color(acc.r, acc.g, acc.b, alpha))
-
-func _draw_door(canvas: CanvasItem, d: Dictionary, anim_t: float, ui_font: Font) -> void:
+func _draw_door(canvas: CanvasItem, d: Dictionary, anim_t: float) -> void:
 	var dp: Vector2 = d["pos"] as Vector2
 	var dc: Color = d["col"] as Color
 	var unlocked: bool = bool(d["unlocked"])
-	var gate_col: Color = dc if unlocked else Color(0.32, 0.30, 0.34)
 
-	# Arch frame
-	canvas.draw_rect(Rect2(dp.x - 54.0, dp.y - 36.0, 108.0, 44.0), Color(0.08, 0.07, 0.10))
-	canvas.draw_rect(Rect2(dp.x - 54.0, dp.y - 36.0, 108.0, 44.0), gate_col, false, 3.0)
+	if unlocked and glow_tex != null:
+		var pulse: float = 0.28 + 0.10 * sin(anim_t * 3.8)
+		canvas.draw_texture_rect(glow_tex, Rect2(dp.x - 108.0, dp.y - 96.0, 216.0, 176.0), false, Color(dc.r, dc.g, dc.b, pulse))
+
+	if arch_tex != null:
+		canvas.draw_texture_rect(arch_tex, Rect2(dp.x - 72.0, dp.y - 88.0, 144.0, 108.0), false)
 	if unlocked:
-		var pulse: float = 0.26 + 0.16 * sin(anim_t * 4.5)
-		canvas.draw_rect(Rect2(dp.x - 46.0, dp.y - 30.0, 92.0, 34.0), Color(dc.r, dc.g, dc.b, pulse))
+		# Glowing portal interior
+		canvas.draw_rect(Rect2(dp.x - 42.0, dp.y - 54.0, 84.0, 68.0), Color(dc.r, dc.g, dc.b, 0.24 + 0.12 * sin(anim_t * 4.5)))
 	else:
-		# Sealed iron bars
+		# Wrought-iron sealed portcullis bars
 		for bx: int in range(-32, 33, 16):
-			canvas.draw_line(Vector2(dp.x + float(bx), dp.y - 34.0), Vector2(dp.x + float(bx), dp.y + 6.0), Color(0.45, 0.42, 0.48), 2.5)
+			canvas.draw_line(Vector2(dp.x + float(bx), dp.y - 56.0), Vector2(dp.x + float(bx), dp.y + 12.0), Color(0.32, 0.30, 0.36), 3.0)
+		canvas.draw_line(Vector2(dp.x - 38.0, dp.y - 24.0), Vector2(dp.x + 38.0, dp.y - 24.0), Color(0.28, 0.26, 0.32), 3.0)
 
-	# Floating Reward Sigil above door
-	var bob: float = sin(anim_t * 3.2 + dp.x * 0.01) * 5.0
-	var sig_p: Vector2 = dp + Vector2(0.0, -64.0 + bob)
-	canvas.draw_circle(sig_p, 22.0, Color(0.06, 0.05, 0.08, 0.88))
-	canvas.draw_arc(sig_p, 22.0, 0.0, TAU, 24, dc, 2.5)
-	canvas.draw_circle(sig_p, 11.0, Color(dc.r, dc.g, dc.b, 0.92 if unlocked else 0.45))
-	if ui_font != null:
-		var prefix: String = "[E] " if unlocked else "(봉인) "
-		canvas.draw_string(ui_font, dp + Vector2(-120.0, -94.0 + bob * 0.4), prefix + str(d["label"]), HORIZONTAL_ALIGNMENT_CENTER, 240.0, 14, Color(1.0, 0.96, 0.88) if unlocked else Color(0.62, 0.60, 0.66))
+	# Clean floating patron/reward crest gem above archway (NO noisy text unless close!)
+	var bob: float = sin(anim_t * 2.8 + dp.x * 0.01) * 4.0
+	var sig_p: Vector2 = dp + Vector2(0.0, -104.0 + bob)
+	if glow_tex != null:
+		canvas.draw_texture_rect(glow_tex, Rect2(sig_p.x - 32.0, sig_p.y - 32.0, 64.0, 64.0), false, Color(dc.r, dc.g, dc.b, 0.45 if unlocked else 0.18))
+	canvas.draw_colored_polygon(PackedVector2Array([
+		sig_p + Vector2(0.0, -15.0), sig_p + Vector2(12.0, 0.0), sig_p + Vector2(0.0, 15.0), sig_p + Vector2(-12.0, 0.0)
+	]), dc if unlocked else dc.darkened(0.45))
+	canvas.draw_colored_polygon(PackedVector2Array([
+		sig_p + Vector2(0.0, -7.0), sig_p + Vector2(6.0, 0.0), sig_p + Vector2(0.0, 7.0), sig_p + Vector2(-6.0, 0.0)
+	]), Color(1.0, 0.96, 0.90, 0.90 if unlocked else 0.40))
 
-func _draw_hub_station(canvas: CanvasItem, st: Dictionary, anim_t: float, ui_font: Font) -> void:
+func _draw_hub_gate(canvas: CanvasItem, st: Dictionary, anim_t: float) -> void:
 	var sp: Vector2 = st["pos"] as Vector2
 	var sc: Color = st["col"] as Color
-	var sid: String = str(st["id"])
-	var pulse: float = 0.65 + 0.25 * sin(anim_t * 3.0)
+	if glow_tex != null:
+		var pulse: float = 0.34 + 0.12 * sin(anim_t * 3.2)
+		canvas.draw_texture_rect(glow_tex, Rect2(sp.x - 140.0, sp.y - 110.0, 280.0, 210.0), false, Color(sc.r, sc.g, sc.b, pulse))
+	if arch_tex != null:
+		canvas.draw_texture_rect(arch_tex, Rect2(sp.x - 86.0, sp.y - 102.0, 172.0, 128.0), false)
+	canvas.draw_rect(Rect2(sp.x - 50.0, sp.y - 62.0, 100.0, 80.0), Color(sc.r, sc.g, sc.b, 0.28 + 0.10 * sin(anim_t * 4.0)))
 
-	if sid == "start_run":
-		canvas.draw_rect(Rect2(sp.x - 86.0, sp.y - 44.0, 172.0, 56.0), Color(0.09, 0.05, 0.06))
-		canvas.draw_rect(Rect2(sp.x - 86.0, sp.y - 44.0, 172.0, 56.0), sc, false, 3.5)
-		canvas.draw_rect(Rect2(sp.x - 76.0, sp.y - 36.0, 152.0, 42.0), Color(sc.r, sc.g, sc.b, 0.22 * pulse))
-	elif sid == "dummy":
-		canvas.draw_circle(sp + Vector2(0.0, 12.0), 26.0, Color(0.0, 0.0, 0.0, 0.40))
-		if prop_tex.has("dummy"):
-			var dtex: Texture2D = prop_tex["dummy"] as Texture2D
-			canvas.draw_texture_rect(dtex, Rect2(sp.x - 36.0, sp.y - 56.0, 72.0, 82.0), false)
+# ==============================================================================
+# LAYER 2: Y-SORTABLE PROPS & LIGHT OVERLAY + PROXIMITY PROMPT
+# ==============================================================================
+
+func get_y_sort_items() -> Array[Dictionary]:
+	var items: Array[Dictionary] = []
+	for pl: Dictionary in pillars:
+		var pp: Vector2 = pl["pos"] as Vector2
+		items.append({"y": pp.y, "kind": "pillar", "data": pl})
+	for bz: Vector2 in braziers:
+		items.append({"y": bz.y, "kind": "brazier", "data": bz})
+	if bool(reward_pedestal.get("active", false)):
+		items.append({"y": (reward_pedestal["pos"] as Vector2).y, "kind": "pedestal", "data": reward_pedestal})
+	if bool(ferryman_npc.get("active", false)):
+		items.append({"y": (ferryman_npc["pos"] as Vector2).y, "kind": "ferryman", "data": ferryman_npc})
+	if is_hub:
+		for st: Dictionary in hub_stations:
+			if str(st["id"]) != "start_run":
+				items.append({"y": (st["pos"] as Vector2).y, "kind": "hub_station", "data": st})
+	return items
+
+func draw_y_sort_item(canvas: CanvasItem, item: Dictionary, anim_t: float, dummy_shake: Vector2, dummy_flash: float) -> void:
+	var k: String = str(item["kind"])
+	if k == "pillar":
+		var pl: Dictionary = item["data"] as Dictionary
+		var pp: Vector2 = pl["pos"] as Vector2
+		var pr: float = float(pl["r"])
+		if shadow_tex != null:
+			canvas.draw_texture_rect(shadow_tex, Rect2(pp.x - pr * 1.45, pp.y - pr * 0.35, pr * 2.9, pr * 1.35), false)
+		if prop_tex.has("pillar"):
+			var ptex: Texture2D = prop_tex["pillar"] as Texture2D
+			canvas.draw_texture_rect(ptex, Rect2(pp.x - pr * 1.45, pp.y - pr * 3.1, pr * 2.9, pr * 3.6), false)
+	elif k == "brazier":
+		var bz: Vector2 = item["data"] as Vector2
+		if shadow_tex != null:
+			canvas.draw_texture_rect(shadow_tex, Rect2(bz.x - 28.0, bz.y - 6.0, 56.0, 26.0), false)
+		if prop_tex.has("brazier"):
+			var btex: Texture2D = prop_tex["brazier"] as Texture2D
+			canvas.draw_texture_rect(btex, Rect2(bz.x - 26.0, bz.y - 44.0, 52.0, 58.0), false)
+	elif k == "pedestal":
+		var rp: Vector2 = reward_pedestal["pos"] as Vector2
+		var rc: Color = reward_pedestal["col"] as Color
+		var bob: float = sin(anim_t * 3.8) * 6.0
+		if glow_tex != null:
+			canvas.draw_texture_rect(glow_tex, Rect2(rp.x - 90.0, rp.y - 90.0, 180.0, 160.0), false, Color(rc.r, rc.g, rc.b, 0.34 + 0.10 * sin(anim_t * 4.5)))
+		if shadow_tex != null:
+			canvas.draw_texture_rect(shadow_tex, Rect2(rp.x - 32.0, rp.y - 8.0, 64.0, 28.0), false)
+		var orb_p: Vector2 = rp + Vector2(0.0, -28.0 + bob)
+		canvas.draw_colored_polygon(PackedVector2Array([
+			orb_p + Vector2(0.0, -20.0), orb_p + Vector2(15.0, 0.0), orb_p + Vector2(0.0, 20.0), orb_p + Vector2(-15.0, 0.0)
+		]), rc)
+		canvas.draw_colored_polygon(PackedVector2Array([
+			orb_p + Vector2(0.0, -10.0), orb_p + Vector2(7.0, 0.0), orb_p + Vector2(0.0, 10.0), orb_p + Vector2(-7.0, 0.0)
+		]), Color(1.0, 0.98, 0.92, 0.92))
+	elif k == "ferryman":
+		var fp: Vector2 = ferryman_npc["pos"] as Vector2
+		if shadow_tex != null:
+			canvas.draw_texture_rect(shadow_tex, Rect2(fp.x - 36.0, fp.y - 4.0, 72.0, 30.0), false)
+		if prop_tex.has("merchant"):
+			var mtex: Texture2D = prop_tex["merchant"] as Texture2D
+			canvas.draw_texture_rect(mtex, Rect2(fp.x - 42.0, fp.y - 78.0, 84.0, 96.0), false)
+	elif k == "hub_station":
+		var st: Dictionary = item["data"] as Dictionary
+		var sp: Vector2 = st["pos"] as Vector2
+		var sc: Color = st["col"] as Color
+		var sid: String = str(st["id"])
+		if shadow_tex != null:
+			canvas.draw_texture_rect(shadow_tex, Rect2(sp.x - 34.0, sp.y - 6.0, 68.0, 28.0), false)
+		if sid == "dummy":
+			var dp: Vector2 = sp + dummy_shake
+			var mod: Color = Color(1.8, 1.8, 1.8, 1.0) if dummy_flash > 0.0 else Color.WHITE
+			if prop_tex.has("dummy"):
+				var dtex: Texture2D = prop_tex["dummy"] as Texture2D
+				canvas.draw_texture_rect(dtex, Rect2(dp.x - 38.0, dp.y - 68.0, 76.0, 84.0), false, mod)
 		else:
-			canvas.draw_circle(sp, 22.0, sc)
-	else:
-		canvas.draw_circle(sp, 44.0, Color(sc.r, sc.g, sc.b, 0.14 * pulse))
-		canvas.draw_arc(sp, 44.0, 0.0, TAU, 32, Color(sc.r, sc.g, sc.b, 0.72), 2.5)
-		if prop_tex.has("monument"):
-			var mtex: Texture2D = prop_tex["monument"] as Texture2D
-			canvas.draw_texture_rect(mtex, Rect2(sp.x - 32.0, sp.y - 56.0, 64.0, 76.0), false)
+			if glow_tex != null:
+				canvas.draw_texture_rect(glow_tex, Rect2(sp.x - 68.0, sp.y - 78.0, 136.0, 128.0), false, Color(sc.r, sc.g, sc.b, 0.24 + 0.08 * sin(anim_t * 2.8)))
+			if prop_tex.has("monument"):
+				var mtex: Texture2D = prop_tex["monument"] as Texture2D
+				canvas.draw_texture_rect(mtex, Rect2(sp.x - 34.0, sp.y - 66.0, 68.0, 80.0), false)
 
-	if ui_font != null:
-		canvas.draw_string(ui_font, sp + Vector2(-120.0, -78.0), str(st["label"]), HORIZONTAL_ALIGNMENT_CENTER, 240.0, 16, sc)
-		canvas.draw_string(ui_font, sp + Vector2(-120.0, -58.0), str(st["sub"]), HORIZONTAL_ALIGNMENT_CENTER, 240.0, 12, Color(0.86, 0.84, 0.88))
+func draw_lighting_and_prompts(canvas: CanvasItem, player_pos: Vector2, anim_t: float, ui_font: Font) -> void:
+	var acc: Color = region.get("accent", Color(1.0, 0.56, 0.22)) as Color
+
+	# Warm radial torchlight pools over braziers & drifting ambient embers
+	if glow_tex != null:
+		for bz: Vector2 in braziers:
+			var flk: float = 0.90 + 0.10 * sin(anim_t * 8.5 + bz.x * 0.05)
+			var gs: float = 210.0 * flk
+			canvas.draw_texture_rect(glow_tex, Rect2(bz.x - gs * 0.5, bz.y - gs * 0.5 - 16.0, gs, gs), false, Color(1.0, 0.62, 0.24, 0.22))
+
+	for em: Dictionary in embers:
+		var ep: Vector2 = em["pos"] as Vector2
+		var esz: float = float(em["sz"])
+		var alpha: float = 0.20 + 0.18 * sin(anim_t * 2.8 + float(em["phase"]))
+		canvas.draw_rect(Rect2(ep.x, ep.y, esz, esz), Color(acc.r, acc.g, acc.b, alpha))
+
+	# CLEAN PROXIMITY-ONLY [E] PROMPT (only for the nearest interactable within 148px!)
+	if ui_font == null:
+		return
+	var best_pos: Vector2 = Vector2.ZERO
+	var best_lbl: String = ""
+	var best_col: Color = Color(1.0, 0.88, 0.56)
+	var best_d: float = 152.0
+
+	if is_hub:
+		for st: Dictionary in hub_stations:
+			if str(st["id"]) == "dummy":
+				continue
+			var sp: Vector2 = st["pos"] as Vector2
+			var d: float = player_pos.distance_to(sp)
+			if d < best_d:
+				best_d = d
+				best_pos = sp + Vector2(0.0, -90.0)
+				best_lbl = str(st["label"])
+				best_col = st["col"] as Color
+	if bool(ferryman_npc.get("active", false)):
+		var fp: Vector2 = ferryman_npc["pos"] as Vector2
+		var df: float = player_pos.distance_to(fp)
+		if df < best_d:
+			best_d = df
+			best_pos = fp + Vector2(0.0, -96.0)
+			best_lbl = "뱃사공의 상점"
+			best_col = Color(1.0, 0.84, 0.34)
+	if bool(reward_pedestal.get("active", false)):
+		var rp: Vector2 = reward_pedestal["pos"] as Vector2
+		var dr: float = player_pos.distance_to(rp)
+		if dr < best_d:
+			best_d = dr
+			best_pos = rp + Vector2(0.0, -68.0)
+			best_lbl = str(reward_pedestal["label"])
+			best_col = reward_pedestal["col"] as Color
+	for dr_item: Dictionary in doors:
+		var dp: Vector2 = dr_item["pos"] as Vector2
+		var dd: float = player_pos.distance_to(dp)
+		if dd < best_d:
+			best_d = dd
+			best_pos = dp + Vector2(0.0, -124.0)
+			best_lbl = str(dr_item["label"]) if bool(dr_item["unlocked"]) else (str(dr_item["label"]) + " (봉인)")
+			best_col = dr_item["col"] as Color if bool(dr_item["unlocked"]) else Color(0.62, 0.60, 0.66)
+
+	if best_lbl != "":
+		var pw: float = 166.0
+		var pr: Rect2 = Rect2(best_pos.x - pw * 0.5, best_pos.y - 20.0, pw, 30.0)
+		canvas.draw_rect(pr, Color(0.05, 0.04, 0.07, 0.90))
+		canvas.draw_rect(pr, Color(best_col.r, best_col.g, best_col.b, 0.72), false, 1.5)
+		canvas.draw_string(ui_font, Vector2(pr.position.x + 8.0, pr.position.y + 20.0), "[E] " + best_lbl, HORIZONTAL_ALIGNMENT_CENTER, pw - 16.0, 14, Color(0.98, 0.95, 0.88))
