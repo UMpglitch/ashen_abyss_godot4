@@ -92,7 +92,7 @@ static func setup_post_processing(host: Node) -> Dictionary:
 
 	var sh: Shader = Shader.new()
 	sh.code = """shader_type canvas_item;
-uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
 uniform float impact_burst = 0.0;
 uniform float low_hp_pulse = 0.0;
 uniform float vignette_amt = 0.34;

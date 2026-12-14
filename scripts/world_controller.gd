@@ -3426,7 +3426,7 @@ func _veil_hero_q_skill(e: Dictionary, dir: Vector2, hid_v: String) -> void:
 	_play_sfx("crit")
 	dmg_texts.append({"pos": epos + Vector2(-36.0, -52.0), "txt": "영웅 비기 [Q]!", "col": Color(1.0, 0.86, 0.34), "size": 17, "life": 0.90, "max_life": 0.90})
 	if hid_v == "paladin" or hid_v == "cleric":
-		telegraphs.append({"pos": player_pos, "r": 78.0, "t": 0.72, "max_t": 0.72, "atk": atk_v * 1.35, "col": Color(1.0, 0.88, 0.36)})
+		telegraphs.append({"pos": player_pos, "r": 78.0, "t": 0.72, "max_t": 0.72, "dmg": int(roundf(atk_v * 1.35)), "col": Color(1.0, 0.88, 0.36)})
 		_spawn_light_pillar(epos, 54.0, Color(1.0, 0.90, 0.42), 0.38)
 	elif hid_v == "berserker":
 		e["vel"] = dir * 500.0
@@ -4982,7 +4982,7 @@ func _update_tavern_practice_projectiles(dt: float) -> void:
 		pr["life"] = float(pr["life"]) - dt
 		var p_pos: Vector2 = pr["pos"] as Vector2
 		if p_pos.distance_to(dummy_pos) < 30.0 + float(pr["r"]):
-			_hit_training_dummy(float(pr["dmg"]), bool(pr["crit"]), bool(pr.get("omega", false)))
+			_hit_training_dummy(float(pr.get("dmg", 0.0)), bool(pr.get("crit", false)), bool(pr.get("omega", false)))
 			projectiles.remove_at(i)
 			continue
 		if float(pr["life"]) <= 0.0 or p_pos.x < 40.0 or p_pos.x > 1240.0 or p_pos.y < 40.0 or p_pos.y > 680.0:
@@ -5634,7 +5634,7 @@ func _update_dungeon(dt: float) -> void:
 				if p_pos_c.distance_to(en["pos"] as Vector2) < float(en["r"]) + float(pr["r"]):
 					if bool(pr.get("arrow", false)) or bool(pr.get("omega", false)):
 						_spawn_star_flare(p_pos_c, pr["col"] as Color, 32.0 if bool(pr.get("omega", false)) else 22.0, 0.18)
-					_hit_enemy(j, float(pr["dmg"]), bool(pr["crit"]), bool(pr.get("omega", false)))
+					_hit_enemy(j, float(pr.get("dmg", 0.0)), bool(pr.get("crit", false)), bool(pr.get("omega", false)))
 					var pierce_left: int = int(pr.get("pierce", 0))
 					if pierce_left > 0:
 						pr["pierce"] = pierce_left - 1
@@ -5704,7 +5704,7 @@ func _update_dungeon(dt: float) -> void:
 			_spawn_fx(tg["pos"] as Vector2, tg["col"] as Color, float(tg["r"]))
 			var tg_pos: Vector2 = tg["pos"] as Vector2
 			var tg_r: float = float(tg["r"])
-			var tg_dmg: int = int(tg["dmg"])
+			var tg_dmg: int = int(tg.get("dmg", tg.get("atk", 0)))
 			telegraphs.remove_at(i)
 			if tg_pos.distance_to(player_pos) < tg_r + PLAYER_R:
 				if dnd_action.z >= 38.0:
@@ -7069,7 +7069,7 @@ func _execute_dnd_ring_use() -> void:
 				var dd: Vector2 = cast_dir.rotated(float(dk) * 0.14)
 				projectiles.append({
 					"pos": player_pos + dd * 22.0, "vel": dd * 780.0, "dmg": GameState.atk * 1.05 * ring_m,
-					"r": 10.0, "col": Color(0.88, 0.94, 1.0), "life": 1.1, "pierce": 2, "kind": "dagger"
+					"crit": false, "r": 10.0, "col": Color(0.88, 0.94, 1.0), "life": 1.1, "pierce": 2, "kind": "dagger"
 				})
 			_spawn_star_flare(player_pos + cast_dir * 20.0, Color(0.92, 0.96, 1.0), 22.0, 0.14)
 		"oil":
@@ -7257,7 +7257,7 @@ func _on_guild_striker_fire(st: Dictionary) -> void:
 				var ad: Vector2 = Vector2(sf, 0.16 + float(ai) * 0.11).normalized()
 				projectiles.append({
 					"pos": sp + Vector2(0.0, -48.0), "vel": ad * 820.0, "dmg": GameState.atk * 0.92,
-					"r": 11.0, "col": scol, "life": 1.0, "pierce": 2, "kind": "arrow"
+					"crit": false, "r": 11.0, "col": scol, "life": 1.0, "pierce": 2, "kind": "arrow"
 				})
 		"mage":
 			_play_sfx("fire_meteor")

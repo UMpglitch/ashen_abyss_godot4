@@ -1,0 +1,65 @@
+name: Build and Deploy Web (GitHub Pages)
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.8-stable"
+  GODOT_TEMPLATE_DIR: "4.8.stable"
+
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Godot 4.8 and Web Export Templates
+        run: |
+          set -e
+          mkdir -p /tmp/godot "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
+          curl -fSL -o /tmp/godot/godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -q /tmp/godot/godot.zip -d /tmp/godot
+          mv /tmp/godot/Godot_v${GODOT_VERSION}_linux.x86_64 /tmp/godot/godot
+          chmod +x /tmp/godot/godot
+
+          curl -fSL -o /tmp/godot/templates.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          unzip -q -j /tmp/godot/templates.tpz "templates/web_nothreads_release.zip" "templates/web_nothreads_debug.zip" "templates/version.txt" -d "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
+          rm -f /tmp/godot/godot.zip /tmp/godot/templates.tpz
+
+      - name: Import and Export Web Build
+        run: |
+          set -e
+          mkdir -p builds/web
+          /tmp/godot/godot --headless --import --path .
+          /tmp/godot/godot --headless --path . --export-release "Web" builds/web/index.html
+          touch builds/web/.nojekyll
+          ls -lh builds/web
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: builds/web
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
