@@ -27,6 +27,7 @@ var hub_stations: Array[Dictionary] = []
 var reward_pedestal: Dictionary = {}
 var ferryman_npc: Dictionary = {}
 var floor_decals: Array[Dictionary] = [] # Persistent battle scorch marks / ash
+var biome_scatter: Array[Dictionary] = [] # Organic biome floor tufts, pebbles, runes, snow/magma flecks
 
 var embers: Array[Dictionary] = []
 var prop_tex: Dictionary = {}
@@ -61,7 +62,7 @@ func _build_polygon() -> void:
 	])
 	poly_uvs = PackedVector2Array()
 	for v: Vector2 in poly:
-		poly_uvs.append(Vector2(v.x / 256.0, v.y / 256.0))
+		poly_uvs.append(Vector2(v.x / 512.0, v.y / 512.0))
 
 func _load_props() -> void:
 	var paths: Dictionary = {
@@ -87,8 +88,24 @@ func _rebuild_biome_textures(seed_v: int) -> void:
 	var mortar: Color = fl_a.darkened(0.55)
 	var border_col: Color = region.get("border", Color(0.36, 0.32, 0.30)) as Color
 	var acc: Color = region.get("accent", Color(1.0, 0.52, 0.20)) as Color
-	floor_tex = HadesArtForge.create_stone_floor_texture(fl_a, fl_b, mortar, acc, seed_v)
+	var bidx: int = int(region.get("idx", -1))
+	floor_tex = HadesArtForge.create_stone_floor_texture(fl_a, fl_b, mortar, acc, seed_v, bidx)
 	arch_tex = HadesArtForge.create_archway_texture(border_col, acc)
+	_build_biome_scatter(bidx)
+
+func _build_biome_scatter(bidx: int) -> void:
+	biome_scatter.clear()
+	for _i: int in range(42):
+		var pt: Vector2 = Vector2(randf_range(-HALF_W * 0.84, HALF_W * 0.84), randf_range(-HALF_H * 0.78, HALF_H * 0.78))
+		if (absf(pt.x) / HALF_W) + (absf(pt.y) / HALF_H) > 1.34:
+			continue
+		var kind: int = randi() % 3
+		biome_scatter.append({
+			"pos": pt,
+			"kind": kind,
+			"sz": randf_range(5.0, 12.0),
+			"bidx": bidx
+		})
 
 func _init_embers() -> void:
 	embers.clear()
@@ -421,7 +438,36 @@ func draw_floor_layer(canvas: CanvasItem, anim_t: float) -> void:
 	else:
 		canvas.draw_colored_polygon(poly, region.get("floor_a", Color(0.14, 0.13, 0.16)) as Color)
 
-	# 4) Subtle Center Stone Engravings
+	# 4) Organic Biome Floor Details (forest moss/leaves, crypt pebbles, snow drifts, volcanic embers)
+	for sc_d: Dictionary in biome_scatter:
+		var sp_b: Vector2 = sc_d["pos"] as Vector2
+		var b_i: int = int(sc_d["bidx"])
+		var s_sz: float = float(sc_d["sz"])
+		var k_i: int = int(sc_d["kind"])
+		if b_i == 0:
+			# Whispering Forest: moss clusters & fallen amber/emerald leaves
+			if k_i == 0:
+				canvas.draw_rect(Rect2(sp_b.x - s_sz, sp_b.y - s_sz * 0.5, s_sz * 2.0, s_sz), Color(0.15, 0.30, 0.14, 0.55))
+				canvas.draw_rect(Rect2(sp_b.x - s_sz * 0.5, sp_b.y - s_sz * 0.8, s_sz, s_sz * 0.6), Color(0.24, 0.44, 0.20, 0.52))
+			elif k_i == 1:
+				canvas.draw_rect(Rect2(sp_b.x, sp_b.y, 4.0, 3.0), Color(0.46, 0.64, 0.26, 0.62))
+				canvas.draw_rect(Rect2(sp_b.x + 7.0, sp_b.y - 4.0, 3.0, 3.0), Color(0.68, 0.48, 0.22, 0.55))
+			else:
+				canvas.draw_rect(Rect2(sp_b.x - 4.0, sp_b.y - 2.0, 8.0, 4.0), Color(0.22, 0.26, 0.22, 0.52))
+		elif b_i == 1:
+			# Ashen Graveyard: pale pebbles & faint violet rune dust
+			canvas.draw_rect(Rect2(sp_b.x, sp_b.y, s_sz * 0.8, s_sz * 0.4), Color(0.32, 0.30, 0.38, 0.45) if k_i != 2 else Color(0.58, 0.38, 0.88, 0.30))
+		elif b_i == 3:
+			# Snow Temple: crisp snow patch drifts
+			canvas.draw_rect(Rect2(sp_b.x - s_sz, sp_b.y - s_sz * 0.4, s_sz * 2.2, s_sz * 0.8), Color(0.56, 0.72, 0.84, 0.26))
+		elif b_i == 4:
+			# Dragon's Heart: glowing magma fissure flecks
+			canvas.draw_rect(Rect2(sp_b.x, sp_b.y, s_sz * 1.1, 3.0), Color(0.95, 0.32, 0.10, 0.42) if k_i == 0 else Color(0.28, 0.14, 0.12, 0.50))
+		else:
+			# Sanctuary & Fortress: weathered stone rubble & ember specks
+			canvas.draw_rect(Rect2(sp_b.x, sp_b.y, s_sz * 0.7, s_sz * 0.4), Color(0.28, 0.24, 0.24, 0.42))
+
+	# 4b) Subtle Center Stone Engravings
 	if prop_tex.has("magic_circle"):
 		var mc: Texture2D = prop_tex["magic_circle"] as Texture2D
 		canvas.draw_texture_rect(mc, Rect2(-128.0, -76.0, 256.0, 152.0), false, Color(acc.r, acc.g, acc.b, 0.14 + 0.03 * sin(anim_t * 1.8)))

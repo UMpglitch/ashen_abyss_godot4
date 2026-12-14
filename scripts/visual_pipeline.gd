@@ -87,7 +87,7 @@ static func setup_post_processing(host: Node) -> Dictionary:
 
 	# 2) 상업용 화면 후처리 셰이더 (필름 비네팅 · 저체력 진홍 심장박동 · 강타 RGB 색수차 · 스테이지 색감 그레이딩)
 	var post_layer: CanvasLayer = CanvasLayer.new()
-	post_layer.layer = 30
+	post_layer.layer = 5
 	host.add_child(post_layer)
 
 	var sh: Shader = Shader.new()

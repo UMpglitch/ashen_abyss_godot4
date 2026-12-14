@@ -2,10 +2,11 @@ class_name HadesArtForge
 extends RefCounted
 
 # ==============================================================================
-# 《일곱 번째 불씨》 Handcrafted 16-bit Pixel-Art Procedural Texture Forge
-# - Zero AI blur / Zero flat vector shapes — crisp pixel-art stone flagstones,
-#   masonry cliff walls, carved stone archways, soft radial torchlight, ground
-#   shadows, and persistent battle scorch decals that match the pixel sprites.
+# 《일곱 번째 불씨》 Handcrafted 16-bit Pixel-Art Biome Texture Forge
+# - 256x256 (512px world tile) organic weathered flagstones with low-contrast
+#   seams & per-biome organic details (forest moss/soil, crypt ash, obsidian
+#   ember veins, frost rime, volcanic fissures) — zero harsh brick grid!
+# - Weathered Gothic Stone Archways, Deep Ground Shadows, Radial Torchlight
 # ==============================================================================
 
 static func _hash2(x: int, y: int, seed_v: int) -> float:
@@ -14,61 +15,76 @@ static func _hash2(x: int, y: int, seed_v: int) -> float:
 	n = n ^ (n >> 16)
 	return float(n & 0xffff) / 65535.0
 
-static func create_stone_floor_texture(base_col: Color, alt_col: Color, mortar_col: Color, accent_col: Color, seed_v: int) -> ImageTexture:
-	# 128x128 crisp pixel-art medieval flagstone texture (tiled at 2x = 256px world tiles)
-	var sz: int = 128
+static func _smooth_noise(fx: float, fy: float, seed_v: int) -> float:
+	var ix: int = int(floor(fx))
+	var iy: int = int(floor(fy))
+	var tx: float = fx - float(ix)
+	var ty: float = fy - float(iy)
+	tx = tx * tx * (3.0 - 2.0 * tx)
+	ty = ty * ty * (3.0 - 2.0 * ty)
+	var a: float = _hash2(ix & 31, iy & 31, seed_v)
+	var b: float = _hash2((ix + 1) & 31, iy & 31, seed_v)
+	var c: float = _hash2(ix & 31, (iy + 1) & 31, seed_v)
+	var d: float = _hash2((ix + 1) & 31, (iy + 1) & 31, seed_v)
+	return lerpf(lerpf(a, b, tx), lerpf(c, d, tx), ty)
+
+static func create_stone_floor_texture(base_col: Color, alt_col: Color, mortar_col: Color, accent_col: Color, seed_v: int, biome_idx: int = -1) -> ImageTexture:
+	# 256x256 seamless organic dungeon ground texture (tiled at 2x = 512px world scale)
+	var sz: int = 256
 	var img: Image = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
-	img.fill(mortar_col)
+	var soft_mortar: Color = base_col.lerp(mortar_col, 0.42)
+	var hi_tint: Color = alt_col.lightened(0.08)
 
-	# Irregular interlocking stone slabs (hand-laid medieval dungeon floor feel)
-	var slabs: Array[Rect2i] = [
-		Rect2i(1, 1, 40, 30), Rect2i(43, 1, 52, 30), Rect2i(97, 1, 30, 30),
-		Rect2i(1, 33, 28, 30), Rect2i(31, 33, 46, 30), Rect2i(79, 33, 48, 30),
-		Rect2i(1, 65, 50, 30), Rect2i(53, 65, 38, 30), Rect2i(93, 65, 34, 30),
-		Rect2i(1, 97, 34, 30), Rect2i(37, 97, 54, 30), Rect2i(93, 97, 34, 30)
-	]
+	# 1) Organic base ground variation (mossy forest earth / weathered stone / frost / lava basalt)
+	for py: int in range(sz):
+		for px: int in range(sz):
+			var n1: float = _smooth_noise(float(px) / 32.0, float(py) / 32.0, seed_v)
+			var n2: float = _smooth_noise(float(px) / 12.0, float(py) / 12.0, seed_v + 17)
+			var fine: float = _hash2(px, py, seed_v + 53)
+			var blend: float = clampf(n1 * 0.65 + n2 * 0.35, 0.0, 1.0)
+			var c: Color = base_col.lerp(alt_col, blend)
 
-	for s_i: int in range(slabs.size()):
-		var r: Rect2i = slabs[s_i]
-		var tone_mix: float = _hash2(s_i, seed_v, 7)
-		var slab_col: Color = base_col.lerp(alt_col, tone_mix)
-		var hi_col: Color = slab_col.lightened(0.14)
-		var sh_col: Color = slab_col.darkened(0.22)
-		var has_crack: bool = _hash2(s_i, seed_v, 19) > 0.58
-		var crack_x: int = r.position.x + int(r.size.x * (0.25 + 0.5 * _hash2(s_i, 3, seed_v)))
+			# Subtle pixel grain dithering
+			if fine > 0.88:
+				c = c.lightened(0.04)
+			elif fine < 0.12:
+				c = c.darkened(0.05)
 
-		for py: int in range(r.position.y, r.position.y + r.size.y):
-			for px: int in range(r.position.x, r.position.x + r.size.x):
-				var lx: int = px - r.position.x
-				var ly: int = py - r.position.y
-				# Chipped corner pixels for weathered stone silhouette
-				if (lx == 0 or lx == r.size.x - 1) and (ly == 0 or ly == r.size.y - 1):
-					continue
-				var c: Color = slab_col
-				# Top/left subtle chisel bevel highlight
-				if ly == 0 or lx == 0:
-					c = hi_col
-				elif ly == r.size.y - 1 or lx == r.size.x - 1:
-					c = sh_col
+			# Soft irregular flagstone seams (much softer than harsh black brick grids!)
+			var row: int = int(py / 32)
+			var off_x: int = ((row * 19) % 48)
+			var sx: int = (px + off_x) % 64
+			var sy: int = py % 32
+			var wobble: int = int((n2 - 0.5) * 3.0)
+			var on_seam: bool = (absi(sy + wobble) <= 1) or (absi(sx + wobble) <= 1)
+			if on_seam:
+				# Forest biome (0) blends mossy dirt into seams; Volcano (4) hints warm ember ash
+				if biome_idx == 0 and n1 > 0.48:
+					c = c.lerp(Color(0.14, 0.24, 0.13), 0.55)
+				elif biome_idx == 4 and n1 > 0.66:
+					c = c.lerp(Color(0.72, 0.22, 0.08), 0.45)
 				else:
-					# Subtle pixel stone grain dithering
-					var grain: float = _hash2(px, py, seed_v + 41)
-					if grain > 0.86:
-						c = slab_col.lightened(0.06)
-					elif grain < 0.14:
-						c = slab_col.darkened(0.08)
+					c = c.lerp(soft_mortar, 0.58)
+			elif sy == 2 or sx == 2:
+				c = c.lerp(hi_tint, 0.18)
 
-				# Organic stone crack
-				if has_crack and ly > 3 and ly < r.size.y - 4:
-					var wobble: int = int(sin(float(ly) * 0.45 + float(s_i)) * 2.0)
-					if px == crack_x + wobble:
-						c = mortar_col.lerp(sh_col, 0.35)
+			# Biome organic ground patches (breaks mechanical repetition completely!)
+			if biome_idx == 0 and n1 > 0.68 and n2 > 0.45:
+				# Whispering Forest: lush dark-forest moss & soil patches
+				c = c.lerp(Color(0.11, 0.20, 0.12), (n1 - 0.68) * 1.9)
+				if fine > 0.94:
+					c = c.lerp(accent_col, 0.38)
+			elif biome_idx == 1 and n1 > 0.72:
+				# Ashen Graveyard: pale bone-ash dust drifts
+				c = c.lerp(Color(0.20, 0.18, 0.25), 0.35)
+			elif biome_idx == 3 and n1 > 0.62:
+				# Snow Temple: frosted snow drifts over temple stone
+				c = c.lerp(Color(0.24, 0.31, 0.38), (n1 - 0.62) * 1.4)
+			elif biome_idx == 4 and n1 > 0.78 and n2 > 0.58:
+				# Dragon's Heart: subtle glowing magma crust veins
+				c = c.lerp(Color(0.68, 0.18, 0.08), 0.32)
 
-				# Sparse biome moss / ember dust near mortar edges
-				if (ly <= 2 or ly >= r.size.y - 3) and _hash2(px, py, seed_v + 99) > 0.92:
-					c = c.lerp(accent_col, 0.32)
-
-				img.set_pixel(px, py, c)
+			img.set_pixel(px, py, c)
 
 	return ImageTexture.create_from_image(img)
 
@@ -81,7 +97,7 @@ static func create_glow_texture(size: int = 128) -> ImageTexture:
 			var dy: float = (float(py) + 0.5 - half) / half
 			var d: float = sqrt(dx * dx + dy * dy)
 			var a: float = clampf(1.0 - d, 0.0, 1.0)
-			a = a * a * (3.0 - 2.0 * a) # Smooth cubic falloff
+			a = a * a * (3.0 - 2.0 * a)
 			img.set_pixel(px, py, Color(1.0, 1.0, 1.0, a))
 	return ImageTexture.create_from_image(img)
 
@@ -95,8 +111,8 @@ static func create_shadow_texture(w: int = 64, h: int = 32) -> ImageTexture:
 			var dy: float = (float(py) + 0.5 - hh) / hh
 			var d: float = sqrt(dx * dx + dy * dy)
 			var a: float = clampf(1.0 - d, 0.0, 1.0)
-			a = pow(a, 1.6) * 0.62
-			img.set_pixel(px, py, Color(0.02, 0.01, 0.04, a))
+			a = pow(a, 1.35) * 0.78
+			img.set_pixel(px, py, Color(0.01, 0.01, 0.02, a))
 	return ImageTexture.create_from_image(img)
 
 static func create_scorch_texture(size: int = 64) -> ImageTexture:
@@ -111,49 +127,57 @@ static func create_scorch_texture(size: int = 64) -> ImageTexture:
 			var d: float = sqrt(dx * dx + dy * dy) / maxf(0.2, jagged)
 			if d < 1.0:
 				var n: float = _hash2(px, py, 313)
-				var a: float = clampf((1.0 - d) * (0.45 + 0.35 * n), 0.0, 0.72)
-				img.set_pixel(px, py, Color(0.04, 0.03, 0.04, a))
+				var a: float = clampf((1.0 - d) * (0.42 + 0.34 * n), 0.0, 0.68)
+				img.set_pixel(px, py, Color(0.03, 0.02, 0.03, a))
 			else:
 				img.set_pixel(px, py, Color(0.0, 0.0, 0.0, 0.0))
 	return ImageTexture.create_from_image(img)
 
 static func create_archway_texture(stone_col: Color, trim_col: Color) -> ImageTexture:
-	# 64x48 pixel-art carved stone dungeon gate arch
-	var w: int = 64
-	var h: int = 48
+	# 72x56 dark gothic carved stone portal archway (low-saturation weathered masonry)
+	var w: int = 72
+	var h: int = 56
 	var img: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.0, 0.0, 0.0, 0.0))
-	var dark: Color = stone_col.darkened(0.45)
-	var hi: Color = stone_col.lightened(0.20)
-	var void_c: Color = Color(0.03, 0.02, 0.04, 1.0)
+	var base: Color = stone_col.darkened(0.32)
+	var dark: Color = base.darkened(0.55)
+	var hi: Color = base.lightened(0.18)
+	var void_c: Color = Color(0.02, 0.02, 0.04, 1.0)
 
 	for py: int in range(h):
 		for px: int in range(w):
-			# Rounded top arch silhouette
-			var dx: float = (float(px) - 31.5) / 30.0
-			var dy: float = (float(py) - 20.0) / 20.0
-			var in_outer: bool = (py >= 20) or (dx * dx + dy * dy <= 1.0)
+			# Gothic pointed arch outer profile
+			var dx: float = absf(float(px) - 35.5) / 33.0
+			var dy: float = maxf(0.0, 24.0 - float(py)) / 22.0
+			var in_outer: bool = (py >= 24) or (dx * 0.92 + dy * dy * 0.78 <= 1.02)
 			if not in_outer:
 				continue
-			var idx: float = (float(px) - 31.5) / 19.0
-			var idy: float = (float(py) - 24.0) / 16.0
-			var in_doorway: bool = (py >= 24 and absf(float(px) - 31.5) < 19.0) or (py < 24 and idx * idx + idy * idy < 1.0)
+			# Gothic pointed inner portal opening
+			var idx: float = absf(float(px) - 35.5) / 20.0
+			var idy: float = maxf(0.0, 28.0 - float(py)) / 18.0
+			var in_doorway: bool = (py >= 28 and absf(float(px) - 35.5) < 20.0) or (py < 28 and idx * 0.95 + idy * idy * 0.85 < 0.98)
 			if in_doorway:
 				img.set_pixel(px, py, void_c)
 				continue
 
-			# Stone brick pattern
-			var brick_row: int = int(py / 7)
-			var off: int = 5 if (brick_row & 1) == 1 else 0
-			var is_mortar: bool = (py % 7 == 0) or ((px + off) % 11 == 0)
-			var c: Color = dark if is_mortar else stone_col
+			var row: int = int(py / 8)
+			var off: int = 6 if (row & 1) == 1 else 0
+			var is_mortar: bool = (py % 8 == 0) or ((px + off) % 13 == 0)
+			var grain: float = _hash2(px, py, 91)
+			var c: Color = dark if is_mortar else base
 			if not is_mortar:
-				if py % 7 == 1:
+				if py % 8 == 1:
 					c = hi
-				elif _hash2(px, py, 77) < 0.18:
-					c = stone_col.darkened(0.14)
-			# Carved keystone trim at top center
-			if py >= 2 and py <= 10 and px >= 27 and px <= 36:
-				c = trim_col if (py > 3 and py < 9 and px > 28 and px < 35) else hi
+				elif grain < 0.22:
+					c = base.darkened(0.14)
+				elif grain > 0.86:
+					c = base.lightened(0.08)
+			# Subtle carved rune inlay along inner arch rim
+			var near_rim: bool = (py >= 26 and absf(absf(float(px) - 35.5) - 21.0) < 1.5)
+			if near_rim and (py % 6 == 2):
+				c = base.lerp(trim_col, 0.55)
+			# Outer dark pixel outline for crisp silhouette
+			if px == 2 or px == w - 3 or py == 2:
+				c = dark
 			img.set_pixel(px, py, c)
 	return ImageTexture.create_from_image(img)

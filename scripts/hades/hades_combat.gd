@@ -186,8 +186,8 @@ func _spawn_wave(reg: Dictionary, region_idx: int, chamber_num: int, arena: Hade
 		burst_rings.append({"pos": sp, "r": 12.0, "max_r": 46.0, "life": 0.36, "max_life": 0.36, "col": Color(0.95, 0.32, 0.28)})
 
 func _spawn_boss(reg: Dictionary, region_idx: int) -> void:
-	var max_hp: float = 520.0 + float(region_idx) * 290.0
-	var max_armor: float = 160.0 + float(region_idx) * 80.0
+	var max_hp: float = 1150.0 + float(region_idx) * 620.0
+	var max_armor: float = 280.0 + float(region_idx) * 140.0
 	var en: Dictionary = {
 		"uid": _next_uid,
 		"id": str(reg["boss_id"]),
@@ -196,6 +196,7 @@ func _spawn_boss(reg: Dictionary, region_idx: int) -> void:
 		"is_boss": true,
 		"is_elite": true,
 		"phase": 1,
+		"phase_invuln": 0.0,
 		"pos": Vector2(0.0, -190.0),
 		"vel": Vector2.ZERO,
 		"kb": Vector2.ZERO,
@@ -204,14 +205,14 @@ func _spawn_boss(reg: Dictionary, region_idx: int) -> void:
 		"max_hp": max_hp,
 		"armor": max_armor,
 		"max_armor": max_armor,
-		"spd": 152.0 + float(region_idx) * 10.0,
+		"spd": 158.0 + float(region_idx) * 11.0,
 		"dmg": 18.0 + float(region_idx) * 4.0,
 		"ai": "boss",
 		"prefix": str(reg["boss_prefix"]),
 		"frames": int(reg["boss_frames"]),
 		"col": reg["accent"] as Color,
 		"facing": 1.0,
-		"cd": 1.10,
+		"cd": 1.00,
 		"pattern_idx": 0,
 		"windup": 0.0,
 		"windup_max": 0.65,
@@ -567,6 +568,8 @@ func _damage_enemy(idx: int, raw_dmg: float, is_crit: bool, knock_dir: Vector2, 
 	if idx < 0 or idx >= enemies.size():
 		return
 	var en: Dictionary = enemies[idx]
+	if float(en.get("phase_invuln", 0.0)) > 0.0:
+		return
 	var ep: Vector2 = en["pos"] as Vector2
 	var curses: Dictionary = en["curses"] as Dictionary
 
@@ -622,14 +625,15 @@ func _damage_enemy(idx: int, raw_dmg: float, is_crit: bool, knock_dir: Vector2, 
 	if is_crit:
 		pending_hitstop = maxf(pending_hitstop, 0.032)
 
-	# Boss Phase 2 transition at 50% HP
+	# Boss Phase 2 transition at 50% HP (brief dramatic invulnerable roar + armor refresh!)
 	if bool(en["is_boss"]) and int(en["phase"]) == 1 and float(en["hp"]) <= float(en["max_hp"]) * 0.50 and float(en["hp"]) > 0.0:
 		en["phase"] = 2
-		en["armor"] = float(en["max_armor"]) * 0.65
-		en["cd"] = 0.70
-		burst_rings.append({"pos": ep, "r": 24.0, "max_r": 260.0, "life": 0.45, "max_life": 0.45, "col": Color(1.0, 0.26, 0.18)})
+		en["phase_invuln"] = 0.70
+		en["armor"] = float(en["max_armor"]) * 0.75
+		en["cd"] = 0.75
+		burst_rings.append({"pos": ep, "r": 24.0, "max_r": 290.0, "life": 0.50, "max_life": 0.50, "col": Color(1.0, 0.26, 0.18)})
 		pending_sfx.append("boss_roar")
-		pending_shake = maxf(pending_shake, 12.0)
+		pending_shake = maxf(pending_shake, 13.0)
 		pending_toast = str(en["name"]) + " — 2페이즈 각성!"
 
 	# Death handling
@@ -638,6 +642,8 @@ func _damage_enemy(idx: int, raw_dmg: float, is_crit: bool, knock_dir: Vector2, 
 
 func _on_enemy_killed(idx: int, run_state: HadesRunState, player: HadesPlayer) -> void:
 	var en: Dictionary = enemies[idx]
+	if float(en.get("phase_invuln", 0.0)) > 0.0:
+		return
 	var ep: Vector2 = en["pos"] as Vector2
 	var lodged: int = int(en["lodged_casts"])
 	var curses: Dictionary = en["curses"] as Dictionary
@@ -665,11 +671,14 @@ func _on_enemy_killed(idx: int, run_state: HadesRunState, player: HadesPlayer) -
 	burst_rings.append({"pos": ep, "r": 10.0, "max_r": 120.0 if was_boss else 52.0, "life": 0.34, "max_life": 0.34, "col": en["col"] as Color})
 	pending_decals.append({"pos": ep + Vector2(0.0, 6.0), "sc": 1.6 if was_boss else 0.95, "col": Color(0.9, 0.85, 0.88, 0.72)})
 	_spawn_sparks(ep, Vector2.UP, 16 if was_boss else 8, en["col"] as Color)
-	pending_hitstop = maxf(pending_hitstop, 0.085 if was_boss else 0.025)
-	pending_shake = maxf(pending_shake, 14.0 if was_boss else 3.5)
+	var is_final_boss: bool = was_boss and str(en["id"]) == "ignis"
+	pending_hitstop = maxf(pending_hitstop, 0.22 if is_final_boss else (0.095 if was_boss else 0.025))
+	pending_shake = maxf(pending_shake, 18.0 if is_final_boss else (14.0 if was_boss else 3.5))
 	if was_boss:
 		enemy_projs.clear()
 		telegraphs.clear()
+		if is_final_boss:
+			burst_rings.append({"pos": ep, "r": 20.0, "max_r": 360.0, "life": 0.65, "max_life": 0.65, "col": Color(1.0, 0.84, 0.34)})
 		pending_sfx.append("stage_clear")
 
 func _hit_dummy(dmg: float, is_crit: bool, dir: Vector2, col: Color) -> void:
@@ -854,6 +863,8 @@ func _update_enemies(dt: float, player: HadesPlayer, arena: HadesArena, run_stat
 		var en: Dictionary = enemies[i]
 		if float(en["flash_t"]) > 0.0:
 			en["flash_t"] = maxf(0.0, float(en["flash_t"]) - dt)
+		if float(en.get("phase_invuln", 0.0)) > 0.0:
+			en["phase_invuln"] = maxf(0.0, float(en["phase_invuln"]) - dt)
 		if float(en["spawn_t"]) > 0.0:
 			en["spawn_t"] = maxf(0.0, float(en["spawn_t"]) - dt)
 			continue
@@ -1193,9 +1204,9 @@ func draw_single_enemy(canvas: CanvasItem, en: Dictionary, anim_t: float, arena:
 
 	# Soft Ground Contact Shadow + Elite Subtle Rim Glow
 	if arena.shadow_tex != null:
-		var sw: float = er * 3.0
-		var sh: float = er * 1.3
-		canvas.draw_texture_rect(arena.shadow_tex, Rect2(ep.x - sw * 0.5, ep.y - sh * 0.25, sw, sh), false)
+		var sw: float = er * 3.2
+		var sh: float = er * 1.4
+		canvas.draw_texture_rect(arena.shadow_tex, Rect2(ep.x - sw * 0.5, ep.y - sh * 0.12, sw, sh), false)
 	if bool(en["is_elite"]) and not is_boss and arena.glow_tex != null:
 		canvas.draw_texture_rect(arena.glow_tex, Rect2(ep.x - er * 2.1, ep.y - er * 2.1, er * 4.2, er * 4.2), false, Color(1.0, 0.80, 0.26, 0.24))
 
@@ -1206,28 +1217,33 @@ func draw_single_enemy(canvas: CanvasItem, en: Dictionary, anim_t: float, arena:
 		canvas.draw_line(ep, ep + wdir * line_len, Color(1.0, 0.22, 0.18, 0.30 + 0.55 * wfrac), 2.5 + 2.5 * wfrac)
 
 	var frames: Array[Texture2D] = _get_anim_frames(str(en["prefix"]), int(en["frames"]))
-	var mod: Color = Color(2.0, 2.0, 2.0, 1.0) if float(en["flash_t"]) > 0.0 else (Color(0.68, 0.90, 1.15, 1.0) if (en["curses"] as Dictionary).has("chill") else Color.WHITE)
+	var mod: Color = Color(1.9, 1.9, 1.9, 1.0) if float(en["flash_t"]) > 0.0 else (Color(0.68, 0.90, 1.15, 1.0) if (en["curses"] as Dictionary).has("chill") else Color.WHITE)
 	if float(en["windup"]) > 0.0:
-		mod = Color(1.45, 0.72, 0.72, 1.0)
+		mod = Color(1.22, 0.88, 0.88, 1.0)
+	if float(en.get("phase_invuln", 0.0)) > 0.0:
+		mod = Color(1.6, 1.35, 0.72, 1.0)
 	var spr_sz: float = 152.0 if is_boss else (96.0 if bool(en["is_elite"]) else 82.0)
 	if not frames.is_empty():
 		var fi: int = int(floor(anim_t * 6.0 + float(int(en["uid"])))) % frames.size()
 		var tex: Texture2D = frames[fi]
-		canvas.draw_set_transform(ep + Vector2(0.0, -spr_sz * 0.34), 0.0, Vector2(float(en["facing"]), 1.0))
+		canvas.draw_set_transform(ep + Vector2(0.0, -spr_sz * 0.32), 0.0, Vector2(float(en["facing"]), 1.0))
 		canvas.draw_texture_rect(tex, Rect2(-spr_sz * 0.5, -spr_sz * 0.5, spr_sz, spr_sz), false, mod)
 		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	else:
 		canvas.draw_circle(ep, er, en["col"] as Color)
 
 	if not is_boss:
-		var bw: float = 48.0 if bool(en["is_elite"]) else 38.0
+		var bw: float = 50.0 if bool(en["is_elite"]) else 42.0
 		var by: float = ep.y - spr_sz * 0.70
-		canvas.draw_rect(Rect2(ep.x - bw * 0.5, by, bw, 5.0), Color(0.05, 0.04, 0.07, 0.88))
+		canvas.draw_rect(Rect2(ep.x - bw * 0.5 - 1.0, by - 1.0, bw + 2.0, 7.0), Color(0.04, 0.03, 0.06, 0.95))
+		canvas.draw_rect(Rect2(ep.x - bw * 0.5, by, bw, 5.0), Color(0.18, 0.08, 0.10, 0.92))
 		var hp_r: float = clampf(float(en["hp"]) / maxf(1.0, float(en["max_hp"])), 0.0, 1.0)
-		canvas.draw_rect(Rect2(ep.x - bw * 0.5, by, bw * hp_r, 5.0), Color(0.90, 0.22, 0.24))
+		canvas.draw_rect(Rect2(ep.x - bw * 0.5, by, bw * hp_r, 5.0), Color(0.94, 0.24, 0.24))
+		canvas.draw_rect(Rect2(ep.x - bw * 0.5 - 1.0, by - 1.0, bw + 2.0, 7.0), Color(0.45, 0.38, 0.44, 0.75), false, 1.0)
 		if float(en["armor"]) > 0.0:
 			var ar_r: float = clampf(float(en["armor"]) / maxf(1.0, float(en["max_armor"])), 0.0, 1.0)
-			canvas.draw_rect(Rect2(ep.x - bw * 0.5, by - 5.0, bw * ar_r, 4.0), Color(1.0, 0.84, 0.22))
+			canvas.draw_rect(Rect2(ep.x - bw * 0.5, by - 6.0, bw, 4.0), Color(0.14, 0.12, 0.06, 0.90))
+			canvas.draw_rect(Rect2(ep.x - bw * 0.5, by - 6.0, bw * ar_r, 4.0), Color(1.0, 0.86, 0.24))
 
 	var lc: int = int(en["lodged_casts"])
 	for k: int in range(lc):

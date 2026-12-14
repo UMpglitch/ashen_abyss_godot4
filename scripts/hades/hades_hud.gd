@@ -57,7 +57,7 @@ func _load_textures() -> void:
 			if r is Texture2D:
 				title_art = r as Texture2D
 				break
-	var hp_path: String = "res://assets/art/icons/hero_paladin.png"
+	var hp_path: String = "res://assets/art/anim/paladin_4.png"
 	if ResourceLoader.exists(hp_path):
 		var r2: Resource = load(hp_path)
 		if r2 is Texture2D:
@@ -146,6 +146,14 @@ func handle_overlay_key(keycode: Key) -> bool:
 	elif active_overlay == "title" and (keycode == KEY_ENTER or keycode == KEY_SPACE):
 		start_game_pressed.emit()
 		return true
+	elif active_overlay == "ending" and (keycode == KEY_ENTER or keycode == KEY_SPACE):
+		var beat: int = int(overlay_data.get("beat", 0))
+		if beat < 2:
+			overlay_data["beat"] = beat + 1
+			queue_redraw()
+		else:
+			return_to_hub_pressed.emit()
+		return true
 	return false
 
 func _dispatch_click(action: String, payload: Variant) -> void:
@@ -175,6 +183,13 @@ func _dispatch_click(action: String, payload: Variant) -> void:
 			resume_pressed.emit()
 		"return_hub":
 			return_to_hub_pressed.emit()
+		"next_ending_beat":
+			var b_cur: int = int(overlay_data.get("beat", 0))
+			if b_cur < 2:
+				overlay_data["beat"] = b_cur + 1
+				queue_redraw()
+			else:
+				return_to_hub_pressed.emit()
 
 func _draw() -> void:
 	click_rects.clear()
@@ -201,6 +216,8 @@ func _draw() -> void:
 			_draw_pause_overlay(vs)
 		"summary":
 			_draw_summary_overlay(vs)
+		"ending":
+			_draw_ending_overlay(vs)
 
 func _add_button(rect: Rect2, label: String, action: String, payload: Variant, accent: Color, sub_text: String = "") -> void:
 	var idx: int = click_rects.size()
@@ -229,9 +246,14 @@ func _draw_title(vs: Vector2) -> void:
 	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.04, 0.03, 0.05))
 	if title_art != null:
 		draw_texture_rect(title_art, Rect2(Vector2.ZERO, vs), false, Color(0.92, 0.88, 0.86, 0.86))
-	# Soft atmospheric left panel veil & drifting warm embers
-	draw_rect(Rect2(0.0, 0.0, vs.x * 0.42, vs.y), Color(0.04, 0.03, 0.05, 0.80))
-	draw_rect(Rect2(vs.x * 0.42, 0.0, vs.x * 0.10, vs.y), Color(0.04, 0.03, 0.05, 0.36))
+	# Smooth horizontal gradient fade from left menu panel into the pixel key art (no sharp seam!)
+	var slices: int = 16
+	for s_i: int in range(slices):
+		var u: float = float(s_i) / float(slices)
+		var x0: float = vs.x * 0.58 * u
+		var sw: float = (vs.x * 0.58) / float(slices) + 1.0
+		var a_g: float = pow(1.0 - u, 1.45) * 0.90
+		draw_rect(Rect2(x0, 0.0, sw, vs.y), Color(0.03, 0.02, 0.04, a_g))
 	for ei: int in range(18):
 		var ex: float = fmod(float(ei) * 97.0 + anim_t * (18.0 + float(ei % 4) * 7.0), vs.x)
 		var ey: float = vs.y - fmod(float(ei) * 61.0 + anim_t * (28.0 + float(ei % 5) * 9.0), vs.y)
@@ -265,12 +287,14 @@ func _draw_gameplay_hud(vs: Vector2) -> void:
 	draw_rect(Rect2(bx, by, 354.0, 102.0), Color(0.05, 0.04, 0.07, 0.82))
 	draw_rect(Rect2(bx, by, 354.0, 102.0), Color(0.85, 0.62, 0.30, 0.55), false, 1.5)
 
-	# Portrait circle/square
+	# Portrait cropped cleanly on Leon's face & upper armor (from paladin_4.png)
 	var port_r: Rect2 = Rect2(bx + 10.0, by + 10.0, 68.0, 68.0)
-	draw_rect(port_r, Color(0.10, 0.08, 0.12))
+	draw_rect(port_r, Color(0.11, 0.09, 0.14))
 	if hero_portrait != null:
-		draw_texture_rect(hero_portrait, port_r, false)
-	draw_rect(port_r, Color(1.0, 0.82, 0.36, 0.82), false, 2.0)
+		var ts: Vector2 = hero_portrait.get_size()
+		var src_r: Rect2 = Rect2(ts.x * 0.22, ts.y * 0.02, ts.x * 0.58, ts.y * 0.58)
+		draw_texture_rect_region(hero_portrait, port_r, src_r)
+	draw_rect(port_r, Color(1.0, 0.84, 0.40, 0.90), false, 2.0)
 
 	# HP Bar
 	var bar_x: float = bx + 90.0
@@ -293,22 +317,22 @@ func _draw_gameplay_hud(vs: Vector2) -> void:
 	# Dash Charges (Cyan/Gold diamonds) + Cast Bloodstones (Ruby diamonds)
 	var row_y: float = by + 48.0
 	if ui_font != null:
-		draw_string(ui_font, Vector2(bar_x, row_y + 5.0), "대시", HORIZONTAL_ALIGNMENT_LEFT, 40.0, 12, Color(0.75, 0.76, 0.82))
+		draw_string(ui_font, Vector2(bar_x, row_y + 5.0), "대시", HORIZONTAL_ALIGNMENT_LEFT, 40.0, 12, Color(0.86, 0.88, 0.94))
 	for di: int in range(player.max_dash_charges):
 		var dp: Vector2 = Vector2(bar_x + 44.0 + float(di) * 20.0, row_y)
 		var filled: bool = di < player.dash_charges
-		var col_d: Color = Color(0.45, 0.92, 1.0) if filled else Color(0.22, 0.24, 0.28)
+		var col_d: Color = Color(0.45, 0.92, 1.0) if filled else Color(0.24, 0.26, 0.32)
 		draw_colored_polygon(PackedVector2Array([
 			dp + Vector2(0.0, -7.0), dp + Vector2(7.0, 0.0), dp + Vector2(0.0, 7.0), dp + Vector2(-7.0, 0.0)
 		]), col_d)
 
 	var cast_x: float = bar_x + 132.0
 	if ui_font != null:
-		draw_string(ui_font, Vector2(cast_x, row_y + 5.0), "혈석", HORIZONTAL_ALIGNMENT_LEFT, 40.0, 12, Color(0.95, 0.62, 0.66))
+		draw_string(ui_font, Vector2(cast_x, row_y + 5.0), "혈석", HORIZONTAL_ALIGNMENT_LEFT, 40.0, 12, Color(1.0, 0.72, 0.76))
 	for ci: int in range(player.max_cast_ammo):
 		var cp: Vector2 = Vector2(cast_x + 44.0 + float(ci) * 20.0, row_y)
 		var filled_c: bool = ci < player.cast_ammo
-		var col_c: Color = Color(1.0, 0.24, 0.36) if filled_c else Color(0.26, 0.16, 0.20)
+		var col_c: Color = Color(1.0, 0.26, 0.38) if filled_c else Color(0.28, 0.18, 0.22)
 		draw_colored_polygon(PackedVector2Array([
 			cp + Vector2(0.0, -7.0), cp + Vector2(6.5, 0.0), cp + Vector2(0.0, 7.0), cp + Vector2(-6.5, 0.0)
 		]), col_c)
@@ -316,14 +340,14 @@ func _draw_gameplay_hud(vs: Vector2) -> void:
 	# Wrath Gauge (F)
 	var wy: float = by + 68.0
 	var wr_ratio: float = clampf(run_state.wrath / maxf(1.0, run_state.max_wrath), 0.0, 1.0)
-	draw_rect(Rect2(bar_x, wy, bar_w, 12.0), Color(0.10, 0.08, 0.12))
-	var wr_col: Color = Color(1.0, 0.78, 0.22) if run_state.wrath >= 50.0 else Color(0.76, 0.44, 0.18)
+	draw_rect(Rect2(bar_x, wy, bar_w, 12.0), Color(0.12, 0.10, 0.14))
+	var wr_col: Color = Color(1.0, 0.80, 0.24) if run_state.wrath >= 50.0 else Color(0.84, 0.48, 0.20)
 	draw_rect(Rect2(bar_x, wy, bar_w * wr_ratio, 12.0), wr_col)
 	draw_line(Vector2(bar_x + bar_w * 0.5, wy), Vector2(bar_x + bar_w * 0.5, wy + 12.0), Color(0.05, 0.04, 0.06), 2.0)
 	if ui_font != null:
-		var wr_lbl: String = "[F] 분노 해방 준비!" if run_state.wrath >= 50.0 else "불씨 게이지 %d%%" % int(run_state.wrath)
-		draw_string(ui_font, Vector2(bar_x, wy + 26.0), wr_lbl, HORIZONTAL_ALIGNMENT_LEFT, 240.0, 11, Color(1.0, 0.88, 0.40) if run_state.wrath >= 50.0 else Color(0.68, 0.66, 0.72))
-		draw_string(ui_font, Vector2(bx + 10.0, by + 95.0), "성기사 레온", HORIZONTAL_ALIGNMENT_LEFT, 82.0, 12, Color(1.0, 0.86, 0.48))
+		var wr_lbl: String = "[F] 분노 해방 준비" if run_state.wrath >= 50.0 else "불씨 게이지 %d%%" % int(run_state.wrath)
+		draw_string(ui_font, Vector2(bar_x, wy + 26.0), wr_lbl, HORIZONTAL_ALIGNMENT_LEFT, 240.0, 12, Color(1.0, 0.90, 0.44) if run_state.wrath >= 50.0 else Color(0.84, 0.82, 0.88))
+		draw_string(ui_font, Vector2(bx + 10.0, by + 95.0), "성기사 레온", HORIZONTAL_ALIGNMENT_LEFT, 82.0, 12, Color(1.0, 0.90, 0.54))
 
 	# 2) LEFT EDGE: Clean Vertical Column of Active Boons
 	var by_boon: float = 110.0
@@ -371,8 +395,8 @@ func _draw_gameplay_hud(vs: Vector2) -> void:
 
 	# 5) BOTTOM-RIGHT: Minimal Key Hint Strip
 	if ui_font != null:
-		var hint: String = "WASD 이동 · 좌클릭 3연격 · 우클릭 방패 투척 · Space 대시 · Q 혈석 · F 분노 · E 상호작용 · ESC"
-		draw_string(ui_font, Vector2(vs.x - 650.0, vs.y - 16.0), hint, HORIZONTAL_ALIGNMENT_RIGHT, 628.0, 12, Color(0.72, 0.70, 0.76, 0.82))
+		var hint: String = "WASD 이동 · 좌클릭 3연격 · 우클릭 방패 · Space 대시 · Q 혈석 · F 분노 · E 상호작용 · ESC"
+		draw_string(ui_font, Vector2(vs.x - 650.0, vs.y - 16.0), hint, HORIZONTAL_ALIGNMENT_RIGHT, 628.0, 12, Color(0.84, 0.82, 0.88, 0.90))
 
 	# 6) CENTER-TOP: Subtle Toast Banner
 	if toast_timer > 0.0 and ui_font != null:
@@ -454,14 +478,17 @@ func _draw_shop_overlay(vs: Vector2) -> void:
 		{"id": "heal", "name": "성배 회복 (+45% 체력)", "cost": 45},
 		{"id": "heart", "name": "불씨의 심장 (최대 체력 +25)", "cost": 75},
 		{"id": "boon", "name": "수호신의 은혜 소환 (3지선다)", "cost": 95},
-		{"id": "pom", "name": "힘의 석류 (보유 은혜 +1 Lv)", "cost": 65}
+		{"id": "pom", "name": "힘의 석류 (보유 은혜 +1 Lv)", "cost": 65},
+		{"id": "revive", "name": "불씨의 서약 (죽음 저항 +1 회복)", "cost": 160}
 	]
 	for i: int in range(items.size()):
 		var it: Dictionary = items[i]
+		var iid: String = str(it["id"])
 		var cost: int = int(it["cost"])
-		var can_buy: bool = run_state.gold >= cost and (str(it["id"]) != "pom" or not run_state.boons.is_empty())
-		var r: Rect2 = Rect2(pr.position.x + 40.0, pr.position.y + 84.0 + float(i) * 76.0, pr.size.x - 80.0, 62.0)
-		_add_button(r, str(it["name"]), "buy_shop", str(it["id"]), Color(1.0, 0.84, 0.30) if can_buy else Color(0.42, 0.40, 0.46), "%dG" % cost)
+		var can_buy: bool = run_state.gold >= cost and (iid != "pom" or not run_state.boons.is_empty()) and (iid != "revive" or run_state.death_defiances_left < run_state.death_defiances_max)
+		var r: Rect2 = Rect2(pr.position.x + 40.0, pr.position.y + 72.0 + float(i) * 66.0, pr.size.x - 80.0, 56.0)
+		var sub_txt: String = "이미 최대치" if (iid == "revive" and run_state.death_defiances_left >= run_state.death_defiances_max) else ("%dG" % cost)
+		_add_button(r, str(it["name"]), "buy_shop", iid, Color(1.0, 0.84, 0.30) if can_buy else Color(0.42, 0.40, 0.46), sub_txt)
 
 	_add_button(Rect2(pr.position.x + 190.0, pr.position.y + pr.size.y - 68.0, 240.0, 46.0), "상점 닫기 (ESC)", "close_overlay", null, Color(0.72, 0.72, 0.80))
 
@@ -563,6 +590,66 @@ func _draw_summary_overlay(vs: Vector2) -> void:
 		for i: int in range(stats.size()):
 			draw_string(ui_font, Vector2(pr.position.x + 48.0, pr.position.y + 118.0 + float(i) * 38.0), stats[i], HORIZONTAL_ALIGNMENT_LEFT, pr.size.x - 96.0, 16, Color(0.92, 0.90, 0.94))
 	_add_button(Rect2(pr.position.x + 140.0, pr.position.y + pr.size.y - 78.0, 280.0, 52.0), "안식처로 귀환", "return_hub", null, col)
+
+func _draw_ending_overlay(vs: Vector2) -> void:
+	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.03, 0.02, 0.04, 0.94))
+	# Warm sunrise ember wash across top & drifting embers
+	for ei: int in range(28):
+		var ex: float = fmod(float(ei) * 83.0 + anim_t * (14.0 + float(ei % 4) * 5.0), vs.x)
+		var ey: float = vs.y - fmod(float(ei) * 53.0 + anim_t * (26.0 + float(ei % 5) * 8.0), vs.y)
+		var ea: float = 0.25 + 0.25 * sin(anim_t * 2.5 + float(ei))
+		draw_rect(Rect2(ex, ey, 3.0, 3.0), Color(1.0, 0.72, 0.28, ea))
+
+	var beat: int = int(overlay_data.get("beat", 0))
+	var tf: Font = title_font if title_font != null else ui_font
+	var gold_c: Color = Color(1.0, 0.86, 0.42)
+
+	if beat == 0:
+		if tf != null:
+			draw_string(tf, Vector2(0.0, vs.y * 0.34), "적룡왕 이그니스가 무너졌습니다", HORIZONTAL_ALIGNMENT_CENTER, vs.x, 40, gold_c)
+		if ui_font != null:
+			draw_string(ui_font, Vector2(0.0, vs.y * 0.44), "용암의 심장이 서서히 식어가며, 꺼져가던 일곱 번째 불씨가 다시 숨을 쉬기 시작합니다.", HORIZONTAL_ALIGNMENT_CENTER, vs.x, 18, Color(0.92, 0.89, 0.84))
+		_add_button(Rect2((vs.x - 240.0) * 0.5, vs.y * 0.62, 240.0, 48.0), "계속  [Space]", "next_ending_beat", null, gold_c)
+	elif beat == 1:
+		if tf != null:
+			draw_string(tf, Vector2(0.0, vs.y * 0.34), "잿빛 심연에 새벽이 옵니다", HORIZONTAL_ALIGNMENT_CENTER, vs.x, 40, Color(1.0, 0.92, 0.64))
+		if ui_font != null:
+			draw_string(ui_font, Vector2(0.0, vs.y * 0.44), "성기사 레온은 태양의 대검을 거두고, 다시 깨어난 안식처를 향해 발걸음을 돌립니다.", HORIZONTAL_ALIGNMENT_CENTER, vs.x, 18, Color(0.92, 0.89, 0.84))
+			draw_string(ui_font, Vector2(0.0, vs.y * 0.50), "누적 심연 정복: %d회   ·   보상: 잿빛 정수 +120" % run_state.runs_cleared, HORIZONTAL_ALIGNMENT_CENTER, vs.x, 15, gold_c)
+		_add_button(Rect2((vs.x - 240.0) * 0.5, vs.y * 0.62, 240.0, 48.0), "원정 기록 보기  [Space]", "next_ending_beat", null, gold_c)
+	else:
+		# Victory Hall-of-Fame Card with Full Active Boon Build Strip!
+		var pr: Rect2 = Rect2((vs.x - 760.0) * 0.5, 78.0, 760.0, 560.0)
+		draw_rect(pr, Color(0.07, 0.05, 0.09, 0.96))
+		draw_rect(pr, gold_c, false, 2.2)
+		if tf != null:
+			draw_string(tf, Vector2(pr.position.x, pr.position.y + 52.0), "일곱 번째 불씨 수복 — 원정 정복", HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 32, gold_c)
+		if ui_font != null:
+			var mins: int = int(run_state.run_time_sec / 60.0)
+			var secs: int = int(run_state.run_time_sec) % 60
+			var summary_row: String = "성기사 레온   |   클리어 시간 %02d:%02d   |   처치 %d체   |   남은 죽음 저항 %d/%d" % [
+				mins, secs, run_state.kills_in_run, run_state.death_defiances_left, run_state.death_defiances_max
+			]
+			draw_string(ui_font, Vector2(pr.position.x, pr.position.y + 92.0), summary_row, HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 15, Color(0.94, 0.91, 0.86))
+			draw_line(Vector2(pr.position.x + 36.0, pr.position.y + 114.0), Vector2(pr.position.x + pr.size.x - 36.0, pr.position.y + 114.0), Color(gold_c.r, gold_c.g, gold_c.b, 0.35), 1.5)
+			draw_string(ui_font, Vector2(pr.position.x + 40.0, pr.position.y + 144.0), "정복을 이끈 수호신의 은혜 빌드 (%d종)" % run_state.boons.size(), HORIZONTAL_ALIGNMENT_LEFT, 480.0, 16, gold_c)
+
+			var pats: Dictionary = HadesData.get_patrons()
+			var cols_n: int = 2
+			for i: int in range(mini(8, run_state.boons.size())):
+				var b: Dictionary = run_state.boons[i]
+				var pid: String = str(b["patron"])
+				var pc: Color = (pats[pid] as Dictionary)["col"] as Color if pats.has(pid) else gold_c
+				var col_i: int = i % cols_n
+				var row_i: int = int(i / cols_n)
+				var br: Rect2 = Rect2(pr.position.x + 40.0 + float(col_i) * 348.0, pr.position.y + 162.0 + float(row_i) * 72.0, 332.0, 60.0)
+				draw_rect(br, Color(0.10, 0.08, 0.13, 0.92))
+				draw_rect(Rect2(br.position.x, br.position.y, 4.0, br.size.y), pc)
+				draw_rect(br, Color(pc.r, pc.g, pc.b, 0.45), false, 1.0)
+				draw_string(ui_font, Vector2(br.position.x + 14.0, br.position.y + 24.0), "%s  (Lv.%d · %s)" % [str(b["name"]), int(b["level"]), str(b["rarity_name"])], HORIZONTAL_ALIGNMENT_LEFT, br.size.x - 24.0, 14, b["rarity_col"] as Color)
+				draw_string(ui_font, Vector2(br.position.x + 14.0, br.position.y + 46.0), _slot_kr(str(b["slot"])), HORIZONTAL_ALIGNMENT_LEFT, br.size.x - 24.0, 12, Color(0.80, 0.78, 0.84))
+
+		_add_button(Rect2(pr.position.x + (pr.size.x - 280.0) * 0.5, pr.position.y + pr.size.y - 72.0, 280.0, 50.0), "안식처로 귀환", "return_hub", null, gold_c)
 
 func _slot_kr(slot: String) -> String:
 	match slot:

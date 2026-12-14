@@ -203,6 +203,11 @@ func _on_shop_item_bought(item_id: String) -> void:
 		run_state.gold -= 65
 		_play_sfx("coin_buy")
 		hud.open_overlay("pom", {"choices": run_state.get_pom_upgrade_choices(3)})
+	elif item_id == "revive" and run_state.gold >= 160 and run_state.death_defiances_left < run_state.death_defiances_max:
+		run_state.gold -= 160
+		run_state.death_defiances_left += 1
+		_play_sfx("level_up")
+		hud.show_toast("죽음 저항 1회가 회복되었습니다", 2.0)
 	else:
 		_play_sfx("shop_deny")
 
@@ -224,7 +229,9 @@ func _advance_after_boss() -> void:
 	if cleared_all:
 		run_state.end_run(true)
 		_play_sfx("stage_clear")
-		hud.open_overlay("summary", {"victory": true})
+		if BGMManager != null:
+			BGMManager.play_track("title")
+		hud.open_overlay("ending", {"beat": 0})
 	else:
 		var pats: Array[String] = ["ignis", "astra", "glacia", "umbra", "solaris"]
 		_enter_chamber("combat", "boon", pats[randi() % pats.size()])
@@ -356,7 +363,9 @@ func _try_interact() -> void:
 			var cleared_all: bool = run_state.advance_chamber()
 			if cleared_all:
 				run_state.end_run(true)
-				hud.open_overlay("summary", {"victory": true})
+				if BGMManager != null:
+					BGMManager.play_track("title")
+				hud.open_overlay("ending", {"beat": 0})
 				return
 			_enter_chamber(str(d["kind"]), str(d["reward_type"]), str(d["patron_id"]))
 			return
